@@ -18,7 +18,9 @@ const [{ EntryRow }] = await loadWithStubs<[typeof import("./EntryRow.tsx")]>(
       "export const useLocalisation = () => ({ language: 'en' });",
     ),
     "@tabler/icons-react-native/IconCheck": stubModule("export default 'check';"),
-    "react-native": stubModule("export const View = 'view';"),
+    "react-native": stubModule(
+      "export const View = 'view', useWindowDimensions = () => ({ width: 400, height: 800 });",
+    ),
     "@/components/Text": stubModule("export const Text = 'text';"),
     "./cards/CardParts": stubModule("export const ChangedDot = 'dot';"),
     "@/motion/Press": stubModule("export const Press = 'press';"),

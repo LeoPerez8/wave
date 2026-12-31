@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ComponentProps } from "react";
 import { HistoricalSongRow } from "@/songs/SongRow";
 import { playPlaylistEntries } from "@/library/PlaylistItems";
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
-import { FlatList, View } from "react-native";
-import Animated from "react-native-reanimated";
+import { type FlatList, View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { router } from "@/lib/timingRouter";
 import { useLocalSearchParams } from "expo-router";
 import IconCalendarEvent from "@tabler/icons-react-native/IconCalendarEvent";
@@ -40,7 +40,9 @@ import {
 import { IconButton } from "@/components/IconButton";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import { visibleCellTransition } from "@/motion/visibleCellTransition";
+import { useListChange } from "@/motion/useListChange";
+
+type RowsProps = ComponentProps<typeof Animated.FlatList>;
 
 const TIMELINE_ARTWORK_SIZE = 40;
 const FIELD = `min-h-12 bg-fill px-4 ${textStyle("body").className}`;
@@ -159,6 +161,9 @@ export default function PlaylistTimelineScreen() {
     }
   }
   if (rows.length === start) rows.push({ type: "empty", key: "empty" });
+  const { layout, entering, exiting } = useListChange(
+    `${day}|${rows.map((row) => row.type + row.key).join("|")}`,
+  );
   const locale = language === "pt-BR" ? "pt-BR" : "en";
   const choose = (side: "before" | "after", actionId: string) =>
     router.push({
@@ -179,6 +184,279 @@ export default function PlaylistTimelineScreen() {
       />
     </>
   );
+  const renderRow = (item: Row) => {
+    switch (item.type) {
+      case "calendar":
+        return (
+          <View
+            className="bg-elevated px-2"
+            style={{
+              marginTop: item.first ? 12 : 0,
+              paddingTop: item.first ? 8 : 4,
+              paddingBottom: item.last ? 8 : 0,
+              borderTopLeftRadius: item.first ? RADIUS.choice : 0,
+              borderTopRightRadius: item.first ? RADIUS.choice : 0,
+              borderBottomLeftRadius: item.last ? RADIUS.choice : 0,
+              borderBottomRightRadius: item.last ? RADIUS.choice : 0,
+            }}
+          >
+            <TextButton
+              key={item.day}
+              label={dayLabel(new Date(`${item.day}T12:00:00`).getTime(), locale)}
+              selected={day === item.day}
+              onPress={() => {
+                setTab("changes");
+                list.current?.scrollToOffset({ offset: 0, animated: false });
+                setDay(item.day);
+                setCalendarOpen(false);
+              }}
+            />
+          </View>
+        );
+      case "controls":
+        return (
+          <View className="mt-3 gap-3">
+            <TextField
+              value={query}
+              onChangeText={setQuery}
+              placeholder={strings.playlists.timelineSearch}
+              className={FIELD}
+            />
+            <View className="flex-row gap-2">
+              <TextButton
+                label={strings.playlists.timelineChanges}
+                variant="pill"
+                selected={tab === "changes"}
+                onPress={() => {
+                  setTab("changes");
+                  setDay(null);
+                }}
+              />
+              <TextButton
+                label={strings.playlists.timelineRemoved}
+                variant="pill"
+                selected={tab === "removed"}
+                onPress={() => {
+                  setTab("removed");
+                  setDay(null);
+                }}
+              />
+            </View>
+          </View>
+        );
+      case "empty":
+        return (
+          <Text variant="body" tone="secondary" className="py-8 text-center">
+            {strings.playlists.timelineNoChanges}
+          </Text>
+        );
+      case "day": {
+        const { group } = item;
+        return (
+          <View className="mt-3 flex-row items-center justify-between">
+            <Text variant="title3" className="flex-1">
+              {dayLabel(new Date(`${group.day}T12:00:00`).getTime(), locale)}
+            </Text>
+
+            <TextButton
+              label={strings.playlists.timelineEndOfDay}
+              onPress={() => choose("after", group.endId)}
+            />
+          </View>
+        );
+      }
+      case "action": {
+        const { action } = item;
+        return (
+          <View
+            className="mt-2 bg-elevated px-3 pt-3"
+            style={{
+              borderTopLeftRadius: RADIUS.choice,
+              borderTopRightRadius: RADIUS.choice,
+            }}
+          >
+            <Text variant="subheadline">{strings.playlists.timelineKinds[action.kind]}</Text>
+            <Text variant="footnote" tone="secondary">
+              {new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(
+                new Date(action.at),
+              )}
+              {(() => {
+                const author = reliableTimelineAuthorName(
+                  action.authorId,
+                  collaborations.get(playlistId)?.members ?? [],
+                );
+                return author ? ` · ${author}` : "";
+              })()}
+            </Text>
+          </View>
+        );
+      }
+      case "song": {
+        const { song } = item;
+        return (
+          <HistoricalSongRow
+            id={song.id}
+            title={song.title}
+            subtitle={song.artists.join(", ")}
+            artworkUri={song.artworkUri ?? null}
+            Highlight={Highlight}
+            query={query}
+          />
+        );
+      }
+      case "versions":
+        return (
+          <View
+            className="flex-row justify-end gap-4 bg-elevated px-3 pt-2 pb-3"
+            style={{
+              borderBottomLeftRadius: RADIUS.choice,
+              borderBottomRightRadius: RADIUS.choice,
+            }}
+          >
+            {versionButtons(item.actionId)}
+          </View>
+        );
+      case "legacy": {
+        const { record, song } = item.value;
+        return (
+          <View
+            key={record.id}
+            style={{ borderRadius: RADIUS.choice }}
+            className="mt-3 bg-elevated p-3"
+          >
+            <Text variant="subheadline">{strings.playlists.timelineKinds.remove}</Text>
+            <Text variant="footnote" tone="secondary">
+              {new Intl.DateTimeFormat(locale, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }).format(new Date(record.at))}
+            </Text>
+            <Text variant="body">
+              {song ? (
+                <Highlight text={song.title} query={query} />
+              ) : (
+                strings.playlists.timelineKinds.remove
+              )}
+            </Text>
+            {song && song.artists.length > 0 && (
+              <Text variant="footnote" tone="secondary">
+                <Highlight text={song.artists.join(", ")} query={query} />
+              </Text>
+            )}
+          </View>
+        );
+      }
+      case "removed": {
+        const { action, entry: song } = item.value;
+        return (
+          <View
+            key={song.key}
+            style={{ borderRadius: RADIUS.choice }}
+            className="mt-3 gap-1 bg-elevated p-3"
+          >
+            <TextButton
+              className="flex-row items-center gap-3"
+              label={strings.playbackText.play}
+              accessibilityLabel={[strings.playbackText.play, song.title, ...song.artists].join(
+                ", ",
+              )}
+              onPress={() =>
+                playPlaylistEntries(playable, item.index, {
+                  kind: "playlist",
+                  id: String(playlistId),
+                })
+              }
+            >
+              <Artwork
+                uri={song.artworkUri ?? undefined}
+                size={TIMELINE_ARTWORK_SIZE}
+                radius={RADIUS.row}
+              />
+              <View className="flex-1">
+                <Text variant="body">{song.title}</Text>
+                <Text variant="footnote" tone="secondary">
+                  {song.artists.join(", ")}
+                </Text>
+              </View>
+            </TextButton>
+            <Text variant="footnote" tone="secondary">
+              {new Intl.DateTimeFormat(locale, {
+                dateStyle: "medium",
+                timeStyle: "short",
+              }).format(song.removedAt)}
+            </Text>
+            <View className="flex-row flex-wrap justify-end gap-2">
+              {action?.complete && versionButtons(action.id)}
+              {editable && (
+                <TextButton
+                  label={strings.playlists.timelineRecover}
+                  ink={accentColor}
+                  onPress={() =>
+                    void restoreRemovedPlaylistItem(playlistId, song.itemId).catch((error) =>
+                      showError(strings.playlists.timeline, error),
+                    )
+                  }
+                />
+              )}
+              {action && accountId && (
+                <TextButton
+                  label={strings.playlists.timelineHide}
+                  onPress={() =>
+                    void hidePlaylistTimelineAction(playlistId, action.id, accountId).catch(
+                      (error) => showError(strings.playlists.timeline, error),
+                    )
+                  }
+                />
+              )}
+            </View>
+          </View>
+        );
+      }
+      case "hiddenTitle":
+        return (
+          <Text variant="title3" className="mt-3">
+            {strings.playlists.timelineHiddenRemovals}
+          </Text>
+        );
+      case "hidden": {
+        const {
+          action,
+          entry: { key, title, artists },
+        } = item.value;
+        return accountId && action ? (
+          <View
+            key={key}
+            style={{ borderRadius: RADIUS.choice }}
+            className="mt-2 flex-row items-center gap-3 bg-elevated px-3"
+          >
+            <View className="flex-1">
+              <Text variant="body">{title}</Text>
+              <Text variant="footnote" tone="secondary">
+                {artists.join(", ")}
+              </Text>
+            </View>
+            <TextButton
+              label={strings.playlists.timelineUnhide}
+              onPress={() =>
+                void unhidePlaylistTimelineAction(playlistId, action.id, accountId).catch((error) =>
+                  showError(strings.playlists.timeline, error),
+                )
+              }
+            />
+          </View>
+        ) : null;
+      }
+    }
+  };
+  // The field's row stays as it is, focus and all, while the rest come and go around it.
+  const renderItem = ({ item }: { item: Row }) =>
+    item.type === "controls" ? (
+      renderRow(item)
+    ) : (
+      <Animated.View key={item.type} entering={entering} exiting={exiting}>
+        {renderRow(item)}
+      </Animated.View>
+    );
   return (
     <View className="flex-1 bg-background">
       <PageTopGradient />
@@ -196,300 +474,36 @@ export default function PlaylistTimelineScreen() {
         }
       />
 
-      <FlatList
-        ref={list}
-        data={rows}
-        keyExtractor={(row) => row.key}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
-        ListHeaderComponent={
-          <View className="gap-3">
-            <Text variant="title3">{strings.playlists.timeline}</Text>
-            {day && (
-              <View className="flex-row justify-end">
-                <Text variant="footnote" tone="secondary">
-                  {dayLabel(new Date(`${day}T12:00:00`).getTime(), locale)}
-                </Text>
-                <TextButton
-                  label={strings.playlists.timelineAllDays}
-                  onPress={() => setDay(null)}
-                />
-              </View>
-            )}
-          </View>
-        }
-        renderItem={({ item }) => {
-          switch (item.type) {
-            case "calendar":
-              return (
+      <LayoutAnimationConfig skipEntering>
+        <Animated.FlatList
+          ref={list}
+          data={rows}
+          keyExtractor={(row) => row.key}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }}
+          ListHeaderComponent={
+            <View className="gap-3">
+              <Text variant="title3">{strings.playlists.timeline}</Text>
+              {day && (
                 <Animated.View
-                  layout={visibleCellTransition}
+                  className="flex-row justify-end"
                   entering={enterContent}
                   exiting={leaveContent}
                 >
-                  <View
-                    className="bg-elevated px-2"
-                    style={{
-                      marginTop: item.first ? 12 : 0,
-                      paddingTop: item.first ? 8 : 4,
-                      paddingBottom: item.last ? 8 : 0,
-                      borderTopLeftRadius: item.first ? RADIUS.choice : 0,
-                      borderTopRightRadius: item.first ? RADIUS.choice : 0,
-                      borderBottomLeftRadius: item.last ? RADIUS.choice : 0,
-                      borderBottomRightRadius: item.last ? RADIUS.choice : 0,
-                    }}
-                  >
-                    <TextButton
-                      key={item.day}
-                      label={dayLabel(new Date(`${item.day}T12:00:00`).getTime(), locale)}
-                      selected={day === item.day}
-                      onPress={() => {
-                        setTab("changes");
-                        list.current?.scrollToOffset({ offset: 0, animated: false });
-                        setDay(item.day);
-                        setCalendarOpen(false);
-                      }}
-                    />
-                  </View>
+                  <Text variant="footnote" tone="secondary">
+                    {dayLabel(new Date(`${day}T12:00:00`).getTime(), locale)}
+                  </Text>
+                  <TextButton
+                    label={strings.playlists.timelineAllDays}
+                    onPress={() => setDay(null)}
+                  />
                 </Animated.View>
-              );
-            case "controls":
-              return (
-                <View className="mt-3 gap-3">
-                  <TextField
-                    value={query}
-                    onChangeText={setQuery}
-                    placeholder={strings.playlists.timelineSearch}
-                    className={FIELD}
-                  />
-                  <View className="flex-row gap-2">
-                    <TextButton
-                      label={strings.playlists.timelineChanges}
-                      variant="pill"
-                      selected={tab === "changes"}
-                      onPress={() => {
-                        setTab("changes");
-                        setDay(null);
-                      }}
-                    />
-                    <TextButton
-                      label={strings.playlists.timelineRemoved}
-                      variant="pill"
-                      selected={tab === "removed"}
-                      onPress={() => {
-                        setTab("removed");
-                        setDay(null);
-                      }}
-                    />
-                  </View>
-                </View>
-              );
-            case "empty":
-              return (
-                <Text variant="body" tone="secondary" className="py-8 text-center">
-                  {strings.playlists.timelineNoChanges}
-                </Text>
-              );
-            case "day": {
-              const { group } = item;
-              return (
-                <View className="mt-3 flex-row items-center justify-between">
-                  <Text variant="title3" className="flex-1">
-                    {dayLabel(new Date(`${group.day}T12:00:00`).getTime(), locale)}
-                  </Text>
-
-                  <TextButton
-                    label={strings.playlists.timelineEndOfDay}
-                    onPress={() => choose("after", group.endId)}
-                  />
-                </View>
-              );
-            }
-            case "action": {
-              const { action } = item;
-              return (
-                <View
-                  className="mt-2 bg-elevated px-3 pt-3"
-                  style={{
-                    borderTopLeftRadius: RADIUS.choice,
-                    borderTopRightRadius: RADIUS.choice,
-                  }}
-                >
-                  <Text variant="subheadline">{strings.playlists.timelineKinds[action.kind]}</Text>
-                  <Text variant="footnote" tone="secondary">
-                    {new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(
-                      new Date(action.at),
-                    )}
-                    {(() => {
-                      const author = reliableTimelineAuthorName(
-                        action.authorId,
-                        collaborations.get(playlistId)?.members ?? [],
-                      );
-                      return author ? ` · ${author}` : "";
-                    })()}
-                  </Text>
-                </View>
-              );
-            }
-            case "song": {
-              const { song } = item;
-              return (
-                <HistoricalSongRow
-                  id={song.id}
-                  title={song.title}
-                  subtitle={song.artists.join(", ")}
-                  artworkUri={song.artworkUri ?? null}
-                  Highlight={Highlight}
-                  query={query}
-                />
-              );
-            }
-            case "versions":
-              return (
-                <View
-                  className="flex-row justify-end gap-4 bg-elevated px-3 pt-2 pb-3"
-                  style={{
-                    borderBottomLeftRadius: RADIUS.choice,
-                    borderBottomRightRadius: RADIUS.choice,
-                  }}
-                >
-                  {versionButtons(item.actionId)}
-                </View>
-              );
-            case "legacy": {
-              const { record, song } = item.value;
-              return (
-                <View
-                  key={record.id}
-                  style={{ borderRadius: RADIUS.choice }}
-                  className="mt-3 bg-elevated p-3"
-                >
-                  <Text variant="subheadline">{strings.playlists.timelineKinds.remove}</Text>
-                  <Text variant="footnote" tone="secondary">
-                    {new Intl.DateTimeFormat(locale, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(new Date(record.at))}
-                  </Text>
-                  <Text variant="body">
-                    {song ? (
-                      <Highlight text={song.title} query={query} />
-                    ) : (
-                      strings.playlists.timelineKinds.remove
-                    )}
-                  </Text>
-                  {song && song.artists.length > 0 && (
-                    <Text variant="footnote" tone="secondary">
-                      <Highlight text={song.artists.join(", ")} query={query} />
-                    </Text>
-                  )}
-                </View>
-              );
-            }
-            case "removed": {
-              const { action, entry: song } = item.value;
-              return (
-                <View
-                  key={song.key}
-                  style={{ borderRadius: RADIUS.choice }}
-                  className="mt-3 gap-1 bg-elevated p-3"
-                >
-                  <TextButton
-                    className="flex-row items-center gap-3"
-                    label={strings.playbackText.play}
-                    accessibilityLabel={[
-                      strings.playbackText.play,
-                      song.title,
-                      ...song.artists,
-                    ].join(", ")}
-                    onPress={() =>
-                      playPlaylistEntries(playable, item.index, {
-                        kind: "playlist",
-                        id: String(playlistId),
-                      })
-                    }
-                  >
-                    <Artwork
-                      uri={song.artworkUri ?? undefined}
-                      size={TIMELINE_ARTWORK_SIZE}
-                      radius={RADIUS.row}
-                    />
-                    <View className="flex-1">
-                      <Text variant="body">{song.title}</Text>
-                      <Text variant="footnote" tone="secondary">
-                        {song.artists.join(", ")}
-                      </Text>
-                    </View>
-                  </TextButton>
-                  <Text variant="footnote" tone="secondary">
-                    {new Intl.DateTimeFormat(locale, {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    }).format(song.removedAt)}
-                  </Text>
-                  <View className="flex-row flex-wrap justify-end gap-2">
-                    {action?.complete && versionButtons(action.id)}
-                    {editable && (
-                      <TextButton
-                        label={strings.playlists.timelineRecover}
-                        ink={accentColor}
-                        onPress={() =>
-                          void restoreRemovedPlaylistItem(playlistId, song.itemId).catch((error) =>
-                            showError(strings.playlists.timeline, error),
-                          )
-                        }
-                      />
-                    )}
-                    {action && accountId && (
-                      <TextButton
-                        label={strings.playlists.timelineHide}
-                        onPress={() =>
-                          void hidePlaylistTimelineAction(playlistId, action.id, accountId).catch(
-                            (error) => showError(strings.playlists.timeline, error),
-                          )
-                        }
-                      />
-                    )}
-                  </View>
-                </View>
-              );
-            }
-            case "hiddenTitle":
-              return (
-                <Text variant="title3" className="mt-3">
-                  {strings.playlists.timelineHiddenRemovals}
-                </Text>
-              );
-            case "hidden": {
-              const {
-                action,
-                entry: { key, title, artists },
-              } = item.value;
-              return accountId && action ? (
-                <View
-                  key={key}
-                  style={{ borderRadius: RADIUS.choice }}
-                  className="mt-2 flex-row items-center gap-3 bg-elevated px-3"
-                >
-                  <View className="flex-1">
-                    <Text variant="body">{title}</Text>
-                    <Text variant="footnote" tone="secondary">
-                      {artists.join(", ")}
-                    </Text>
-                  </View>
-                  <TextButton
-                    label={strings.playlists.timelineUnhide}
-                    onPress={() =>
-                      void unhidePlaylistTimelineAction(playlistId, action.id, accountId).catch(
-                        (error) => showError(strings.playlists.timeline, error),
-                      )
-                    }
-                  />
-                </View>
-              ) : null;
-            }
+              )}
+            </View>
           }
-        }}
-      />
+          itemLayoutAnimation={layout as RowsProps["itemLayoutAnimation"]}
+          renderItem={renderItem}
+        />
+      </LayoutAnimationConfig>
     </View>
   );
 }

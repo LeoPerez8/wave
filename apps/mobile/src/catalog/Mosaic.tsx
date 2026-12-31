@@ -1,8 +1,10 @@
 import { Image } from "expo-image";
+import { MOTION_MS } from "@wave/core";
 import { useEffect, useState } from "react";
 import { PixelRatio, Platform, StyleSheet, View } from "react-native";
 
 import { artworkUri, mosaicUri } from "@wave/client/artworkUri";
+import { motionDuration } from "@/motion/motionDuration";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -12,6 +14,11 @@ import { composedMosaic, composeMosaic, keepMosaic } from "./composedMosaics";
 import { useShownCover } from "./songArtwork";
 
 type Props = {
+  /**
+   * Whose mosaic it is, a playlist's name. Its next covers fade in over the ones shown; without it,
+   * or for another playlist in a recycled row, they take their place as they load.
+   */
+  owner?: string | undefined;
   /**
    * Covers from Core's `playlistMosaic`: none, one, or four. Each a cached
    * artwork file, or a YT Music entry's cover address.
@@ -73,11 +80,15 @@ function Tiles({ paths, size, radius, holding }: Props & { holding?: Holding }) 
   );
 }
 
+/** The next mosaic's fade over the last, which Android runs and scales. */
+const NEXT_FADE = { duration: MOTION_MS.tileCrossfade } as const;
+
 /** A mosaic that has loaded: its image, and the covers in it as asked for and as addressed. */
 interface Drawn {
   readonly image: string;
   readonly paths: readonly string[];
   readonly addresses: readonly (string | undefined)[];
+  readonly owner: string | undefined;
 }
 
 /** Where quarter [at] of a mosaic sits, in reading order. */
@@ -148,7 +159,7 @@ function Quarter({
  * They show too when it can't be drawn. When covers change, those still in the mosaic stay drawn
  * and the others start blank, as four images would: a recycled row's next playlist may share some.
  */
-function OneImage({ paths: given, size, radius }: Props) {
+function OneImage({ owner, paths: given, size, radius }: Props) {
   const fill = useThemeColor("fill");
   const enabled = useYtMusicEnabled();
   const paths = given.slice(0, 4);
@@ -174,11 +185,26 @@ function OneImage({ paths: given, size, radius }: Props) {
   const image = kept ?? composed;
   const [failed, setFailed] = useState<string>();
   const [drawn, setDrawn] = useState<Drawn>();
+  // The playlist's next mosaic, loaded and fading in over the one drawn.
+  const [arriving, setArriving] = useState<Drawn>();
+  useEffect(() => {
+    if (arriving === undefined) return;
+    const timer = setTimeout(() => {
+      setDrawn(arriving);
+      setArriving(undefined);
+    }, motionDuration(MOTION_MS.tileCrossfade));
+    return () => clearTimeout(timer);
+  }, [arriving]);
+  if (arriving !== undefined && (arriving.image !== image || arriving.owner !== owner)) {
+    setDrawn(arriving);
+    setArriving(undefined);
+  }
   // An edit undone finds its image still loaded, which won't tell again (`onLoad`).
   const settled = image !== undefined && drawn?.image === image;
   // The mosaic shown before this one, while a cover of it is still in this one.
   let before = settled ? undefined : drawn;
-  if (before !== undefined && !paths.some((path) => drawn?.paths.includes(path))) {
+  const same = owner !== undefined && before?.owner === owner;
+  if (before !== undefined && !same && !paths.some((path) => drawn?.paths.includes(path))) {
     before = undefined;
     setDrawn(undefined);
   }
@@ -211,6 +237,8 @@ function OneImage({ paths: given, size, radius }: Props) {
   useEffect(() => {
     if (key !== undefined && next !== undefined) void composeMosaic(key, next);
   }, [key, next]);
+  // The same playlist's mosaic is held whole until its next image fades in over it.
+  const fades = same && image !== undefined && image !== failed;
   const stays = (path: string, at: number) =>
     path === before?.paths[at] && addresses[at] === before.addresses[at];
   return (
@@ -231,6 +259,7 @@ function OneImage({ paths: given, size, radius }: Props) {
         />
       )}
       {before !== undefined &&
+        !fades &&
         paths.map(
           (path, at) =>
             !stays(path, at) && (
@@ -252,8 +281,11 @@ function OneImage({ paths: given, size, radius }: Props) {
           source={{ uri: image }}
           // The provider keeps it on disk.
           cachePolicy="memory"
+          transition={fades ? NEXT_FADE : undefined}
           onLoad={() => {
-            setDrawn({ image, paths, addresses });
+            const next = { image, paths, addresses, owner };
+            if (fades) setArriving(next);
+            else setDrawn(next);
             if (key !== undefined) keepMosaic(key, image);
           }}
           onError={() => {

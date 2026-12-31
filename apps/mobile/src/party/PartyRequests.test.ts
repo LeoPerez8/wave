@@ -26,6 +26,7 @@ const [{ PartyRequestsSection }] = await loadWithStubs<[typeof import("./PartyRe
     "@/localisation/localisation": stubModule(
       `export const useLocalisation = () => ({ strings: { party: { approve: 'Approve', decline: 'Decline', ytMusic: 'YouTube Music', requestLine: () => 'Guest · Artist', approveRequest: () => 'Approve song', declineRequest: () => 'Decline song', waitingHead: () => 'Waiting' } } });`,
     ),
+    "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = () => 'secondary';`),
     "@/overlay/alert": stubModule(`export const confirmAction = async () => true;`),
     "./partySession": stubModule(`export const decideRequest = () => {};`),
@@ -73,4 +74,22 @@ test("a visible party request eases out and remaining requests move into its pla
   } finally {
     await act(() => renderer.unmount());
   }
+});
+
+test("the section comes in only as its first request arrives in sight", async () => {
+  const entrances = async (props: { arriving?: boolean; moving?: boolean }) => {
+    let renderer!: ReturnType<typeof create>;
+    await act(() => {
+      renderer = create(
+        createElement(PartyRequestsSection, { waiting: [request], height: 56, ...props }),
+      );
+    });
+    const [section] = renderer.root.findAll((node) => String(node.type) === "view");
+    const entering = section!.props.entering !== undefined;
+    await act(() => renderer.unmount());
+    return entering;
+  };
+  assert.equal(await entrances({ arriving: true, moving: true }), true);
+  assert.equal(await entrances({ moving: true }), false, "drawn again by a scroll, it is there");
+  assert.equal(await entrances({ arriving: true }), false, "out of sight, it just lands");
 });

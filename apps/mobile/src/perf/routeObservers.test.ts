@@ -19,6 +19,8 @@ const ALLOWED: Record<string, string> = {
     "TabsLayout needs the tab in the commit that shows it (entry motion); the navigator under it is memoized",
   "chrome/chrome.tsx":
     "useFloatingChromeHeight: toasts and the preview bar while shown, and the overlay host's leaf (ChromeHeight)",
+  "chrome/playerRoom.tsx":
+    "ReleaseOnNavigation: a leaf that renders nothing, mounted only from the player emptying to the next screen",
   "library/routes.ts": "FollowCurrentRoute: a leaf that renders nothing and republishes the route",
   "perf/PerfProbe.tsx": "perf builds only, a leaf",
   "playback/itemActions.ts": "menus and the selection bar, mounted while shown",

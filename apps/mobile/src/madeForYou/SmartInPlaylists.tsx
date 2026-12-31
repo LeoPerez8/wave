@@ -6,14 +6,18 @@ import {
   type PlaylistLayout,
 } from "@wave/core";
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
-import { Fragment, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { View } from "react-native";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { PlaylistCard, PlaylistCardRow } from "@/catalog/cards/PlaylistCard";
 import { Hairline } from "@/catalog/Hairline";
 import { CELL, grid } from "@/catalog/grid";
 import { songCount } from "@/library/TrackList";
 import { useLocalisation } from "@/localisation/localisation";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { useYtMusicEnabled } from "@/settings/ytMusic";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -48,19 +52,30 @@ export function SmartInPlaylists({
   const ytMusic = useYtMusicEnabled();
   const madeForYou = useMadeForYou();
   const playlists = smartPlaylistsInPlaylists(madeForYou ?? [], shown, ytMusic);
-  if (madeForYou === undefined) return null;
-  if (playlists.length === 0) return empty ?? null;
+  const moving = !useReducedMotion();
+  const motion = moving
+    ? { entering: enterContent, exiting: leaveContent, layout: visibleCellTransition }
+    : {};
   const detail = (count: number) => `${strings.madeForYou.mark} ${songCount(count, strings)}`;
   const open = (id: MadeForYouId) => () => {
     if (!selecting) openSmartPlaylist(id);
   };
   const menu = (id: MadeForYouId) =>
     selecting ? undefined : menuLongPress(() => openSmartPlaylistActions(id));
+  // What the tab opens on, or a new layout, is simply there; what comes later moves in.
+  const still = (content: ReactNode) => (
+    <LayoutAnimationConfig key={layout} skipEntering>
+      {content}
+    </LayoutAnimationConfig>
+  );
+  if (madeForYou === undefined) return still(null);
+  if (playlists.length === 0)
+    return still(empty != null && <Animated.View {...motion}>{empty}</Animated.View>);
   if (layout === "list")
-    return (
+    return still(
       <View>
         {playlists.map((playlist) => (
-          <Fragment key={playlist.id}>
+          <Animated.View key={playlist.id} {...motion}>
             <PlaylistCardRow
               size={grid.compactCover}
               trail={
@@ -81,29 +96,30 @@ export function SmartInPlaylists({
               onLongPress={menu(playlist.id)}
             />
             <Hairline />
-          </Fragment>
+          </Animated.View>
         ))}
-      </View>
+      </View>,
     );
-  return (
+  return still(
     <View
       className="flex-row flex-wrap"
       style={{ columnGap: grid.gutter, rowGap: CELL * 2, paddingBottom: CELL * 2 }}
     >
       {playlists.map((playlist) => (
-        <PlaylistCard
-          key={playlist.id}
-          name={madeForYouName(playlist.id, strings)}
-          // A tile's "Throwbacks · 1 year ago" keeps its step, what tells it from its neighbours.
-          nameMiddle
-          detail={detail(playlist.songs.length)}
-          paths={cardMosaic(playlist)}
-          size={tile}
-          sleeves={false}
-          onPress={open(playlist.id)}
-          onLongPress={menu(playlist.id)}
-        />
+        <Animated.View key={playlist.id} {...motion}>
+          <PlaylistCard
+            name={madeForYouName(playlist.id, strings)}
+            // A tile's "Throwbacks · 1 year ago" keeps its step, what tells it from its neighbours.
+            nameMiddle
+            detail={detail(playlist.songs.length)}
+            paths={cardMosaic(playlist)}
+            size={tile}
+            sleeves={false}
+            onPress={open(playlist.id)}
+            onLongPress={menu(playlist.id)}
+          />
+        </Animated.View>
       ))}
-    </View>
+    </View>,
   );
 }

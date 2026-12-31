@@ -50,7 +50,9 @@ import { makeExternalStore } from "@wave/client/externalStore";
 import { CELL, grid } from "@/catalog/grid";
 import { OnOverlayCard } from "@/catalog/Hairline";
 import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
+import { chromeReach } from "@/chrome/chromeReach";
 import { installMenuPreview } from "../motion/menuPreview";
+import { measureRectNow, type Measurable } from "@/motion/measureRect";
 import { Glass } from "@/glass/Glass";
 import { PerfProfiler, useRenderCost } from "@/lib/renderCost";
 import { useScreenReader } from "@/lib/screenReader";
@@ -63,6 +65,7 @@ import {
   OverlayId,
   OverlayContentHeight,
   OverlayContentWidth,
+  OverlayPlace,
   dismissOverlay,
   dismissTopOverlay,
   hostCards,
@@ -72,6 +75,7 @@ import {
   type HostCards,
   type OverlayEntry,
 } from "./overlay";
+import { restingInSheet } from "./heldSong";
 import { followCardFocus } from "./cardFocus";
 import { CardHeadingContext } from "./CardHeading";
 import { OverlayFlowContext } from "./flow";
@@ -250,10 +254,14 @@ const useHostCards = (): HostCards => {
  */
 const chromeHeight = makeExternalStore(0);
 
-/** Keeps `chromeHeight`: a leaf, the only part of the host those changes render. */
+/** Keeps `chromeHeight` and `chromeReach`: a leaf, the only part of the host those changes render. */
 function ChromeHeight(): null {
   const height = useFloatingChromeHeight();
-  useLayoutEffect(() => chromeHeight.set(height), [height]);
+  const { bottom } = useSafeAreaInsets();
+  useLayoutEffect(() => {
+    chromeHeight.set(height);
+    chromeReach.set(height > 0 ? height + bottom : 0);
+  }, [height, bottom]);
   return null;
 }
 
@@ -436,6 +444,18 @@ function OverlayCard({
     veilShown,
     veilStarted,
   ]);
+
+  const [placeOf] = useState(() => (node: Measurable | null): OverlayRect | undefined => {
+    const rect = measureRectNow(node);
+    return sheet
+      ? restingInSheet(
+          rect,
+          measureRectNow(card.current),
+          measureRectNow(layer.current),
+          dragged.get(),
+        )
+      : rect;
+  });
 
   // Fabric lays the card out before this runs and answers measurements synchronously, so
   // the hidden, unbounded first layout is read here and the card re-renders in place
@@ -994,13 +1014,15 @@ function OverlayCard({
                     value={sheet ? { register, expanded, reveal, travel, scrolled } : null}
                   >
                     <OverlayId value={entry.id}>
-                      <OverlayContentHeight
-                        value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}
-                      >
-                        <OverlayContentWidth value={frame.width - OVERLAY_PADDING.horizontal * 2}>
-                          {contentIn ? content : null}
-                        </OverlayContentWidth>
-                      </OverlayContentHeight>
+                      <OverlayPlace value={placeOf}>
+                        <OverlayContentHeight
+                          value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}
+                        >
+                          <OverlayContentWidth value={frame.width - OVERLAY_PADDING.horizontal * 2}>
+                            {contentIn ? content : null}
+                          </OverlayContentWidth>
+                        </OverlayContentHeight>
+                      </OverlayPlace>
                     </OverlayId>
                   </SheetExpansionContext>
                 </SheetDragContext>

@@ -5,11 +5,12 @@ import { ICON, type Catalogue, type ImportRing } from "@wave/core";
 import type { ReactNode } from "react";
 import { useColorScheme, View, type PressableProps } from "react-native";
 
-import { CoverRing } from "../CoverRing";
+import { FadingCoverRing } from "../CoverRing";
 import { CELL, grid } from "../grid";
 import { Mosaic } from "../Mosaic";
-import { TileCheck } from "../CheckCell";
+import { TileCheck, useCheck } from "../CheckCell";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionMark, usePresences, type Presence } from "@/motion/MotionPresence";
 import type { RestIntent } from "@/motion/restIntent";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -30,6 +31,7 @@ export const SLEEVE_ROOM = coverTop({ sleeves: true });
  * importing playlist's [ring] shows over it.
  */
 function StackedMosaic({
+  owner,
   paths,
   size,
   radius,
@@ -38,6 +40,8 @@ function StackedMosaic({
   checked,
   ring,
 }: {
+  /** The playlist's name: a recycled card's next one shows its own at once. */
+  owner: string;
   paths: readonly string[];
   size: number;
   radius: number;
@@ -47,6 +51,7 @@ function StackedMosaic({
   ring?: ImportRing | null | undefined;
 }) {
   const dark = useColorScheme() === "dark";
+  const check = useCheck(checked, owner);
   const { edge, gap } = small ? ROW_SLEEVES : TILE_SLEEVES;
   const sleeve = (width: number, top: number, quiet: boolean) => {
     const tone = dark ? (quiet ? "bg-tone-8" : "bg-tone-7") : quiet ? "bg-tone-3" : "bg-tone-4";
@@ -70,9 +75,9 @@ function StackedMosaic({
       {sleeves && sleeve(size * 0.76, 0, true)}
       {sleeves && sleeve(size * 0.88, edge + gap, false)}
       <View>
-        <Mosaic paths={paths} size={size} radius={radius} />
-        {checked !== undefined && <TileCheck checked={checked} />}
-        {ring != null && <CoverRing ring={ring} cover={size} />}
+        <Mosaic owner={owner} paths={paths} size={size} radius={radius} />
+        {check && <TileCheck check={check} />}
+        {ring !== undefined && <FadingCoverRing owner={owner} ring={ring} cover={size} />}
       </View>
     </View>
   );
@@ -87,6 +92,8 @@ type Props = {
   label?: string | undefined;
   /** The song count: under the name in a tile or row. */
   detail: string;
+  /** What [detail] says (a count, a download, an import): another fades in, and its steps don't. */
+  detailState?: string | undefined;
   /** Covers from Core's `playlistMosaic` (none, one or four). */
   paths: readonly string[];
   onPress: () => void;
@@ -113,20 +120,41 @@ type Props = {
 /** A detail glyph's size beside the detail line's Footnote. */
 const DETAIL_GLYPH = 13;
 
+type Mark = Presence | undefined;
+
 /**
  * What a playlist is, before its detail line: a pinned one's pin, in the accent, and a
- * collaborative one's people glyph, in the line's colour.
+ * collaborative one's people glyph, in the line's colour. Undefined for neither.
  */
-function DetailGlyphs({ pinned, collaborative }: { pinned: boolean; collaborative: boolean }) {
+const detailGlyphs = (pin: Mark, people: Mark): ReactNode =>
+  pin || people ? <DetailGlyphs pin={pin} people={people} /> : undefined;
+
+function DetailGlyphs({ pin, people }: { pin: Mark; people: Mark }) {
   const [accent, secondary] = useThemeColor(["accent", "secondary"]);
   const glyph = { size: DETAIL_GLYPH, strokeWidth: ICON.menu.stroke };
   return (
-    <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-      {pinned && <IconPin {...glyph} color={accent} />}
-      {collaborative && <IconUsers {...glyph} color={secondary} />}
-    </View>
+    <>
+      {pin && (
+        <MotionMark key="pin" at={pin} space={DETAIL_GLYPH} gap={CELL / 2}>
+          <IconPin {...glyph} color={accent} />
+        </MotionMark>
+      )}
+      {people && (
+        <MotionMark key="people" at={people} space={DETAIL_GLYPH} gap={CELL / 2}>
+          <IconUsers {...glyph} color={secondary} />
+        </MotionMark>
+      )}
+    </>
   );
 }
+
+/** The dot of a playlist another device changed, opening and closing its place in a row's [gap]. */
+const changedMark = (dot: Mark, gap: number): ReactNode =>
+  dot && (
+    <MotionMark at={dot} space={CELL} gap={gap}>
+      <ChangedDot />
+    </MotionMark>
+  );
 
 /** What screen readers say after a playlist's name and count, for its marks; undefined for none. */
 const markLabels = (
@@ -152,6 +180,7 @@ export function PlaylistCard({
   nameMiddle = false,
   label,
   detail,
+  detailState,
   paths,
   size,
   onPress,
@@ -174,6 +203,7 @@ export function PlaylistCard({
   const { strings } = useLocalisation();
   const said = label ?? strings.library.playlistLabel(name, detail);
   const marks = markLabels({ pinned, changed }, strings);
+  const at = usePresences(name, { pinned, collaborative, changed });
   return (
     <CardTile
       shortcut={shortcut === "recent" ? { title: name, detail } : shortcut ? name : undefined}
@@ -189,6 +219,7 @@ export function PlaylistCard({
       onAccessibilityAction={onAccessibilityAction}
     >
       <StackedMosaic
+        owner={name}
         paths={paths}
         size={size}
         radius={RADIUS.tile}
@@ -204,14 +235,12 @@ export function PlaylistCard({
                 {name}
               </CardTitle>
             </View>
-            {changed && <ChangedDot />}
+            {changedMark(at.changed, CELL)}
           </View>
           <CardDetail
-            lead={
-              pinned || collaborative ? (
-                <DetailGlyphs pinned={pinned} collaborative={collaborative} />
-              ) : undefined
-            }
+            lead={detailGlyphs(at.pinned, at.collaborative)}
+            owner={name}
+            swapKey={detailState}
           >
             {detail}
           </CardDetail>
@@ -228,6 +257,7 @@ export function PlaylistCard({
 export function PlaylistCardRow({
   name,
   detail,
+  detailState,
   plainDetail = false,
   size = THUMB,
   trail,
@@ -245,11 +275,13 @@ export function PlaylistCardRow({
   sleeves = true,
 }: Props & { plainDetail?: boolean; size?: number; trail?: ReactNode }) {
   const { strings } = useLocalisation();
+  const at = usePresences(name, { pinned, collaborative, changed });
   return (
     <CardRow
       verbatim
       lead={
         <StackedMosaic
+          owner={name}
           paths={paths}
           size={size}
           radius={RADIUS.badge}
@@ -260,13 +292,10 @@ export function PlaylistCardRow({
       }
       title={name}
       detail={detail}
+      detailState={detailState}
       spokenDetail={plainDetail ? detail : strings.library.playlistRow(detail)}
-      detailLead={
-        pinned || collaborative ? (
-          <DetailGlyphs pinned={pinned} collaborative={collaborative} />
-        ) : undefined
-      }
-      trail={changed ? <ChangedDot /> : trail}
+      detailLead={detailGlyphs(at.pinned, at.collaborative)}
+      trail={changedMark(at.changed, CELL * 1.5) ?? trail}
       extraLabel={markLabels({ pinned, changed }, strings)}
       onPress={onPress}
       onLongPress={onLongPress}

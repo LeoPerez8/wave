@@ -1267,6 +1267,9 @@ export const OWN_PRESS: Record<string, Exception> = {
     reason:
       "Its own face: the visible month title opens month selection beside previous and next controls.",
   },
+  "library/PlaylistLanding.tsx#LandingShield": {
+    reason: "No face: it covers the card while a cover lands, so any tap closes it.",
+  },
   "library/PlaylistItems.tsx#AddSongsTile": {
     reason: "Its own face: a cover-sized square plus an Add Songs row label.",
   },
@@ -1508,6 +1511,10 @@ export const OWN_PRESS: Record<string, Exception> = {
  * on their own, by file, and say why that isn't background work or why it can't move yet.
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
+  "motion/flight.ts": {
+    reason:
+      "A tapped flight takes off once every end its page's one commit lays out has landed, and flies home after the commit that shows its source again (#3308): both within the tap's own turn, with no work of their own. The scheduler would hold them for the very transition they draw.",
+  },
   "nowPlaying/playerMorph.tsx": {
     reason: "gathers one layout pass's events into a single measure before the next frame draws",
   },
@@ -1571,6 +1578,12 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "nowPlaying/playerCarry.tsx#carries": {
+    bound: "one entry each for Now Playing's cover, title and artist, while the player draws them",
+  },
+  "party/acceptedRequest.ts#places": {
+    bound: "one entry per waiting party request drawn, dropped as the party's waiting list changes",
+  },
   "nowPlaying/playerMorph.tsx#playerViews": {
     bound: "one entry per part Now Playing shares with the mini player, eight at most",
   },

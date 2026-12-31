@@ -1,16 +1,10 @@
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
-import Animated, {
-  LayoutAnimationConfig,
-  useSharedValue,
-  useAnimatedStyle,
-  withTiming,
-} from "react-native-reanimated";
-import { enterContent, leaveContent } from "@/motion/MotionSlot";
-import { measureRectNow } from "@/motion/measureRect";
-import { MOTION_MS, RADIUS } from "@wave/core";
-import IconCircle from "@tabler/icons-react-native/IconCircle";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
+import Animated from "react-native-reanimated";
+import { MotionMark, usePresences, type Presence } from "@/motion/MotionPresence";
+import { enterContent } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { RADIUS } from "@wave/core";
 import IconCircleArrowDownFilled from "@tabler/icons-react-native/IconCircleArrowDownFilled";
-import IconCircleCheckFilled from "@tabler/icons-react-native/IconCircleCheckFilled";
 import IconCloudDownload from "@tabler/icons-react-native/IconCloudDownload";
 import IconFileOff from "@tabler/icons-react-native/IconFileOff";
 import IconStarFilled from "@tabler/icons-react-native/IconStarFilled";
@@ -28,13 +22,14 @@ import {
 import * as Haptics from "expo-haptics";
 import {
   memo,
-  useLayoutEffect,
-  useRef,
   useCallback,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ComponentRef,
   type ReactNode,
+  type Ref,
 } from "react";
 import {
   useWindowDimensions,
@@ -45,9 +40,10 @@ import {
 } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
+import { CheckSpace, useCheck } from "@/catalog/CheckCell";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
-import { TITLE3_SIZE } from "@/components/textVariants";
+import { FOOTNOTE_SIZE, SUBHEADLINE_SIZE, TITLE3_SIZE } from "@/components/textVariants";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { ExplicitBadge } from "@/catalog/ExplicitBadge";
 import {
@@ -64,7 +60,9 @@ import { useLocalisation } from "@/localisation/localisation";
 import { RankNumber } from "@/catalog/RankNumber";
 import { SwipeableRow, swipeAccessibility, type SwipeSide } from "@/catalog/SwipeableRow";
 import { usePlayingTitleStyle, WavyUnderline } from "@/catalog/WavyUnderline";
+import type { Measurable } from "@/motion/measureRect";
 import { Press } from "@/motion/Press";
+import { holdSong, useHeldAway } from "@/overlay/heldSong";
 import { useRenderCount } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useRowChecked } from "./rowChecks";
@@ -143,6 +141,8 @@ const TRAILING = {
   count: () => ({ minWidth: CELL * 5, textAlign: "right" }) as const,
   wide: () => ({ minWidth: CELL * 9, textAlign: "right" }) as const,
 };
+/** The place of what is in the held song's menu. */
+const AWAY = { opacity: 0 } as const;
 /** Search's lead song's cover (#2372): 72dp. */
 const LEAD_COVER = CELL * 9;
 const LEAD_GAP = CELL * 2;
@@ -195,56 +195,22 @@ const titleRoom = (
   return width - taken;
 };
 
-/** Own the gap too, so the title gives way while the length stays at the far edge. */
-function SelectionCheck({
-  visible,
-  initial,
-  gap,
-  children,
-}: {
-  visible: boolean;
-  initial: boolean;
-  gap: number;
-  children: ReactNode;
-}) {
-  const reduced = useReducedMotion();
-  const { height, width } = useWindowDimensions();
-  const glyph = useRef<ComponentRef<typeof View>>(null);
-  const progress = useSharedValue((reduced ? visible : initial) ? 1 : 0);
-  const previous = useRef(initial);
-  useLayoutEffect(() => {
-    const changed = previous.current !== visible;
-    previous.current = visible;
-    if (!changed && !reduced) return;
-    const rect = reduced ? undefined : measureRectNow(glyph.current);
-    const target = visible ? 1 : 0;
-    progress.set(
-      rect && rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width
-        ? withTiming(target, timingConfig(motionDuration(MOTION_MS.tabSwitch)))
-        : target,
-    );
-  }, [visible, reduced, progress, height, width]);
-  const space = useAnimatedStyle(() => ({
-    width: progress.get() * (grid.stateCell + gap),
-    opacity: progress.get(),
-  }));
-  return (
-    <Animated.View
-      pointerEvents="none"
-      importantForAccessibility="no-hide-descendants"
-      style={[{ overflow: "hidden", marginRight: -gap }, space]}
-    >
-      <View
-        ref={glyph}
-        collapsable={false}
-        className="items-center"
-        style={{ width: grid.stateCell }}
-      >
-        {children}
-      </View>
-    </Animated.View>
+/** A star or downloaded mark that opens its place in the row; at rest it is the bare glyph. */
+const stateMark = (at: Presence | undefined, gap: number, glyph: ReactNode): ReactNode =>
+  at?.moving ? (
+    <MotionMark at={at} space={STATE_MARK} gap={gap}>
+      {glyph}
+    </MotionMark>
+  ) : (
+    at && glyph
   );
-}
+
+/** A download's progress, and what it last was for the way out once the download ends. */
+const useLastProgress = (progress: number | null): number => {
+  const [last, setLast] = useState(progress ?? 0);
+  if (progress !== null && progress !== last) setLast(progress);
+  return progress ?? last;
+};
 
 /** One memoized song leaf. Its list owns all changing stores and menu planning. */
 const coverIdentity = (props: SongRowPresentation) =>
@@ -281,17 +247,56 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const Details = reveal ? Animated.View : View;
   // Its list's selection as it is now, so a check flipping renders this row alone (#2488).
   const checked = useRowChecked(rowKey, props.checked);
-  // Allocate a check only once this cell selects. A recycled cell starts at its new song's state.
-  const [mode, setMode] = useState({ rowKey, initial: props.selecting, changed: false });
-  if (mode.rowKey !== rowKey) setMode({ rowKey, initial: props.selecting, changed: false });
-  else if (!mode.changed && mode.initial !== props.selecting) setMode({ ...mode, changed: true });
+  const checkAt = useCheck(props.selecting ? checked : undefined, rowKey);
+  // A downloaded recording's key becomes its library song's, and the row is still the same song's.
+  const owner = props.oneLine ? (props.coverVideo ?? rowKey) : rowKey;
+  const lead = props.leading === "lead";
+  const marks = usePresences(owner, {
+    star: !lead && props.starred,
+    title: !lead && props.downloadedMark === "title",
+    line: !lead && props.downloadedMark === "secondLine",
+    bar: !lead && props.progress !== null,
+  });
+  const progress = useLastProgress(props.progress);
   const press = useCallback(() => onPress(rowKey), [onPress, rowKey]);
   const preparesMenu = props.preparesMenu ?? true;
   // A menu prepared during the hold (#1611) gets its haptic from `Press`; any other at the delay.
+  // What a held row's menu takes from it (`heldSong`): the parts as drawn, while it shows this song.
+  const showing = useRef<string | undefined>(undefined);
+  useLayoutEffect(() => {
+    showing.current = rowKey;
+  }, [rowKey]);
+  const coverView = useRef<ComponentRef<typeof View>>(null);
+  const titleView = useRef<ComponentRef<typeof View>>(null);
+  const lineView = useRef<ComponentRef<typeof Text>>(null);
+  const shownCover = useRef<string | undefined>(undefined);
+  const coverReady = useCallback((uri: string | undefined) => {
+    shownCover.current = uri;
+  }, []);
+  const [held, setHeld] = useState(false);
+  const away = useHeldAway(held);
+  const leaves = !props.dimmed && !props.fadedCover && !props.fileNotFound;
+  const { title, secondLine } = props;
+  const titleColour = props.playing ? highlight : undefined;
   const longPress = useCallback(() => {
+    if (leaves && motionDuration(1) > 0) {
+      const at = (view: { readonly current: Measurable | null }) => () =>
+        showing.current === rowKey ? view.current : null;
+      holdSong({
+        cover: shownCover.current,
+        title,
+        line: secondLine,
+        from: {
+          cover: { at: at(coverView), radius: lead ? RADIUS.tile : RADIUS.row },
+          title: { at: at(titleView), size: SUBHEADLINE_SIZE, colour: titleColour },
+          line: { at: at(lineView), size: lead ? SUBHEADLINE_SIZE : FOOTNOTE_SIZE },
+        },
+        follow: setHeld,
+      });
+    }
     if (!preparesMenu) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     onLongPress?.(rowKey);
-  }, [onLongPress, rowKey, preparesMenu]);
+  }, [onLongPress, rowKey, preparesMenu, leaves, lead, title, secondLine, titleColour]);
   const extra = useCallback(
     (event: AccessibilityActionEvent) => onExtraAction?.(rowKey, event.nativeEvent.actionName),
     [onExtraAction, rowKey],
@@ -342,23 +347,19 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const fileIcon = (
     <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
-  const check = (props.selecting || mode.changed) && (
-    <SelectionCheck
-      key={rowKey}
-      initial={mode.initial}
-      visible={props.selecting}
-      gap={props.leading === "lead" ? LEAD_GAP : ROW_GAP}
-    >
-      {checked ? (
-        <IconCircleCheckFilled size={ICON.button.size} color={accent} />
-      ) : (
-        <IconCircle size={ICON.button.size} color={tertiary} strokeWidth={ICON.button.stroke} />
-      )}
-    </SelectionCheck>
+  // Its space opens and closes with the selection; the title gives way, the length stays put.
+  const check = checkAt && (
+    <CheckSpace check={checkAt} gap={props.leading === "lead" ? LEAD_GAP : ROW_GAP} />
   );
   // At large text the row's end goes on the second line, the title over all of it (#2741).
   const under = props.trailing && lengthUnderTitle(fontScale);
-  const star = props.starred && <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />;
+  const starUnder = props.starUnder || under;
+  const star = stateMark(
+    marks.star,
+    starUnder ? CELL / 2 : ROW_GAP,
+    <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />,
+  );
+  const downloaded = <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />;
   const length = props.trailing && (
     <Text
       variant="footnote"
@@ -388,44 +389,50 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     );
   const content =
     props.leading === "lead" ? (
-      <LeadSong {...props} check={check} star={glyph(highlight)} downloadedColor={glyph(accent)} />
+      <LeadSong
+        {...props}
+        check={check}
+        star={glyph(highlight)}
+        downloadedColor={glyph(accent)}
+        away={away}
+        coverView={coverView}
+        lineView={lineView}
+        onCoverReady={coverReady}
+      />
     ) : null;
   const details = content === null && (
     <Details className="flex-1" {...(reveal ? { entering: enterContent } : {})}>
       <SongTitle
         {...props}
+        owner={owner}
+        view={titleView}
+        away={away.includes("title")}
         line={{ fontScale, room: titleRoom(props, width, fontScale) }}
         // A one-line row with no second line keeps its downloaded mark beside the title.
-        mark={
-          props.downloadedMark === "title" && (
-            <Animated.View entering={reduced ? undefined : enterContent}>
-              <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-            </Animated.View>
-          )
-        }
+        mark={stateMark(marks.title, 0, downloaded)}
       />
       {/* A one-line row's second line shows only a download, a missing file or, at large text, its length. */}
       {props.secondLine !== "" || !props.oneLine || under ? (
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-          {props.downloadedMark === "secondLine" && (
-            <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />
-          )}
-          {(props.starUnder || under) && star}
-          <Text variant="footnote" tone="secondary" numberOfLines={1} className="flex-1">
+          {stateMark(marks.line, CELL / 2, downloaded)}
+          {starUnder && star}
+          <Text
+            ref={lineView}
+            variant="footnote"
+            tone="secondary"
+            numberOfLines={1}
+            className="flex-1"
+            style={away.includes("line") ? AWAY : undefined}
+          >
             {props.secondLine}
           </Text>
           {under && adder}
           {under && length}
         </View>
       ) : null}
-      {props.progress !== null &&
-        (props.oneLine && !reduced ? (
-          <Animated.View exiting={leaveContent}>
-            <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
-          </Animated.View>
-        ) : (
-          <ProgressBar progress={props.progress} flush={rowHeight === grid.lineRow} />
-        ))}
+      {marks.bar && (
+        <ProgressBar at={marks.bar} progress={progress} flush={rowHeight === grid.lineRow} />
+      )}
     </Details>
   );
   const row = (
@@ -454,25 +461,25 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
           {props.leading === "artwork" ||
           props.leading === "cover" ||
           props.leading === "rankedCover" ? (
-            props.fadedCover || props.dimmed ? (
-              <View style={{ opacity: DISABLED_COVER_OPACITY }}>
-                <Artwork
-                  identity={coverIdentity(props)}
-                  uri={props.artworkUri}
-                  size={cover}
-                  radius={RADIUS.row}
-                  timed
-                />
-              </View>
-            ) : (
+            <View
+              ref={coverView}
+              style={{
+                opacity: away.includes("cover")
+                  ? 0
+                  : props.fadedCover || props.dimmed
+                    ? DISABLED_COVER_OPACITY
+                    : 1,
+              }}
+            >
               <Artwork
                 identity={coverIdentity(props)}
                 uri={props.artworkUri}
                 size={cover}
                 radius={RADIUS.row}
+                onReady={coverReady}
                 timed
               />
-            )
+            </View>
           ) : !props.fileNotFound && props.number !== undefined ? (
             <RankNumber
               rank={props.number}
@@ -484,13 +491,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
               {props.fileNotFound && fileIcon}
             </View>
           )}
-          {props.oneLine ? (
-            <LayoutAnimationConfig key={props.coverVideo ?? rowKey} skipEntering skipExiting>
-              {details}
-            </LayoutAnimationConfig>
-          ) : (
-            details
-          )}
+          {details}
           {props.fileNotFoundIcon === "trailing" && (
             <View className="items-center" style={{ width: CELL * 3 }}>
               {fileIcon}
@@ -589,6 +590,9 @@ function PlayingTitle({
  * in.
  */
 function SongTitle({
+  owner,
+  view,
+  away = false,
   title,
   playing,
   explicit,
@@ -600,43 +604,58 @@ function SongTitle({
 }: Pick<
   SongRowPresentation,
   "title" | "playing" | "explicit" | "fileNotFound" | "fadedCover" | "dimmed"
-> & { line: LeadName | TitleRoom; mark?: ReactNode }) {
+> & {
+  owner: string;
+  view?: Ref<ComponentRef<typeof View>> | undefined;
+  /** Its words are in the held song's menu. */
+  away?: boolean;
+  line: LeadName | TitleRoom;
+  mark?: ReactNode;
+}) {
   const tone = titleTone({ fileNotFound, fadedCover, dimmed });
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-      <View style={{ flexShrink: 1 }}>
-        {"lines" in set ? (
-          playing ? (
-            <PlayingTitle title={title} variant={set.variant} lines={set.lines} />
+      <View ref={view} style={{ flexShrink: 1, opacity: away ? 0 : 1 }}>
+        <MotionSwap swapKey={playing ? "playing" : tone} owner={owner}>
+          {"lines" in set ? (
+            playing ? (
+              <PlayingTitle title={title} variant={set.variant} lines={set.lines} />
+            ) : (
+              <Text
+                verbatim
+                variant={set.variant}
+                weight={500}
+                tone={tone}
+                numberOfLines={set.lines}
+              >
+                {title}
+              </Text>
+            )
           ) : (
-            <Text verbatim variant={set.variant} weight={500} tone={tone} numberOfLines={set.lines}>
-              {title}
-            </Text>
-          )
-        ) : (
-          // One line keeps a version note in sight; the lead shows its notes on their own line.
-          <VersionTitle
-            title={title}
-            {...set}
-            line={(text, style) =>
-              playing ? (
-                <PlayingTitle title={text} style={style} />
-              ) : (
-                <Text
-                  verbatim
-                  variant="subheadline"
-                  weight={500}
-                  tone={tone}
-                  numberOfLines={1}
-                  style={style}
-                >
-                  {text}
-                </Text>
-              )
-            }
-          />
-        )}
-        {playing && <WavyUnderline />}
+            // One line keeps a version note in sight; the lead shows its notes on their own line.
+            <VersionTitle
+              title={title}
+              {...set}
+              line={(text, style) =>
+                playing ? (
+                  <PlayingTitle title={text} style={style} />
+                ) : (
+                  <Text
+                    verbatim
+                    variant="subheadline"
+                    weight={500}
+                    tone={tone}
+                    numberOfLines={1}
+                    style={style}
+                  >
+                    {text}
+                  </Text>
+                )
+              }
+            />
+          )}
+          {playing && <WavyUnderline />}
+        </MotionSwap>
       </View>
       {explicit && <ExplicitBadge />}
       {mark}
@@ -645,11 +664,24 @@ function SongTitle({
 }
 
 /** How far the song has downloaded: an accent bar on the separator, under the row's text. */
-function ProgressBar({ progress, flush = false }: { progress: number; flush?: boolean }) {
+function ProgressBar({
+  at,
+  progress,
+  flush = false,
+}: {
+  at: Presence;
+  progress: number;
+  flush?: boolean;
+}) {
   return (
-    <View className="bg-separator" style={{ height: 2, marginTop: flush ? 0 : CELL / 2 }}>
-      <View className="bg-accent" style={{ height: 2, width: `${Math.round(progress * 100)}%` }} />
-    </View>
+    <MotionMark at={at} tall={2 + (flush ? 0 : CELL / 2)}>
+      <View className="bg-separator" style={{ height: 2, marginTop: flush ? 0 : CELL / 2 }}>
+        <View
+          className="bg-accent"
+          style={{ height: 2, width: `${Math.round(progress * 100)}%` }}
+        />
+      </View>
+    </MotionMark>
   );
 }
 
@@ -664,14 +696,29 @@ function LeadSong({
   check,
   star,
   downloadedColor,
+  away,
+  coverView,
+  lineView,
+  onCoverReady,
   ...props
 }: SongRowPresentation & {
   check: ReactNode;
   /** The star's and the downloaded mark's colours, the disabled tone on an unavailable row. */
   star: string;
   downloadedColor: string;
+  /** The parts in the held song's menu, by name. */
+  away: string;
+  coverView: Ref<ComponentRef<typeof View>>;
+  lineView: Ref<ComponentRef<typeof Text>>;
+  onCoverReady: (uri: string | undefined) => void;
 }) {
   const secondary = useThemeColor("secondary");
+  const marks = usePresences(props.rowKey, {
+    star: props.starred,
+    downloaded: props.downloaded,
+    bar: props.progress !== null,
+  });
+  const progress = useLastProgress(props.progress);
   const { width, fontScale } = useWindowDimensions();
   const { name, note } = useMemo(() => leadTitle(props.title), [props.title]);
   const room =
@@ -696,15 +743,24 @@ function LeadSong({
         uri={props.artworkUri}
         size={LEAD_COVER}
         radius={RADIUS.tile}
+        onReady={onCoverReady}
       />
     );
   return (
     <View className="flex-row items-start" style={{ gap: LEAD_GAP, paddingVertical: LEAD_INSET }}>
       {check}
-      {props.dimmed ? <View style={{ opacity: DISABLED_COVER_OPACITY }}>{cover}</View> : cover}
+      <View
+        ref={coverView}
+        style={{
+          opacity: away.includes("cover") ? 0 : props.dimmed ? DISABLED_COVER_OPACITY : 1,
+        }}
+      >
+        {cover}
+      </View>
       <View className="flex-1 justify-center" style={LEAD_TEXT}>
         <SongTitle
           {...props}
+          owner={props.rowKey}
           title={name}
           line={{ variant: large ? "title3" : "body", lines: large || note !== null ? 1 : 2 }}
         />
@@ -713,19 +769,27 @@ function LeadSong({
             {note}
           </Text>
         )}
-        <Text variant="subheadline" tone="secondary" numberOfLines={1}>
+        <Text
+          ref={lineView}
+          variant="subheadline"
+          tone="secondary"
+          numberOfLines={1}
+          style={away.includes("line") ? AWAY : undefined}
+        >
           {props.secondLine}
         </Text>
         <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
-          {props.downloaded && (
-            <IconCircleArrowDownFilled size={STATE_MARK} color={downloadedColor} />
+          {stateMark(
+            marks.downloaded,
+            CELL / 2,
+            <IconCircleArrowDownFilled size={STATE_MARK} color={downloadedColor} />,
           )}
           <Text variant="footnote" tone="secondary" tabular style={{ flexShrink: 1 }}>
             {props.leadLine}
           </Text>
-          {props.starred && <IconStarFilled size={STATE_MARK} color={star} />}
+          {stateMark(marks.star, 0, <IconStarFilled size={STATE_MARK} color={star} />)}
         </View>
-        {props.progress !== null && <ProgressBar progress={props.progress} flush />}
+        {marks.bar && <ProgressBar at={marks.bar} progress={progress} flush />}
       </View>
     </View>
   );

@@ -1,7 +1,10 @@
 import { View } from "react-native";
 
+import { fullRadius } from "@wave/core";
+import { BODY_SIZE, SUBHEADLINE_SIZE } from "@/components/textVariants";
+import { useArtistSource } from "../artistFlight";
 import { ArtistImage, type ArtistImageSource } from "../ArtistImage";
-import { TileCheck } from "../CheckCell";
+import { TileCheck, useCheck } from "../CheckCell";
 import { CELL, grid } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -10,12 +13,17 @@ import { CardRow, CardTile, CardTitle } from "./CardParts";
 /** The artist's circle in a row: 48dp. */
 const THUMB = grid.rowCover;
 
+const AWAY = { opacity: 0 } as const;
+const HUGS = { alignSelf: "center", maxWidth: "100%" } as const;
+
 type Props = {
   shortcut?: boolean | undefined;
   /** The artist's name: the title under the circle, or beside it in a row. */
   name: string;
   /** The artist's image: a downloaded photo, else album artwork, else the initial. */
   artist: ArtistImageSource;
+  /** The Library artist whose page a tap opens: the portrait and name grow into it. */
+  opens?: number | undefined;
   onPress: () => void;
   onLongPress?: (() => void) | undefined;
 };
@@ -28,28 +36,45 @@ export function ArtistCard({
   shortcut,
   name,
   artist,
+  opens,
   size,
   onPress,
   onLongPress,
   checked,
 }: Props & { size: number; checked?: boolean | undefined }) {
   const { strings } = useLocalisation();
+  const check = useCheck(checked, name);
+  const { portrait, label, portraitAway, labelAway, fly } = useArtistSource(
+    artist,
+    checked === undefined ? opens : undefined,
+    {
+      radius: fullRadius(size),
+      size: BODY_SIZE,
+    },
+  );
   return (
     <CardTile
       shortcut={shortcut ? { title: name } : undefined}
       width={size}
       label={strings.library.artistLabel(name)}
-      onPress={onPress}
+      onPress={() => {
+        fly();
+        onPress();
+      }}
       onLongPress={onLongPress}
       checked={checked}
     >
       <View>
-        <ArtistImage artist={artist} size={size} large />
-        {checked !== undefined && <TileCheck checked={checked} />}
+        <View ref={portrait} collapsable={false} style={portraitAway ? AWAY : undefined}>
+          <ArtistImage artist={artist} size={size} large />
+        </View>
+        {check && <TileCheck check={check} />}
       </View>
       {!shortcut && (
         <View style={{ paddingTop: CELL * 1.5 }}>
-          <CardTitle centred>{name}</CardTitle>
+          <View ref={label} collapsable={false} style={[HUGS, labelAway ? AWAY : undefined]}>
+            <CardTitle centred>{name}</CardTitle>
+          </View>
         </View>
       )}
     </CardTile>
@@ -62,6 +87,7 @@ export function ArtistCard({
 export function ArtistCardRow({
   name,
   artist,
+  opens,
   detail,
   spokenDetail,
   onPress,
@@ -73,13 +99,30 @@ export function ArtistCardRow({
   checked?: boolean | undefined;
 }) {
   const { strings } = useLocalisation();
+  const { portrait, label, portraitAway, labelAway, fly } = useArtistSource(
+    artist,
+    checked === undefined ? opens : undefined,
+    {
+      radius: fullRadius(THUMB),
+      size: SUBHEADLINE_SIZE,
+    },
+  );
   return (
     <CardRow
-      lead={<ArtistImage artist={artist} size={THUMB} />}
+      lead={
+        <View ref={portrait} collapsable={false} style={portraitAway ? AWAY : undefined}>
+          <ArtistImage artist={artist} size={THUMB} />
+        </View>
+      }
+      titleRef={label}
+      titleAway={labelAway}
       title={name}
       detail={detail}
       spokenDetail={spokenDetail ?? detail ?? strings.library.artistRow}
-      onPress={onPress}
+      onPress={() => {
+        fly();
+        onPress();
+      }}
       onLongPress={onLongPress}
       checked={checked}
     />

@@ -28,7 +28,9 @@ const [{ default: LibraryScreen }] = await loadWithStubs<
   ...nativeStubs(),
   "@/localisation/localisation": stubModule("export const useLocalisation=()=>({language:'en'});"),
   "@tabler/icons-react-native/IconCheck": stubModule("export default 'check';"),
-  "react-native": stubModule("export const View='view';"),
+  "react-native": stubModule(
+    "export const View='view', useWindowDimensions = () => ({ width: 400, height: 800 });",
+  ),
   "react-native-svg": stubModule('const Svg="svg"; export default Svg; export const Path="path";'),
   "@/components/Text": stubModule("export const Text='text';"),
   "./cards/CardParts": stubModule("export const ChangedDot='dot';"),

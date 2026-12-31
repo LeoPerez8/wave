@@ -9,6 +9,7 @@ import { useNowPlayingShown } from "@/nowPlaying/sheet";
 import { playbackState } from "@/playback/Player";
 import { useIsSelecting } from "@/selection/selection";
 
+import { usePlayerRoom } from "./playerRoom";
 import { PREVIEW_BAR_HEIGHT, usePreviewBarRoom } from "./previewBarRoom";
 
 /**
@@ -56,7 +57,7 @@ export function ChromeProvider({ tabBar, children }: { tabBar: boolean; children
 }
 
 /** Whether a track is loaded, so the mini player is showing. Ignores position ticks. */
-const useHasNowPlaying = (): boolean =>
+export const useHasNowPlaying = (): boolean =>
   useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item !== null);
 
 /** Height of the mini player pill: its title and artist's row, taller at larger text (#2637). */
@@ -116,7 +117,7 @@ const chromeUnder = (
 export const useChromeInset = (): number => {
   const insets = useSafeAreaInsets();
   const tabBarTop = useTabBarTop();
-  const playing = useHasNowPlaying();
+  const playing = usePlayerRoom();
   const selecting = useIsSelecting();
   const room = usePreviewBarRoom();
   const miniPlayerHeight = useMiniPlayerHeight();

@@ -29,7 +29,7 @@ import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { folderPhrase } from "./folderPhrase";
 import { useScanRoots, useScanStatus } from "./hooks";
 import type { SongOrder, SongRow } from "@wave/client";
-import { LibraryReadFeedback, LibraryReadNote } from "./LibraryReadFeedback";
+import { LibraryReadFeedback, LibraryReadNote, ReadList } from "./LibraryReadFeedback";
 import { songOrderQueryKey, usePagedSongs, useSongFindTexts, useSongOrder } from "./pagedSongs";
 import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { promptForMusicFolder } from "./promptForMusicFolder";
@@ -98,11 +98,14 @@ export function SongsList() {
   }
 
   return (
-    <PagedSongList
-      order={order}
-      readingAtOpen={readingAtOpen}
-      orderError={read === null && orderState === "error" ? queryKey : undefined}
-    />
+    <ReadList waited={readingAtOpen}>
+      <PagedSongList
+        order={order}
+        sort={queryKey}
+        readingAtOpen={readingAtOpen}
+        orderError={read === null && orderState === "error" ? queryKey : undefined}
+      />
+    </ReadList>
   );
 }
 
@@ -116,11 +119,14 @@ const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
  */
 function PagedSongList({
   order,
+  sort,
   orderError,
   readingAtOpen,
 }: {
   readingAtOpen: boolean;
   order: SongOrder;
+  /** The sort chosen, by its order's key. */
+  sort: string;
   orderError: string | undefined;
 }) {
   const { strings } = useLocalisation();
@@ -250,7 +256,7 @@ function PagedSongList({
     <FindFrame find={find} of="songs">
       <SongList
         {...listProps}
-        {...findableSongListProps(find, spine, bottomInset)}
+        {...findableSongListProps(find, spine, bottomInset, sort)}
         ref={list}
         className="flex-1"
         song={source}

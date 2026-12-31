@@ -17,6 +17,7 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const harness = {
+  bar: ["index", "library", "albums", "search"],
   focused: "index",
   /** Bumped on every navigation, as expo-router's navigation state changes. */
   version: 0,
@@ -46,7 +47,7 @@ const setInvitesWaiting = (waiting: boolean): void => {
 
 const react = JSON.stringify(import.meta.resolve("react"));
 const t = "globalThis.__tabBarTest";
-const BAR = ["index", "library", "albums", "search"];
+const BAR = harness.bar;
 
 const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
   [import.meta.resolve("./TabBar.tsx")],
@@ -75,7 +76,7 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
     ),
     "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
     "@/catalog/grid": stubModule(`export const CELL = 8; export const grid = { margin: 16 };`),
-    "@/catalog/cards/CardParts": stubModule(`export const ChangedDot = () => null;`),
+    "@/catalog/cards/CardParts": stubModule(`export const ChangedDot = "dot";`),
     "@/collaboration/invites": stubModule(
       `import { useSyncExternalStore } from ${react};
        const subscribe = (listener) => {
@@ -105,11 +106,16 @@ const [{ TabBar }] = await loadWithStubs<[typeof import("./TabBar.tsx")]>(
        };`,
     ),
     "@/perf/perf": stubModule(`export const useRenderCount = () => {};`),
+    "@/search/glyphFlight": stubModule("export const searchButtonGlyph = { current: null };"),
     "@/search/focusRequest": stubModule(
       `export const requestSearchFocus = () => { ${t}.searchFocus++; };`,
     ),
-    "@/settings/tabBar": stubModule(`const bar = ${JSON.stringify(BAR)};
-       export const useTabBar = () => bar;`),
+    "@/settings/tabBar": stubModule(`import { useSyncExternalStore } from ${react};
+       const subscribe = (listener) => {
+         ${t}.listeners.add(listener);
+         return () => ${t}.listeners.delete(listener);
+       };
+       export const useTabBar = () => useSyncExternalStore(subscribe, () => ${t}.bar);`),
     "@/theme/useThemeColor": stubModule(`export const useThemeColor = (name) => name;`),
     "./chrome": stubModule(
       `export const BACKDROP = { tabs: "tabs" };
@@ -264,6 +270,45 @@ test("at large text every tab name grows to the one size the longest has room fo
   } finally {
     await bar.close();
     delete phone.waveFontScale;
+  }
+});
+
+test("an answered invite's dot fades out before it goes (#3310)", async (test) => {
+  test.mock.timers.enable({ apis: ["setTimeout"] });
+  const bar = await drawn();
+  const dots = () => bar.root.findAll((node) => (node.type as unknown) === "dot").length;
+  try {
+    assert.equal(dots(), 0);
+    await act(() => setInvitesWaiting(true));
+    assert.equal(dots(), 1);
+    await act(() => setInvitesWaiting(false));
+    assert.equal(dots(), 1, "on its way out");
+    await act(() => test.mock.timers.tick(1000));
+    assert.equal(dots(), 0);
+  } finally {
+    setInvitesWaiting(false);
+    await bar.close();
+  }
+});
+
+test("an edited bar keeps the tabs that stay, so they slide to their new places (#3310)", async () => {
+  const bar = await drawn();
+  const cells = () =>
+    bar.root.findAll((node) => typeof node.type === "string" && node.props["entering"]);
+  try {
+    const [home, library] = cells();
+    await act(() => {
+      harness.bar = ["index", "artists", "library"];
+      for (const listener of harness.listeners) listener();
+    });
+    const after = cells();
+    assert.equal(after.length, 3, "Search's pill left with it");
+    assert.equal(after[0], home);
+    assert.equal(after[2], library);
+    assert.equal(typeof after[2]!.props["layout"], "function");
+  } finally {
+    harness.bar = BAR;
+    await bar.close();
   }
 });
 

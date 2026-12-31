@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire, registerHooks } from "node:module";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { createElement, type Context, type ReactElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { iconStubs, stubModule } from "../perf/reactCompilerBuilds.ts";
+import type { FlightPlan } from "../motion/flight.ts";
 import type { PlaylistAddResult, PlaylistRow } from "@wave/client";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -22,6 +23,7 @@ const overlay = stubModule(`
   export let opened;
   export const openOverlay = request => { opened = request; };
   export const setOverlaySearch = () => {};
+  export const whenOverlayCloses = () => () => {};
   export const followUp = run => run();
   export let pending;
   export const presentOverlay = request => new Promise(resolve => { pending = { request, resolve }; });
@@ -51,6 +53,11 @@ const toasts = stubModule(`
   export const showToast = (text, action, icon) => { shown.push({ text, action, icon }); };
   export const showUndoToast = (text, undo) => { shown.push({ text, undo }); };
 `);
+const flights = stubModule(`
+  export let flying;
+  export const startFlight = (key, plan) => { flying = plan; };
+  export const endFlight = () => { flying = undefined; };
+`);
 const alerts = stubModule(`
   export const asked = [];
   export let answer = false;
@@ -59,7 +66,7 @@ const alerts = stubModule(`
 `);
 const stubs: Record<string, string> = {
   "react-native": stubModule(`
-    export const Text = "text", View = "view";
+    export const Text = "text", View = "view", Pressable = "pressable";
     export const Keyboard = { dismiss() {}, addListener: () => ({ remove() {} }) };
     export const StyleSheet = { hairlineWidth: 1 };
     export const useWindowDimensions = () => ({ width: 412, height: 915, fontScale: 1 });
@@ -77,7 +84,12 @@ const stubs: Record<string, string> = {
   "@/motion/motionDuration": stubModule(`
     export const motionDuration = ms => ms * (globalThis.playlistMosaicScale ?? 1);
     export const useReducedMotion = () => !!globalThis.playlistMosaicReduced;
+    export const layoutDuration = motionDuration, timingConfig = duration => ({ duration });
   `),
+  "@/motion/MotionSwap": stubModule("export const MotionSwap = ({ children }) => children;"),
+  "@/motion/flight": flights,
+  "@/motion/FlightLayer": stubModule("export const useFlightAway = () => false;"),
+  "@/motion/measureRect": stubModule("export const measureRectNow = () => undefined;"),
   ...iconStubs({ IconPlus: "plus", IconSearch: "search", IconX: "clear" }),
   "@/catalog/CatalogLine": stubModule('export const CatalogLine = "heading";'),
   "@/catalog/Hairline": stubModule('export const Hairline = "hairline";'),
@@ -123,13 +135,15 @@ const hooks = registerHooks({
     const stub = stubs[specifier];
     if (stub !== undefined) return { url: stub, shortCircuit: true };
     if (specifier === "./PlaylistPickerSearch") specifier += ".tsx";
-    if (specifier === "./usePlaylistPickerSearch") specifier += ".ts";
+    if (specifier === "./PlaylistLanding") specifier += ".tsx";
+    if (specifier === "./usePlaylistPickerSearch" || specifier === "./landingStep")
+      specifier += ".ts";
     if (specifier === "@/catalog/grid") specifier = "../catalog/grid.ts";
     if (specifier === "@/components/textVariants") specifier = "../components/textVariants.ts";
     return nextResolve(specifier, context);
   },
   load(url, context, nextLoad) {
-    if (url.endsWith("/PlaylistSheets.tsx") || url.endsWith("/PlaylistPickerSearch.tsx")) {
+    if (/\/Playlist(Sheets|PickerSearch|Landing)\.tsx$/.test(url)) {
       return {
         format: "module",
         source: babel.transformSync(readFileSync(new URL(url), "utf8"), {
@@ -166,6 +180,7 @@ let presenceStub: {
   undone: readonly unknown[];
   deleted: readonly unknown[];
 };
+let flightStub: { flying?: FlightPlan };
 let alertStub: { asked: readonly string[]; setAnswer: (answer: boolean) => void };
 let toastStub: { shown: { text: string; undo?: () => void; icon?: ReactElement }[] };
 let promptStub: {
@@ -187,6 +202,7 @@ try {
   toastStub = await import(toasts);
   promptStub = await import(overlay);
   alertStub = await import(alerts);
+  flightStub = await import(flights);
 } finally {
   hooks.deregister();
 }
@@ -716,6 +732,126 @@ test("an add's toast has Undo for the entries it made, and none when the playlis
   const held = await add({ added: 0, alreadyIn: 1, itemIds: [] });
   assert.equal(held.text, "Already in Morning");
   assert.equal(held.undo, undefined);
+});
+
+/** Add to Playlist open for one song with a cover, over a playlist holding one. */
+const landing = async (
+  t: TestContext,
+  run: (card: {
+    row: () => { detail: string; landing?: { landed: boolean } };
+    /** Taps the playlist's row. */
+    tap: () => Promise<void>;
+    /** Taps anywhere else on the card. */
+    tapCard: () => Promise<void>;
+    coverLoads: () => Promise<void>;
+    after: (ms: number) => Promise<void>;
+    arrive: () => Promise<void>;
+    adds: () => number;
+    closed: () => number;
+  }) => Promise<void>,
+  added = 1,
+) => {
+  source.setRows([morning]);
+  presenceStub.setAddAnswer({
+    playlistId: 1,
+    name: "Morning",
+    added,
+    alreadyIn: 1 - added,
+    itemIds: added === 0 ? [] : [7],
+  });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let adds = 0;
+  let closed = 0;
+  sheets.openAddToPlaylist({
+    title: "Song",
+    cover: "cover.jpg",
+    markSongs: async () => [],
+    songs: async () => {
+      adds += 1;
+      return [];
+    },
+  });
+  let card!: ReactTestRenderer;
+  await act(async () => {
+    card = create(host.opened.render(() => (closed += 1)));
+  });
+  const find = (type: string) => card.root.findByType(type as never).props;
+  try {
+    await run({
+      row: () => find("article") as never,
+      tap: () => act(async () => find("article")["onPress"]()),
+      tapCard: () => act(async () => find("pressable")["onPress"]()),
+      coverLoads: () => act(async () => find("artwork")["onReady"]("cover.jpg")),
+      after: (ms) => act(async () => t.mock.timers.tick(ms)),
+      arrive: () => act(async () => flightStub.flying!.onEnd!("to")),
+      adds: () => adds,
+      closed: () => closed,
+    });
+  } finally {
+    act(() => card.unmount());
+    t.mock.timers.reset();
+  }
+};
+
+test("a song's cover goes into the playlist tapped, its count steps up, then the card closes (#3311)", (t) =>
+  landing(t, async ({ row, tap, coverLoads, after, arrive, adds, closed }) => {
+    await tap();
+    assert.equal(adds(), 1, "the tap adds it");
+    assert.equal(row().landing?.landed, false);
+    await coverLoads();
+    assert.equal(flightStub.flying, undefined, "the cover comes up first");
+    await after(140);
+    assert.deepEqual(flightStub.flying!.parts["cover"]!.draw, { image: "cover.jpg" });
+    assert.deepEqual([row().detail, closed()], ["1 song", 0]);
+    await arrive();
+    assert.deepEqual([row().detail, row().landing?.landed], ["2 songs", true]);
+    await after(390);
+    assert.deepEqual([closed(), adds()], [1, 1]);
+  }));
+
+test("another tap, on the card or its row, closes at once and adds nothing twice (#3311)", async (t) => {
+  for (const again of ["tap", "tapCard"] as const)
+    await landing(t, async (card) => {
+      await card.tap();
+      await card.coverLoads();
+      await card.after(140);
+      await card[again]();
+      assert.deepEqual([card.closed(), card.adds()], [1, 1]);
+      assert.equal(flightStub.flying, undefined);
+      await card.after(2000);
+      assert.equal(card.closed(), 1);
+    });
+});
+
+test("the card never waits for a cover that doesn't load, or a song it had (#3311)", async (t) => {
+  await landing(t, async ({ tap, after, closed }) => {
+    await tap();
+    await after(389);
+    assert.equal(closed(), 0);
+    await after(1);
+    assert.equal(closed(), 1);
+  });
+  await landing(
+    t,
+    async ({ tap, closed }) => {
+      await tap();
+      assert.equal(closed(), 1);
+    },
+    0,
+  );
+});
+
+test("with Remove animations a tap adds and closes at once (#3311)", async (t) => {
+  const phone = globalThis as { playlistMosaicReduced?: boolean };
+  phone.playlistMosaicReduced = true;
+  try {
+    await landing(t, async ({ row, tap, adds, closed }) => {
+      await tap();
+      assert.deepEqual([adds(), closed(), row().landing], [1, 1, undefined]);
+    });
+  } finally {
+    delete phone.playlistMosaicReduced;
+  }
 });
 
 test("a delete asks first: Cancel deletes nothing, and Delete takes all of them together", async () => {

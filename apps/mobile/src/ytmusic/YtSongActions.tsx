@@ -416,6 +416,7 @@ const run = (
       openAddToPlaylist({
         title: song.title,
         songs: () => Promise.resolve([playlistSong(song, find)]),
+        cover: ytMusicEnabled() ? (song.artworkUrl ?? undefined) : undefined,
       });
       return;
     case "removeFromPlaylist":

@@ -11,17 +11,12 @@ export const MOTION_MS = {
   coverStar: 90,
   /** Now Playing's artist portraits expanding and collapsing. */
   artistStack: 320,
-  /** Scrubber pressure and speed ease over seven time constants each. */
-  scrubPressure: 7 * 68,
-  scrubSpeedDecay: 7 * 125,
   /** The mini player's song leaving the way a skip swipe pushed it. */
   skipOut: 120,
   /** The player glyph changing between Play and Pause. */
   playerControl: 170,
   /** The Now Playing artwork trading across a directional curved boundary. */
   artworkSwap: 390,
-  /** One pulse passing along the existing Now Playing progress wave. */
-  progressPulse: 520,
   /** A press's sink and dim, a card or toast coming in, the A–Z spine's plate. */
   tap: 140,
   /**
@@ -41,6 +36,11 @@ export const MOTION_MS = {
   starSparks: 480,
   /** How long the lyrics size pill stays once a pinch's fingers leave, before it fades as the star does. */
   lyricsSizeHold: 1000,
+  /**
+   * DJ's similar artists leaving from behind the one tapped (#3315), names and all. The grid makes
+   * room for them in its first three quarters.
+   */
+  similarOut: 720,
   /** The popped star's fade. */
   starFade: 220,
   /** A synced lyric line easing to and from the sung tint. */
@@ -57,6 +57,23 @@ export const MOTION_MS = {
   splashExit: 400,
   /** Now Playing's artwork ground crossfading on a track change. */
   artworkCrossfade: 700,
+  /** Now Playing's cover, title and artist flying to Lyrics' header and back. */
+  coverToLyrics: 560,
+  /** The same three flying to Share Song's card and back. */
+  coverToShare: 640,
+  /** The Search button's glyph flying into the field and drawing its underline, and back. */
+  searchGlyph: 520,
+  /** A genre family's bar splitting into its genres' bars, and closing again. */
+  familySplit: 760,
+  /** A tapped portrait growing into the artist page's photo, and back. */
+  portraitToPage: 620,
+  /** A tapped genre's name growing into its page's title, and back. */
+  genreToPage: 560,
+  /** An accepted invite's bar folding into your picture, which then rises to the members line. */
+  inviteFold: 340,
+  inviteRise: 560,
+  /** An accepted party request going down to its place in the queue. */
+  requestAccepted: 760,
 } as const;
 
 /**
@@ -76,3 +93,18 @@ export const SPRINGS = {
   /** Now Playing's artwork stepping back while paused and forward on play: soft and slower. */
   step: { damping: 18, stiffness: 180, mass: 1 },
 } as const satisfies Record<string, SpringShape>;
+
+/** Changes of a number closer together than this are one count under way, in ms. */
+const COUNT_RUN_MS = 1000;
+const NUMBERS = /\d[\d.,\s]*/g;
+
+/**
+ * Whether [after] only moves a count on from [before] while it is still counting (a scan's files, a
+ * download's percent): it lands plain, where a first or a lone change would fade.
+ */
+export const countsOn = (before: unknown, after: unknown, sinceLastMs: number): boolean =>
+  sinceLastMs < COUNT_RUN_MS &&
+  typeof before === "string" &&
+  typeof after === "string" &&
+  before !== after &&
+  before.replace(NUMBERS, "0") === after.replace(NUMBERS, "0");

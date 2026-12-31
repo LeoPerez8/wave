@@ -7,6 +7,7 @@ import { Hairline } from "@/catalog/Hairline";
 import type { PersistedSetting } from "@/lib/persistedSetting";
 import { SettingsRow } from "@/components/SettingsRow";
 import { TextButton } from "@/components/TextButton";
+import { MotionPresence } from "@/motion/MotionPresence";
 import type { TitleChoice } from "@/overlay/titleChoices";
 
 import { SettingsNote, SettingsSectionHeading } from "./SettingsPage";
@@ -58,13 +59,13 @@ export function ChoiceRow({
             lineGap={CELL / 4}
             padding={CELL}
             trailing={
-              chosen && (
+              <MotionPresence shown={chosen} owner={label} space={ICON.button.size}>
                 <IconCheck
                   size={ICON.button.size}
                   color={accent}
                   strokeWidth={ICON.button.stroke}
                 />
-              )
+              </MotionPresence>
             }
           />
           <Hairline />

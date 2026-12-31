@@ -2,6 +2,8 @@ import { withOpacity } from "@wave/core";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
 import type { TextProps } from "react-native";
 
+import { MotionGlyph } from "@/motion/MotionGlyph";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -11,6 +13,8 @@ import { iconButtonAppearance, type IconButtonAppearance } from "./buttonAppeara
 
 /** A caption's role when left out: Body. */
 const BODY_CAPTION = textStyle("body", { tone: "none" });
+
+const CAPTION_SHRINKS = { flexShrink: 1 } as const;
 
 type IconProps = { size?: number; color?: string; strokeWidth?: number };
 export type IconButtonProps = Omit<ComponentProps<typeof Press>, "children"> &
@@ -82,6 +86,8 @@ export function IconButton({
   const themed = useThemeColor(look.color);
   // A disabled button keeps its disabled tone, so it still looks off.
   const color = !disabled && ink !== undefined ? ink : themed;
+  // What the ink stands for, not its colour: a new theme repaints every button at once.
+  const inkKey = !disabled && ink !== undefined ? "ink" : look.color;
   return (
     <Press
       {...press}
@@ -105,23 +111,38 @@ export function IconButton({
     >
       {renderIcon?.(color) ??
         (typeof children === "function" ? children(color) : children) ??
-        (Icon && <Icon size={look.iconSize} color={color} strokeWidth={look.strokeWidth} />)}
+        (Icon && (
+          <MotionGlyph
+            icon={Icon}
+            size={look.iconSize}
+            color={color}
+            swapKey={inkKey}
+            strokeWidth={look.strokeWidth}
+          />
+        ))}
       {caption !== undefined && (
-        <PlainText
-          {...captionProps}
-          className={
-            captionVariant !== undefined
-              ? `${textStyle(captionVariant, { tone: "none" }).className} ${captionProps?.className ?? ""}`
-              : (captionProps?.className ?? BODY_CAPTION.className)
-          }
-          style={[
-            captionVariant !== undefined && textStyle(captionVariant, { tone: "none" }).style,
-            { color },
-            captionProps?.style,
-          ]}
+        <MotionSwap
+          swapKey={`${caption} ${inkKey}`}
+          align={layout === "horizontal" ? "start" : "center"}
+          hug
+          style={layout === "horizontal" ? CAPTION_SHRINKS : undefined}
         >
-          {caption}
-        </PlainText>
+          <PlainText
+            {...captionProps}
+            className={
+              captionVariant !== undefined
+                ? `${textStyle(captionVariant, { tone: "none" }).className} ${captionProps?.className ?? ""}`
+                : (captionProps?.className ?? BODY_CAPTION.className)
+            }
+            style={[
+              captionVariant !== undefined && textStyle(captionVariant, { tone: "none" }).style,
+              { color },
+              captionProps?.style,
+            ]}
+          >
+            {caption}
+          </PlainText>
+        </MotionSwap>
       )}
     </Press>
   );

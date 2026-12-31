@@ -5,7 +5,9 @@ import { GestureDetector } from "react-native-gesture-handler";
 import { CELL } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
 import { Text } from "@/components/Text";
+import { BODY_SIZE } from "@/components/textVariants";
 
+import { HeldPart } from "./HeldPart";
 import { useSheetDrag } from "./sheetDrag";
 
 /**
@@ -63,13 +65,17 @@ export function CardHeadingLines({
 }) {
   return (
     <View className="flex-1">
-      <Text verbatim={verbatim} variant="body" weight={500} numberOfLines={1}>
-        {title}
-      </Text>
-      {subtitle !== undefined && (
-        <Text variant="body" tone="secondary" numberOfLines={1}>
-          {subtitle}
+      <HeldPart part="title" text={title} size={BODY_SIZE}>
+        <Text verbatim={verbatim} variant="body" weight={500} numberOfLines={1}>
+          {title}
         </Text>
+      </HeldPart>
+      {subtitle !== undefined && (
+        <HeldPart part="line" text={subtitle} size={BODY_SIZE}>
+          <Text variant="body" tone="secondary" numberOfLines={1}>
+            {subtitle}
+          </Text>
+        </HeldPart>
       )}
     </View>
   );

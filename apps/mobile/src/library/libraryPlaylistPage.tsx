@@ -210,11 +210,19 @@ function LibraryPlaylistHead({
         onCoverPress: abilities.changeImage ? () => openPlaylistCoverCard(playlist) : undefined,
         coverOverlay: <ImportCoverRing playlistId={playlist.id} cover={cover} />,
         title: playlist.name,
-        members: collaboration !== undefined && (
-          <CollaborativeMembers
-            collaboration={collaboration}
-            onPress={() => openCollaboration(playlist.id)}
-          />
+        members: (
+          <View style={{ marginTop: -CELL / 2 }}>
+            <MotionSlot>
+              {collaboration !== undefined && (
+                <View style={{ paddingTop: CELL / 2 }}>
+                  <CollaborativeMembers
+                    collaboration={collaboration}
+                    onPress={() => openCollaboration(playlist.id)}
+                  />
+                </View>
+              )}
+            </MotionSlot>
+          </View>
         ),
         furniture,
         onMenu: openMenu,

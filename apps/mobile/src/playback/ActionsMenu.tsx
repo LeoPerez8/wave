@@ -594,10 +594,12 @@ function useDownloadSlotRows(
     playlistId,
     close,
   );
-  return settleSlot(slot, entries === null ? null : settled).map((row): MenuChoice =>
-    row.kind === "settled"
-      ? row.entry
+  return settleSlot(slot, entries === null ? null : settled).map((row, index): MenuChoice => {
+    const place = `download ${index}`;
+    return row.kind === "settled"
+      ? { ...row.entry, slot: place }
       : {
+          slot: place,
           action: row.action,
           label:
             row.action === "pauseDownloads" || row.action === "removeDownloads"
@@ -605,8 +607,8 @@ function useDownloadSlotRows(
               : strings.downloads.playlistActions[row.action],
           onPress: waiting,
           waiting: true,
-        },
-  );
+        };
+  });
 }
 
 /** [entries] that close the menu before they run. */

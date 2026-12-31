@@ -11,7 +11,10 @@ import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionGlyph } from "@/motion/MotionGlyph";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
+import { useArrival } from "@/motion/useArrival";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { ACTION_ICONS, type ActionIcon, type MenuAction } from "@/playback/actionIcons";
 import type { MenuDestination } from "@/playback/menuDestinations";
@@ -80,7 +83,7 @@ export type MenuRowProps = {
  * where one says what a choice does or where it already sits.
  *
  * A light row (#1646): a plain pressable that dims while touched, with no
- * animation, shared value or subscription of its own. A card that keeps slide
+ * animation, shared value or subscription of its own until its label, icon or line changes. A card that keeps slide
  * to choose (Shuffle's) marks the entry under the finger with [highlighted].
  */
 export function MenuRow({
@@ -102,6 +105,7 @@ export function MenuRow({
 }: MenuRowProps) {
   const Icon = icon ?? ACTION_ICONS[action!];
   const [tone, accent] = useThemeColor([destructive ? "destructive" : "foreground", "accent"]);
+  const lineArrived = useArrival("line", line !== undefined);
   const lineInLabel = lineRead === "label" && line !== undefined;
   const where = destination?.line ?? null;
   const thumb = destination?.thumb ?? null;
@@ -131,28 +135,35 @@ export function MenuRow({
         style={{ minHeight: where === null ? grid.row : grid.row + CELL, gap: CELL * 1.5 }}
       >
         {thumb === null ? (
-          <Icon size={ICON.menu.size} color={tone} strokeWidth={ICON.menu.stroke} />
+          <MotionGlyph
+            icon={Icon}
+            size={ICON.menu.size}
+            color={tone}
+            strokeWidth={ICON.menu.stroke}
+            swapKey={destructive ? "destructive" : "foreground"}
+          />
         ) : typeof thumb.image === "string" ? (
           <Mosaic paths={[thumb.image]} size={THUMB} radius={RADIUS.badge} />
         ) : (
           <ArtistImage artist={thumb.image} size={THUMB} />
         )}
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
-          {where === null ? (
-            <Text variant="body" tone={destructive ? "destructive" : "foreground"}>
+          <MotionSwap swapKey={label} wraps>
+            <Text
+              variant="body"
+              tone={where !== null ? "secondary" : destructive ? "destructive" : "foreground"}
+            >
               {label}
             </Text>
-          ) : (
-            <>
-              <Text variant="body" tone="secondary">
-                {label}
-              </Text>
-              <Text variant="body" weight={500} tone="foreground" numberOfLines={2}>
-                {where}
-              </Text>
-            </>
+          </MotionSwap>
+          {where !== null && (
+            <Text variant="body" weight={500} tone="foreground" numberOfLines={2}>
+              {where}
+            </Text>
           )}
-          {line !== undefined && <EntryLine text={line} shown={lineShown} size="footnote" />}
+          {line !== undefined && (
+            <EntryLine text={line} shown={lineShown} arrives={lineArrived} size="footnote" />
+          )}
         </View>
         {detail !== undefined && (
           <Text variant="footnote" tone="secondary" numberOfLines={1}>

@@ -28,6 +28,7 @@ const [{ DisclosureSection }] = await loadWithStubs<[typeof import("./Disclosure
       "@/motion/Press": {
         Press: `"button"`,
       },
+      "@/motion/MotionSwap": { MotionSwap: `({ children }) => children` },
       "@/motion/motionDuration": { useReducedMotion: `() => false` },
     }),
     "@/motion/MotionSlot": stubModule(`

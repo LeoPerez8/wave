@@ -14,7 +14,9 @@ export const findableSongListProps = <Spine>(
   find: FindInList<number>,
   spine: Spine,
   bottomInset: number,
+  sort: string,
 ) => ({
+  motion: { sort, query: find.query },
   keyboardShouldPersistTaps: "handled" as const,
   keyboardDismissMode: "on-drag" as const,
   data: find.shown,

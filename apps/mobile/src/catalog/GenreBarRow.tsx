@@ -1,40 +1,22 @@
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
-import { familyBarParts, ICON } from "@wave/core";
+import { familyBarParts, ICON, MOTION_MS } from "@wave/core";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { motionDuration, timingConfig } from "@/motion/motionDuration";
 import { Press } from "@/motion/Press";
 import type { SelectableRowProps } from "@/selection/selectableRow";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { CheckCell } from "./CheckCell";
-import { CELL, FOOTNOTE_LINE, SUBHEADLINE_LINE } from "./grid";
+import { CheckSpace, useCheck } from "./CheckCell";
+import { useGenreSource } from "./genreFlight";
+import { BAR, INDENT, PART_GAP, THIN } from "./genreBars";
+import { CELL } from "./grid";
 
-/** A row's bar, and its room: over the name, between the text and the bar, under the bar. */
-const BAR = { height: CELL / 2, top: CELL * 1.25, gap: CELL, bottom: CELL * 1.25 } as const;
-/** The thin bar of a genre under its open family. */
-const THIN = { height: 1, top: CELL * 1.5, gap: CELL * 1.25, bottom: CELL * 1.5 } as const;
-/** The space between the parts of a family's bar. */
-const PART_GAP = CELL / 4;
-/** How far in from its family a genre under it starts. */
-const INDENT = CELL * 3;
-
-/** The name's line, in every list row's title type (#2850). */
-const nameLine = (fontScale: number): number => SUBHEADLINE_LINE * Math.max(1, fontScale);
-
-/** Height at [fontScale] of a row with a [line] under its name, or without: fixed, so it lays out by index. */
-export const genreRowHeight = (fontScale: number, line: boolean): number =>
-  BAR.top +
-  nameLine(fontScale) +
-  (line ? FOOTNOTE_LINE * Math.max(1, fontScale) : 0) +
-  BAR.gap +
-  BAR.height +
-  BAR.bottom;
-
-/** The same of a genre's row under its open family. */
-export const familyGenreRowHeight = (fontScale: number): number =>
-  THIN.top + nameLine(fontScale) + THIN.gap + THIN.height + THIN.bottom;
+const AWAY = { opacity: 0 } as const;
 
 type Props = SelectableRowProps & {
   name: string;
@@ -52,6 +34,10 @@ type Props = SelectableRowProps & {
   open?: boolean | null | undefined;
   /** A genre under its open family: stepped in, its bar thin. */
   inFamily?: boolean;
+  /** The genre whose page a tap opens: its name, count and bar fly there. */
+  opens?: number | undefined;
+  /** Its bar is on its way from the family's (`FamilySplit`). */
+  barAway?: boolean;
   height: number;
 };
 
@@ -69,6 +55,8 @@ export function GenreBarRow({
   parts,
   open,
   inFamily = false,
+  barAway = false,
+  opens,
   height,
   checked,
   onPress,
@@ -78,8 +66,19 @@ export function GenreBarRow({
   const { strings } = useLocalisation();
   const accent = useThemeColor("accent");
   const selecting = checked !== undefined;
+  const check = useCheck(checked, name);
   const count = strings.library.songCount(trackCount);
   const bar = inFamily ? THIN : BAR;
+  const songs = strings.library.figure(trackCount);
+  const {
+    title,
+    figure,
+    bar: ownBar,
+    nameAway,
+    countAway,
+    barAway: barFlown,
+    fly,
+  } = useGenreSource(selecting ? undefined : opens, name, songs);
   const shades = parts === undefined ? [{ songs: 1, shade: 1 }] : familyBarParts(parts);
   return (
     <Press
@@ -88,7 +87,10 @@ export function GenreBarRow({
       accessibilityState={
         selecting ? { checked } : typeof open === "boolean" ? { expanded: open } : undefined
       }
-      onPress={onPress}
+      onPress={() => {
+        fly();
+        onPress();
+      }}
       onLongPress={onLongPress}
       onIntent={onIntent}
       haptic="selection"
@@ -98,34 +100,33 @@ export function GenreBarRow({
         className="flex-row"
         style={{ height, gap: CELL * 1.5, paddingLeft: inFamily ? INDENT : 0 }}
       >
-        {selecting && (
-          <View className="self-center">
-            <CheckCell checked={checked} />
-          </View>
-        )}
+        {check && <CheckSpace check={check} className="self-center" />}
         <View className="flex-1 justify-end" style={{ paddingBottom: bar.bottom }}>
           <View className="flex-row items-center" style={{ gap: CELL * 1.5 }}>
             <View className="flex-1 flex-row items-baseline" style={{ gap: CELL * 1.5 }}>
-              <Text variant="subheadline" weight={500} numberOfLines={1} className="flex-1">
-                {name}
-              </Text>
-              <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
-                {strings.library.figure(trackCount)}
-              </Text>
+              <View className="flex-1 items-start">
+                <View ref={title} collapsable={false} style={nameAway && AWAY}>
+                  <Text variant="subheadline" weight={500} numberOfLines={1}>
+                    {name}
+                  </Text>
+                </View>
+              </View>
+              <View ref={figure} collapsable={false} style={countAway && AWAY}>
+                <Text variant="footnote" tone="secondary" tabular numberOfLines={1}>
+                  {songs}
+                </Text>
+              </View>
             </View>
             {open !== undefined && (
-              <View
-                style={{
-                  width: ICON.small.size,
-                  transform: [{ rotate: open === true ? "180deg" : "0deg" }],
-                }}
-              >
+              <View style={{ width: ICON.small.size }}>
                 {open !== null && (
-                  <IconChevronDown
-                    size={ICON.small.size}
-                    color={accent}
-                    strokeWidth={ICON.small.stroke}
-                  />
+                  <Turned owner={name} open={open}>
+                    <IconChevronDown
+                      size={ICON.small.size}
+                      color={accent}
+                      strokeWidth={ICON.small.stroke}
+                    />
+                  </Turned>
                 )}
               </View>
             )}
@@ -137,8 +138,15 @@ export function GenreBarRow({
           )}
           <View className="bg-separator" style={{ height: bar.height, marginTop: bar.gap }}>
             <View
+              ref={ownBar}
+              collapsable={false}
               className="flex-row"
-              style={{ height: bar.height, gap: PART_GAP, width: `${(share * 100).toFixed(2)}%` }}
+              style={{
+                height: bar.height,
+                gap: PART_GAP,
+                width: `${(share * 100).toFixed(2)}%`,
+                opacity: barAway || barFlown ? 0 : 1,
+              }}
             >
               {shades.map(({ songs, shade }, index) => (
                 <View
@@ -155,5 +163,21 @@ export function GenreBarRow({
   );
 }
 
-/** The room of an open family's Play and Shuffle, in line with its genres, and the room after the last of them. */
-export const FAMILY_PLAY = { paddingLeft: INDENT, height: CELL * 6.75, after: CELL * 1.5 } as const;
+/** A family's chevron, turning as it opens. A recycled row's shows the next family's way at once. */
+function Turned({ owner, open, children }: { owner: string; open: boolean; children: ReactNode }) {
+  const turn = useSharedValue(open ? 1 : 0);
+  const shown = useRef({ owner, open });
+  useLayoutEffect(() => {
+    const before = shown.current;
+    shown.current = { owner, open };
+    if (before.open === open) return;
+    const to = open ? 1 : 0;
+    turn.set(
+      before.owner === owner
+        ? withTiming(to, timingConfig(motionDuration(MOTION_MS.tabSwitch)))
+        : to,
+    );
+  }, [owner, open, turn]);
+  const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.get() * 180}deg` }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}

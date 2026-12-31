@@ -1,11 +1,12 @@
 import IconMusic from "@tabler/icons-react-native/IconMusic";
 import { LYRIC_CARD_LAYOUT, lyricCardInk, lyricCardLayout, withOpacity } from "@wave/core";
-import { useLayoutEffect, useRef, type ComponentRef, type Ref } from "react";
+import { useLayoutEffect, useRef, type ComponentRef, type ReactNode, type Ref } from "react";
 import { Image, View } from "react-native";
 
 import { PlainText } from "@/components/Text";
 import { WaveMark } from "@/components/WaveMark";
 import { measureRectNow } from "@/motion/measureRect";
+import { MotionSwap, MotionTint } from "@/motion/MotionSwap";
 
 import type { LyricCardContent, LyricCardMotionRects } from "./lyricCard";
 
@@ -24,8 +25,10 @@ type Props = {
   readonly onReady?: () => void;
   /** Measured preview positions for the shared transition; does not affect the captured card. */
   readonly onMotionTargets?: ((targets: LyricCardMotionRects | undefined) => void) | undefined;
-  /** Hide elements represented by the measured flight clones in the preview. */
-  readonly hideMotionTargets?: boolean | undefined;
+  /** What a copy on its way stands in for in the preview. */
+  readonly hidden?: { readonly artwork: boolean; readonly lines: boolean } | undefined;
+  /** Drawn into an image now: its colours are the last ones, with no fade under way. */
+  readonly still?: boolean | undefined;
   /** For drawing the card into an image (`writeViewPng`). */
   readonly ref?: Ref<ComponentRef<typeof View>>;
 };
@@ -44,9 +47,16 @@ export function LyricCard({
   cornerRadius = 0,
   onReady,
   onMotionTargets,
-  hideMotionTargets = false,
+  hidden,
+  still = false,
   ref,
 }: Props) {
+  /** Words that fade to their new ink; the export's owner is another, whose words show at once. */
+  const inked = (words: ReactNode) => (
+    <MotionSwap swapKey={ink} owner={still ? "export" : "card"} wraps>
+      {words}
+    </MotionSwap>
+  );
   const { margin, header, headerGap, footer, footerGap, lineHeight, lineGap } = LYRIC_CARD_LAYOUT;
   const shape = lyricCardLayout(content.lines);
   const ink = lyricCardInk(colour);
@@ -81,6 +91,7 @@ export function LyricCard({
         overflow: "hidden",
       }}
     >
+      {!still && <MotionTint swapKey={colour} color={colour} radius={cornerRadius} />}
       <View className="flex-row items-center" style={{ height: width * header, gap: unit * 3.5 }}>
         {content.artworkUri === undefined ? (
           <View
@@ -92,7 +103,7 @@ export function LyricCard({
               height: cover,
               borderRadius: unit * 1.5,
               backgroundColor: withOpacity(ink, 0.16),
-              opacity: hideMotionTargets ? 0 : 1,
+              opacity: hidden?.artwork ? 0 : 1,
             }}
           >
             <IconMusic size={cover / 2.5} color={faded} strokeWidth={1.5} />
@@ -105,7 +116,7 @@ export function LyricCard({
               width: cover,
               height: cover,
               borderRadius: unit * 1.5,
-              opacity: hideMotionTargets ? 0 : 1,
+              opacity: hidden?.artwork ? 0 : 1,
             }}
           >
             <Image
@@ -118,23 +129,27 @@ export function LyricCard({
           </View>
         )}
         <View className="flex-1">
-          <PlainText
-            verbatim
-            allowFontScaling={false}
-            numberOfLines={2}
-            className="font-sans font-bold"
-            style={{ color: ink, fontSize: unit * 4.6, lineHeight: unit * 5.8 }}
-          >
-            {content.title}
-          </PlainText>
-          <PlainText
-            allowFontScaling={false}
-            numberOfLines={1}
-            className="font-sans font-medium"
-            style={{ color: faded, fontSize: unit * 4, lineHeight: unit * 5.4 }}
-          >
-            {content.artist}
-          </PlainText>
+          {inked(
+            <>
+              <PlainText
+                verbatim
+                allowFontScaling={false}
+                numberOfLines={2}
+                className="font-sans font-bold"
+                style={{ color: ink, fontSize: unit * 4.6, lineHeight: unit * 5.8 }}
+              >
+                {content.title}
+              </PlainText>
+              <PlainText
+                allowFontScaling={false}
+                numberOfLines={1}
+                className="font-sans font-medium"
+                style={{ color: faded, fontSize: unit * 4, lineHeight: unit * 5.4 }}
+              >
+                {content.artist}
+              </PlainText>
+            </>,
+          )}
         </View>
       </View>
 
@@ -145,38 +160,42 @@ export function LyricCard({
               lineMotionRefs.current[at] = view;
             }}
             collapsable={false}
-            style={{ opacity: hideMotionTargets ? 0 : 1 }}
+            style={{ opacity: hidden?.lines ? 0 : 1 }}
             // Lines never reorder while the card shows.
             key={at}
           >
-            <PlainText
-              verbatim
-              allowFontScaling={false}
-              className="font-sans font-bold"
-              style={{
-                color: ink,
-                fontSize: textSize,
-                lineHeight: textSize * lineHeight,
-                letterSpacing: -textSize * 0.01,
-              }}
-            >
-              {line}
-            </PlainText>
+            {inked(
+              <PlainText
+                verbatim
+                allowFontScaling={false}
+                className="font-sans font-bold"
+                style={{
+                  color: ink,
+                  fontSize: textSize,
+                  lineHeight: textSize * lineHeight,
+                  letterSpacing: -textSize * 0.01,
+                }}
+              >
+                {line}
+              </PlainText>,
+            )}
           </View>
         ))}
       </View>
 
       <View className="flex-1" style={{ minHeight: width * footerGap }} />
-      <View className="flex-row items-center" style={{ height: width * footer, gap: unit * 1.5 }}>
-        <WaveMark size={unit * 6} colour={faded} />
-        <PlainText
-          allowFontScaling={false}
-          className="font-sans font-semibold"
-          style={{ color: faded, fontSize: unit * 3.6 }}
-        >
-          Wave
-        </PlainText>
-      </View>
+      {inked(
+        <View className="flex-row items-center" style={{ height: width * footer, gap: unit * 1.5 }}>
+          <WaveMark size={unit * 6} colour={faded} />
+          <PlainText
+            allowFontScaling={false}
+            className="font-sans font-semibold"
+            style={{ color: faded, fontSize: unit * 3.6 }}
+          >
+            Wave
+          </PlainText>
+        </View>,
+      )}
     </View>
   );
 }

@@ -1,19 +1,22 @@
 import { useLocalisation } from "@/localisation/localisation";
-import { Canvas, LinearGradient, Rect, vec } from "@shopify/react-native-skia";
 import {
   LYRIC_CARD_FALLBACK,
   lyricCardFileName,
+  lyricCardInk,
   lyricStoryFrame,
   lyricStoryBackground,
   nextLyricCardColour,
+  RADIUS,
   type LyricStoryFrame,
   type LyricStoryBackground,
 } from "@wave/core";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { PixelRatio, StyleSheet, useWindowDimensions, View } from "react-native";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { PixelRatio, useWindowDimensions, View } from "react-native";
 
 import { CELL } from "@/catalog/grid";
 import { Text } from "@/components/Text";
+import { endFlight, returnFlight, startFlight, type FlightPart } from "@/motion/flight";
+import { useFlightAway } from "@/motion/FlightLayer";
 import { Press } from "@/motion/Press";
 import { addScreenBackHandler } from "@/overlay/back";
 
@@ -23,11 +26,10 @@ import { closeLyricCard, type LyricCardContent } from "./lyricCard";
 import { ShareDestinations } from "./ShareDestinations";
 import { SharePreviewFrame } from "./SharePreviewFrame";
 import type { ImageSource } from "./shareImage";
+import { StoryGround } from "./StoryGround";
 import { useImageShare } from "./useImageShare";
-import { LyricCardFlight } from "./LyricCardFlight";
-import { lyricFlightCanHideCard, lyricMotionItems } from "@/nowPlaying/lyricsMotion";
+import { lyricMotionItems, type LyricMotionItem } from "@/nowPlaying/lyricsMotion";
 import type { LyricCardMotionRects } from "./lyricCard";
-import { useReducedMotion } from "@/motion/motionDuration";
 
 const LOG_TAG = "LyricsShare";
 
@@ -39,6 +41,50 @@ const EXPORT_PX = 1080;
 
 /** The preview Story's corners; the card's radius comes from the exported framing. */
 const PREVIEW_RADIUS = CELL * 2;
+
+/** The cover and the chosen verses on their way from the lyrics to the card. */
+const FLIGHT = "lyricCard";
+const FLIGHT_MS = 435;
+/** The cover's corner on the card, as a share of its width (`LyricCard`). */
+const CARD_COVER_CORNER = 0.1;
+
+const flightPart = (
+  { key, from, to }: LyricMotionItem,
+  { artworkUri, lines }: LyricCardContent,
+  colour: () => string,
+): FlightPart => {
+  const ends = {
+    from: { at: from, radius: RADIUS.row },
+    to: { at: to, radius: (to.right - to.left) * CARD_COVER_CORNER },
+  };
+  if (key === "artwork")
+    return {
+      ...ends,
+      draw:
+        artworkUri === undefined
+          ? { node: () => <View className="flex-1 bg-fill" /> }
+          : { image: artworkUri },
+    };
+  return {
+    from: { at: from },
+    to: { at: to },
+    draw: {
+      node: () => (
+        <View className="flex-1 justify-center">
+          <Text
+            verbatim
+            variant="title2"
+            weight={500}
+            tone="none"
+            style={{ color: lyricCardInk(colour()) }}
+          >
+            {lines[Number(key.slice("line:".length))] ?? ""}
+          </Text>
+        </View>
+      ),
+    },
+  };
+};
 
 /** The card's file name, stamped now. */
 const cardFileName = (title: string): string => lyricCardFileName(title, new Date());
@@ -57,7 +103,8 @@ function FittedCard({
   cardRef,
   onReady,
   onMotionTargets,
-  hideMotionTargets,
+  hidden,
+  exporting,
   onPress,
 }: {
   content: LyricCardContent;
@@ -68,7 +115,8 @@ function FittedCard({
   cardRef: ImageSource;
   onReady: () => void;
   onMotionTargets: (targets: LyricCardMotionRects | undefined) => void;
-  hideMotionTargets: boolean;
+  hidden: { artwork: boolean; lines: boolean };
+  exporting: boolean;
   onPress: () => void;
 }) {
   const { strings } = useLocalisation();
@@ -90,15 +138,7 @@ function FittedCard({
         overflow: "hidden",
       }}
     >
-      <Canvas style={StyleSheet.absoluteFill}>
-        <Rect x={0} y={0} width={storyWidth} height={storyHeight}>
-          <LinearGradient
-            start={vec(0, 0)}
-            end={vec(0, storyHeight)}
-            colors={[background.top, background.bottom]}
-          />
-        </Rect>
-      </Canvas>
+      <StoryGround story={background} width={storyWidth} height={storyHeight} />
       <Press
         accessibilityRole="button"
         accessibilityLabel={strings.share.lyricsCard}
@@ -131,7 +171,8 @@ function FittedCard({
             width={exportWidth}
             onReady={onReady}
             onMotionTargets={onMotionTargets}
-            hideMotionTargets={hideMotionTargets}
+            hidden={hidden}
+            still={exporting}
           />
         </View>
       </Press>
@@ -146,10 +187,10 @@ function FittedCard({
  */
 export function LyricCardPreview({ content }: { content: LyricCardContent }) {
   const { strings } = useLocalisation();
-  const reduced = useReducedMotion();
   const [colour, setColour] = useState(content.colours[0] ?? LYRIC_CARD_FALLBACK);
   const [targetRects, setTargetRects] = useState<LyricCardMotionRects | undefined>();
-  const [flightActive, setFlightActive] = useState(content.motion !== undefined && !reduced);
+  const coverAway = useFlightAway(FLIGHT, "artwork", "to");
+  const linesAway = useFlightAway(FLIGHT, "line:0", "to");
   const [frameReady, setFrameReady] = useState(false);
   const [returning, setReturning] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -167,24 +208,33 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
           right: windowWidth,
           bottom: windowHeight,
         });
-  const onMotionTargets = useCallback((targets: LyricCardMotionRects | undefined) => {
-    setTargetRects(targets);
-    if (targets === undefined) setFlightActive(false);
-  }, []);
+  // The copies read it as they are drawn: on the way back the card may have another colour.
+  const colourNow = useRef(colour);
+  useLayoutEffect(() => {
+    colourNow.current = colour;
+  }, [colour]);
+
+  const left = useRef(false);
+  useLayoutEffect(() => {
+    if (left.current || items === null || !frameReady) return;
+    left.current = true;
+    startFlight(FLIGHT, {
+      ms: FLIGHT_MS,
+      ease: "out",
+      parts: Object.fromEntries(
+        items.map((item) => [item.key, flightPart(item, content, () => colourNow.current)]),
+      ),
+      onEnd: (at) => {
+        if (at === "from") closeLyricCard();
+      },
+    });
+  }, [items, frameReady, content]);
+  useEffect(() => () => endFlight(FLIGHT), []);
 
   const close = useCallback(() => {
-    if (items === null || reduced || !frameReady) {
-      closeLyricCard();
-      return;
-    }
-    setFlightActive(true);
-    setReturning(true);
-  }, [items, reduced, frameReady]);
-
-  const onFlightComplete = useCallback(() => {
-    if (returning) closeLyricCard();
-    else setFlightActive(false);
-  }, [returning]);
+    if (returnFlight(FLIGHT)) setReturning(true);
+    else closeLyricCard();
+  }, []);
 
   useEffect(
     () =>
@@ -200,10 +250,9 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
     prepare: async () => {
       const ready = await cover.prepare();
       if (ready === false) return false;
-      if (flightActive) {
-        setExporting(true);
-        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-      }
+      // Nothing half way into the image: neither a copy's place nor the last colour's fade.
+      setExporting(true);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       return ready;
     },
     afterDraw: () => setExporting(false),
@@ -220,18 +269,6 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
       onClose={close}
       closing={returning}
       onFrameReady={setFrameReady}
-      renderOverlay={(root) =>
-        flightActive && items !== null && root !== undefined ? (
-          <LyricCardFlight
-            items={items}
-            content={content}
-            colour={colour}
-            frame={root}
-            reverse={returning}
-            onComplete={onFlightComplete}
-          />
-        ) : null
-      }
       renderPreview={(area) => (
         <FittedCard
           key={cover.retry}
@@ -242,14 +279,9 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
           area={area}
           cardRef={card}
           onReady={cover.onReady}
-          onMotionTargets={onMotionTargets}
-          hideMotionTargets={lyricFlightCanHideCard({
-            active: flightActive,
-            itemsReady: items !== null,
-            frameReady,
-            reducedMotion: reduced,
-            exporting,
-          })}
+          onMotionTargets={setTargetRects}
+          hidden={{ artwork: coverAway && !exporting, lines: linesAway && !exporting }}
+          exporting={exporting}
           onPress={() => setColour((current) => nextLyricCardColour(content.colours, current))}
         />
       )}
@@ -262,10 +294,11 @@ export function LyricCardPreview({ content }: { content: LyricCardContent }) {
       >
         {content.colours.length > 1 ? strings.share.tapToChangeColour : " "}
       </Text>
-      {/* Hidden, not left out, until some answer is known: the row's height stays and the card doesn't jump. */}
-      <View style={{ opacity: share.known ? 1 : 0 }}>
-        <ShareDestinations destinations={share.destinations} disabled={share.disabled} />
-      </View>
+      <ShareDestinations
+        destinations={share.destinations}
+        known={share.known}
+        disabled={share.disabled}
+      />
     </SharePreviewFrame>
   );
 }

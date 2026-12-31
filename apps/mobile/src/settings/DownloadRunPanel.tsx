@@ -1,8 +1,5 @@
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
-import { useLayoutEffect, useRef } from "react";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { MotionBar } from "@/motion/MotionBar";
 import {
-  MOTION_MS,
   cancelAllDownloadsAlert,
   downloadRunLines,
   downloadRunPanelLine,
@@ -25,23 +22,7 @@ import {
 
 /** Only completed jobs change the fraction. Byte ticks leave the current timing alone. */
 export function RunBar({ fraction }: { fraction: number }) {
-  const reduced = useReducedMotion();
-  const previous = useRef(fraction);
-  const fill = useSharedValue(fraction);
-  useLayoutEffect(() => {
-    if (reduced) fill.set(fraction);
-    else if (previous.current !== fraction)
-      fill.set(withTiming(fraction, timingConfig(motionDuration(MOTION_MS.skipIn))));
-    previous.current = fraction;
-  }, [fill, fraction, reduced]);
-  const style = useAnimatedStyle(() => ({
-    width: `${Math.round(Math.min(1, fill.get()) * 1000) / 10}%` as const,
-  }));
-  return (
-    <View className="overflow-hidden rounded-full bg-separator" style={{ height: CELL / 2 }}>
-      <Animated.View className="rounded-full bg-accent" style={[{ height: CELL / 2 }, style]} />
-    </View>
-  );
+  return <MotionBar fraction={fraction} height={CELL / 2} rounded />;
 }
 
 /** The line saying YouTube's downloads are paused and when they try again (`useYoutubePauseNotice`). */

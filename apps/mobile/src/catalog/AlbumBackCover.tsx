@@ -20,6 +20,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
 import { drawnTextSizes } from "@/native/drawnTextSizes";
 import { DownloadProgressLine } from "@/ytmusic/DownloadGroupControls";
+import { Crossfade } from "@/motion/Crossfade";
 import { ArtworkOpeningView } from "@/motion/ArtworkOpeningView";
 
 /** The album's cover on its page, beside its credits to leave room for the tracks below. */
@@ -93,35 +94,45 @@ export function AlbumBackCover({
         className={centred ? "items-center" : "flex-row items-center"}
         style={{ gap: centred ? 18 : COVER_GAP }}
       >
-        {title === undefined ? (
-          <HiddenSkeletonBox width={side} height={side} radius={radius} />
-        ) : (
-          <PageCover
-            title={title}
-            uri={artworkUri}
-            radius={radius}
-            side={side}
-            transitionKey={transitionKey}
-          />
-        )}
-        <View className={centred ? "self-stretch" : "flex-1"} style={{ minWidth: 0 }}>
+        <Crossfade swapKey={title === undefined ? "loading" : "cover"}>
           {title === undefined ? (
-            <HiddenSkeletonLine lineHeight={centred ? 32 : ALBUM_TITLE.lineHeight} width="100%" />
+            <HiddenSkeletonBox width={side} height={side} radius={radius} />
           ) : (
-            <LineWithActions
-              actions={iconByTitle && (action ?? <View style={{ width: TITLE_CONTROL }} />)}
-            >
-              <CompactTitleMark>
-                <Text
-                  variant={centred ? "largeTitle" : "albumTitle"}
-                  className={alignment}
-                  accessibilityRole="header"
-                >
-                  {title}
-                </Text>
-              </CompactTitleMark>
-            </LineWithActions>
+            <PageCover
+              title={title}
+              uri={artworkUri}
+              radius={radius}
+              side={side}
+              transitionKey={transitionKey}
+            />
           )}
+        </Crossfade>
+        <View className={centred ? "self-stretch" : "flex-1"} style={{ minWidth: 0 }}>
+          <Crossfade swapKey={title === undefined ? "loading" : "title"}>
+            {title === undefined ? (
+              <HiddenSkeletonLine lineHeight={centred ? 32 : ALBUM_TITLE.lineHeight} width="100%" />
+            ) : (
+              <LineWithActions
+                actions={
+                  iconByTitle && (
+                    <View style={{ width: TITLE_CONTROL }}>
+                      <HeadActionButton action={download} />
+                    </View>
+                  )
+                }
+              >
+                <CompactTitleMark>
+                  <Text
+                    variant={centred ? "largeTitle" : "albumTitle"}
+                    className={alignment}
+                    accessibilityRole="header"
+                  >
+                    {title}
+                  </Text>
+                </CompactTitleMark>
+              </LineWithActions>
+            )}
+          </Crossfade>
           {artist !== null && artist.name !== "" && (
             // It ends before a download icon by the title, whose target reaches down to it.
             <View style={{ marginRight: iconByTitle ? LINE_ACTION_ROOM : 0 }}>
@@ -129,7 +140,10 @@ export function AlbumBackCover({
             </View>
           )}
           {(loading || furniture !== null) && (
-            <View style={{ marginTop: centred ? 3 : 6 }}>
+            <Crossfade
+              swapKey={loading ? "loading" : "info"}
+              style={{ marginTop: centred ? 3 : 6 }}
+            >
               {loading && (
                 <View className={centred ? "self-center" : ""} style={{ width: "65%" }}>
                   <HiddenSkeletonLine lineHeight={18} width="100%" />
@@ -142,17 +156,21 @@ export function AlbumBackCover({
                   </Text>
                 </LineWithActions>
               )}
-            </View>
+            </Crossfade>
           )}
         </View>
       </View>
       <DownloadProgressLine download={progress} />
-      {loading ? (
-        <PlayShuffleSkeleton centred />
-      ) : (
-        onPlay !== null && (
-          <PlayShuffle centred onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-        )
+      {(loading || onPlay !== null) && (
+        <Crossfade swapKey={loading ? "loading" : "actions"}>
+          {loading ? (
+            <PlayShuffleSkeleton centred />
+          ) : (
+            onPlay !== null && (
+              <PlayShuffle centred onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
+            )
+          )}
+        </Crossfade>
       )}
     </View>
   );

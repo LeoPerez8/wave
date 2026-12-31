@@ -1,4 +1,3 @@
-import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
   formatNumber,
   ICON,
@@ -12,8 +11,16 @@ import {
   type SmartValueName,
 } from "@wave/core";
 import * as Effect from "effect/Effect";
-import { useContext, useDeferredValue, useEffect, useMemo, useState } from "react";
-import { FlatList, View } from "react-native";
+import {
+  useContext,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentProps,
+} from "react";
+import { View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
 import { Hairline } from "@/catalog/Hairline";
@@ -27,10 +34,12 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { appRuntime } from "@/library/runtime";
 import { libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
 import { useLocalisation } from "@/localisation/localisation";
+import { useListChange } from "@/motion/useListChange";
 import { afterCardDrawn } from "@/overlay/afterCardDrawn";
 import { OverlayId } from "@/overlay/overlay";
 import { SearchField } from "@/search/SearchField";
 
+import { CardCheck } from "./CardCheck";
 import { useSmartPlaylistSongs } from "./madeForYou";
 
 type ListField = SmartListRule["field"];
@@ -85,13 +94,7 @@ function ChoiceRow({
             gap={CELL * 1.5}
             trailing={
               <View style={{ width: ICON.button.size }}>
-                {chosen && (
-                  <IconCheck
-                    size={ICON.button.size}
-                    color={accent}
-                    strokeWidth={ICON.button.stroke}
-                  />
-                )}
+                <CardCheck shown={chosen} color={accent} />
               </View>
             }
           />
@@ -147,6 +150,7 @@ export function ListRuleCard({
   const [query, setQuery] = useState("");
   const found = useDeferredValue(query);
   const shown = useMemo(() => list?.show(found).songs ?? [], [list, found]);
+  const { layout, entering, exiting } = useListChange(shown);
   const [focused, setFocused] = useState(false);
   useEffect(() => {
     if (list === null || !focused) return;
@@ -192,7 +196,10 @@ export function ListRuleCard({
         accessibilityLabel={strings.library.find[FIND[rule.field]]}
         onFocusChange={setFocused}
       />
-      <FlatList
+      <Animated.FlatList
+        itemLayoutAnimation={
+          layout as ComponentProps<typeof Animated.FlatList>["itemLayoutAnimation"]
+        }
         data={shown}
         keyExtractor={keyOf}
         style={{ flexShrink: 1, minHeight: grid.row * 2 }}
@@ -201,22 +208,26 @@ export function ListRuleCard({
         maxToRenderPerBatch={12}
         windowSize={5}
         renderItem={({ item }) => (
-          <ChoiceRow
-            choice={item}
-            chosen={chosen?.has(item.key) === true}
-            onToggle={() => toggle(item.key)}
-          />
+          <Animated.View entering={entering} exiting={exiting}>
+            <ChoiceRow
+              choice={item}
+              chosen={chosen?.has(item.key) === true}
+              onToggle={() => toggle(item.key)}
+            />
+          </Animated.View>
         )}
         ListEmptyComponent={
           list !== null && found !== "" ? (
-            <Text
-              variant="body"
-              tone="secondary"
-              accessibilityLiveRegion="polite"
-              style={{ paddingVertical: CELL * 2 }}
-            >
-              {strings.library.noMatch[FIND[rule.field]]}
-            </Text>
+            <Animated.View entering={entering} exiting={exiting}>
+              <Text
+                variant="body"
+                tone="secondary"
+                accessibilityLiveRegion="polite"
+                style={{ paddingVertical: CELL * 2 }}
+              >
+                {strings.library.noMatch[FIND[rule.field]]}
+              </Text>
+            </Animated.View>
           ) : undefined
         }
       />

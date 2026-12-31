@@ -43,6 +43,11 @@ const FAKES = {
     ScrollView: `"scroll"`,
     View: `"view"`,
     useWindowDimensions: `() => ({ width: globalThis.__previewBar.width, fontScale: 1 })`,
+    StyleSheet: `({ flatten: style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) })`,
+  },
+  "@/motion/MotionSwap": {
+    MotionSwap: `({ children }) => children`,
+    MotionTint: `() => null`,
   },
   "@legendapp/list/react-native": { LegendList: `"scroll"` },
   "react-native-safe-area-context": { useSafeAreaInsets: `() => ({ bottom: 24 })` },
@@ -224,7 +229,9 @@ test("Library Health puts manual choices before automatic repairs and expands it
   assert.ok(!labels().includes("0 songs fixed on this device"));
   assert.ok(labels().includes("7 categories clear"));
   assert.ok(!labels().includes("Not Found"));
-  const bulk = tree!.root.findByProps({ children: "Fix 1 song" }).parent!;
+  const bulk = tree!.root
+    .findAllByType("press" as never)
+    .find((node) => node.findAllByProps({ children: "Fix 1 song" }).length > 0)!;
   assert.equal(bulk.props.accessibilityState.selected, undefined);
   assert.equal(Object.assign({}, ...bulk.props.style).backgroundColor, "accent");
   const summary = tree!.root

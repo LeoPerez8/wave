@@ -21,26 +21,32 @@ export function Crossfade({
   swapKey,
   children,
   duration = MOTION_MS.tileCrossfade,
+  active = true,
   style,
+  pointerEvents,
 }: {
   swapKey: string;
   children: ReactNode;
   duration?: number;
+  /** Whether it's in sight: out of it, a change just lands. */
+  active?: boolean | undefined;
   style?: StyleProp<ViewStyle>;
+  pointerEvents?: "none" | "box-none" | undefined;
 }) {
-  const reduceMotion = useReducedMotion();
+  const still = useReducedMotion() || !active;
   return (
     <LayoutAnimationConfig skipEntering>
       <Animated.View
         key={swapKey}
         style={style}
+        pointerEvents={pointerEvents}
         entering={
-          reduceMotion
+          still
             ? undefined
             : FadeIn.duration(motionDuration(duration)).reduceMotion(ReduceMotion.Never)
         }
         exiting={
-          reduceMotion
+          still
             ? undefined
             : FadeOut.duration(motionDuration(duration)).reduceMotion(ReduceMotion.Never)
         }

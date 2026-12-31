@@ -98,6 +98,10 @@ const [
       const window = { width: 400, height: 800 }, large = { ...window, fontScale: 2 };
       export const useWindowDimensions = () => (globalThis.waveFontScale === 2 ? large : window);
     `),
+  "./useRequestLanding": stubModule(
+    `const none = new Set(); export const useRequestLanding = () => ({ landing: none, end() {} });`,
+  ),
+  "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
   "react-native-reanimated": stubModule(`
       export * from ${reanimated};
       import Animated from ${reanimated};
@@ -132,6 +136,7 @@ const [
     IconRepeatOnce: "i",
     IconX: "i",
   }),
+  "@/motion/FlightLayer": stubModule("export const FlightEnd = ({ children }) => children;"),
   "@legendapp/list/reanimated": stubModule(`
       import { createElement, memo } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
@@ -272,6 +277,7 @@ const [
   "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/catalog/MemberCircle": stubModule(nothing("MemberCircle")),
   "@/motion/Press": stubModule('export const Press = "press";'),
+  "./playerMorph": stubModule("export const TurnedPart = ({ children }) => children;"),
   "./playingAdder": stubModule("export const usePlayingAdder = () => undefined;"),
 });
 
@@ -309,7 +315,8 @@ test("a new song rises into the visible Queue header without replacing the playe
       );
     await act(() => renderer.update(header("b", true)));
     assert.equal(press, renderer.root.findByType("press" as never));
-    assert.equal(entrance().length, 1);
+    // The cover, the title and the artist, each inside the place it keeps.
+    assert.equal(entrance().length, 3);
     const rise = entrance()[0]!.props.entering({});
     assert.ok(rise.initialValues.transform[0].translateY > 0);
     assert.equal(rise.animations.transform[0].translateY, 0);
@@ -485,6 +492,13 @@ test("a long Up Next shows its first rows at once, then a few more a frame until
   }
 });
 
+/** Whether the row offers its X and grip. A boolean: a failing assert on the element prints a tree. */
+const offersButtons = (key: string): boolean => {
+  const accessory = scope().props![key]!.accessory as
+    { props: { at: { shown: boolean } } } | null | undefined;
+  return accessory?.props.at.shown ?? false;
+};
+
 test("Select on an Up Next row's menu checks it; then taps check rows, and no row offers X or a grip", async () => {
   show(queueAt(0));
   let renderer: ReactTestRenderer | undefined;
@@ -496,7 +510,7 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
   try {
     await drawAll();
     const row = (key: string) => scope().props![key]!;
-    assert.notEqual(row("k2").accessory, undefined, "outside selection, a row has its X and grip");
+    assert.equal(offersButtons("k2"), true, "outside selection, a row has its X and grip");
 
     scope().played = [];
     interactionCounter.take();
@@ -515,8 +529,9 @@ test("Select on an Up Next row's menu checks it; then taps check rows, and no ro
     assert.equal(row("k2").selecting, true);
     assert.equal(row("k2").checked, true);
     assert.equal(row("k3").checked, false);
-    assert.equal(row("k2").accessory, undefined);
-    assert.equal(row("k3").accessory, undefined);
+    assert.equal(offersButtons("k2"), false, "its X and grip leave");
+    assert.equal(offersButtons("k3"), false);
+    assert.equal(row("k3").accessoryWidth, 0, "and the title takes their place");
 
     scope().played = [];
     await act(() => (row("k3").onPress as (key: string) => void)("k3"));
@@ -749,11 +764,11 @@ test("while either list selects, no row of either list offers X, a grip or scree
     assert.notEqual(row("k1").extraActions, undefined, "outside selection, History has its moves");
 
     await select("k1");
-    assert.equal(row("k5").accessory, undefined, "History selecting: Up Next has no X or grip");
+    assert.equal(offersButtons("k5"), false, "History selecting: Up Next has no X or grip");
     assert.equal(row("k5").extraActions, undefined, "nor screen-reader moves");
 
     await select("k5");
-    assert.equal(row("k5").accessory, undefined);
+    assert.equal(offersButtons("k5"), false);
     assert.equal(row("k1").extraActions, undefined, "Up Next selecting: History has no moves");
   } finally {
     await act(() => renderer?.unmount());

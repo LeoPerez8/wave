@@ -1,5 +1,5 @@
 import { displayNames, type AppLanguage } from "@wave/core";
-import type { ComponentProps, ReactNode } from "react";
+import type { ComponentProps, ComponentRef, ReactNode, Ref } from "react";
 import { Text as NativeText, type TextProps } from "react-native";
 import { createAnimatedComponent } from "react-native-reanimated";
 
@@ -78,6 +78,8 @@ type Props<V extends TextVariant> = Omit<TextProps, "style"> &
     style?: ComponentProps<typeof AnimatedText>["style"];
     /** Draws an animated text, for a style Reanimated drives (the playing title's colour). */
     animated?: boolean;
+    /** To measure where the words are. */
+    ref?: Ref<ComponentRef<typeof NativeText>> | undefined;
   };
 
 /** A title, on a line that keeps its proportion to its letters at large text (#2750). */

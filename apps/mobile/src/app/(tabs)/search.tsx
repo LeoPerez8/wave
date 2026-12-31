@@ -39,6 +39,7 @@ import { CELL, grid } from "@/catalog/grid";
 import { EmptyState } from "@/components/EmptyState";
 import { Text } from "@/components/Text";
 import { showToast } from "@/overlay/toast";
+import { Crossfade } from "@/motion/Crossfade";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { perfMark, useRenderCount } from "@/perf/perf";
 import { RecentSearchList } from "@/search/RecentSearchList";
@@ -77,6 +78,7 @@ import { openRecognize, recognizeAvailable } from "@/recognize/RecognizeCard";
 import { useSearchRequests } from "@/search/queryRequest";
 import { useYtMusicSection } from "@/search/ytMusicSearch";
 import { useSearchFieldFocus } from "@/search/fieldFocus";
+import { SEARCH_GLYPH } from "@/search/glyphFlight";
 import { SearchField } from "@/search/SearchField";
 import { SearchFilterPills } from "@/search/SearchFilterPills";
 import { useLocalResults } from "@/search/useLocalResults";
@@ -178,6 +180,7 @@ export default function SearchScreen() {
           onLayout={focus.onLayout}
           onFocusChange={focus.onFocusChange}
           onRecognize={recognizeSong}
+          glyphFlight={SEARCH_GLYPH}
         />
       </View>
       <SearchFilterPills pills={SEARCH_FILTERS} on={filters} onToggle={toggleFilter} />
@@ -563,25 +566,34 @@ const SearchContent = memo(function SearchContent({
             >
               {strings.playbackText.gettingYourLibraryReadyToSearch}
             </Text>
-          ) : noResults ? (
-            <EmptyState
-              icon={IconSearch}
-              title={strings.playbackText.noResults}
-              message={strings.playbackText.nothingInYourLibraryMatchesValue(query.trim())}
-            />
           ) : (
-            <SearchResultsList
-              query={pending ? null : query}
-              rows={rows}
-              onOpen={remember}
-              onShowAll={showAll}
-              onShowAllLyrics={showAllLyrics}
-              onGeniusHit={openGeniusHit}
-              pendingGeniusHit={pendingGeniusHit}
-              onRetryGenius={lookupsFailed ? retryLookups : retryGeniusLyrics}
-              integrated={integrated}
-              selection={selection}
-            />
+            // Refining a query keeps the list as it is: only the message taking its place fades.
+            <Crossfade
+              swapKey={noResults ? "none" : "list"}
+              duration={MOTION_MS.searchCrossfade}
+              style={{ flex: 1 }}
+            >
+              {noResults ? (
+                <EmptyState
+                  icon={IconSearch}
+                  title={strings.playbackText.noResults}
+                  message={strings.playbackText.nothingInYourLibraryMatchesValue(query.trim())}
+                />
+              ) : (
+                <SearchResultsList
+                  query={pending ? null : query}
+                  rows={rows}
+                  onOpen={remember}
+                  onShowAll={showAll}
+                  onShowAllLyrics={showAllLyrics}
+                  onGeniusHit={openGeniusHit}
+                  pendingGeniusHit={pendingGeniusHit}
+                  onRetryGenius={lookupsFailed ? retryLookups : retryGeniusLyrics}
+                  integrated={integrated}
+                  selection={selection}
+                />
+              )}
+            </Crossfade>
           )}
         </Animated.View>
       </LayoutAnimationConfig>

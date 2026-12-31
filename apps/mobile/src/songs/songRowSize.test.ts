@@ -273,38 +273,63 @@ test("a title's name keeps its floor and the note gives way by its length (#2741
   assert.ok(long.minWidth! > 0);
 });
 
-test("a one-line download keeps its bar through ticks and fades to the title mark in the same row", () => {
-  const props = createSongListModel().row(song, {}, "song");
-  const row = (progress: number | null) =>
-    createElement(SongRow, {
-      ...props,
-      oneLine: true,
-      secondLine: "",
-      progress,
-      downloadedMark: progress === null ? "title" : null,
-      onPress: () => {},
-    });
+/** [row]'s states drawn in one tree, laid out in sight, and what a change of them animates. */
+const changing = (run: (update: (props: object) => number, root: () => Node) => void) => {
+  const shown = createSongListModel().row(song, {}, "song");
+  const row = (props: object) => createElement(SongRow, { ...shown, ...props, onPress: () => {} });
   let tree!: ReactTestRenderer;
   act(() => {
-    tree = create(row(0.4));
+    tree = create(row({}), {
+      createNodeMock: () => ({
+        measureInWindow: (done: (...args: number[]) => void) => done(12, 50, 24, 24),
+      }),
+    });
   });
-  const moving = (key: string) =>
-    tree.root.findAll(
-      (node) => typeof node.type === "string" && typeof node.props[key] === "function",
-    );
   try {
-    const bar = moving("exiting");
-    assert.ok(bar.length > 0);
-    act(() => tree.update(row(0.8)));
-    assert.deepEqual(moving("exiting"), bar);
-    act(() => tree.update(row(null)));
-    assert.ok(
-      moving("entering").some(
-        (node) => node.findAll((child) => child.props.size !== undefined).length > 0,
-      ),
+    run(
+      (props) => {
+        resetTimedAnimations();
+        act(() => tree.update(row(props)));
+        return timedAnimations();
+      },
+      () => tree.root,
     );
   } finally {
     act(() => tree.unmount());
+  }
+};
+const BAR = "bg-accent";
+const bars = (root: Node) =>
+  root.findAll((node) => typeof node.type === "string" && node.props.className === BAR);
+
+test("a download's bar opens and closes with it, still through its ticks (#3311)", () => {
+  changing((update, root) => {
+    assert.equal(update({ progress: 0.4 }), 1, "the bar opens");
+    assert.equal(update({ progress: 0.8 }), 0, "a tick only widens it");
+    assert.equal(flat(bars(root())[0]!.props.style).width, "80%");
+    assert.equal(update({ progress: null, downloadedMark: "secondLine" }), 2, "bar out, mark in");
+    assert.equal(flat(bars(root())[0]!.props.style).width, "80%", "it leaves as it last was");
+  });
+});
+
+test("a row's star, title and marks animate on a change, never for the next song (#3311)", () => {
+  const phone = globalThis as { waveReduced?: boolean };
+  changing((update) => {
+    assert.equal(update({ starred: true }), 1);
+    assert.equal(update({ starred: false }), 1);
+    assert.equal(update({ playing: true }), 1, "the title turns to the playing one");
+    assert.equal(update({ dimmed: true }), 1);
+    assert.equal(update({ rowKey: "next", starred: true, playing: true, progress: 0.5 }), 0);
+  });
+  phone.waveReduced = true;
+  try {
+    changing((update, root) => {
+      assert.equal(update({ starred: true, playing: true, progress: 0.5 }), 0);
+      update({ progress: null });
+      assert.equal(bars(root()).length, 0, "Remove animations leaves nothing on its way out");
+    });
+  } finally {
+    delete phone.waveReduced;
   }
 });
 
@@ -372,15 +397,15 @@ test("a swipeable song keeps its duration and makes room for checks only on visi
       assert.equal(textNode(tree.root, "4:09") === length, true);
       assert.equal(timedAnimations(), reduced ? 0 : 1);
       act(() => tree.update(row(true, true)));
-      assert.equal(timedAnimations(), reduced ? 0 : 1);
+      assert.equal(timedAnimations(), reduced ? 0 : 2, "the check itself fades");
       act(() => tree.update(row(false)));
       assert.equal(textNode(tree.root, "4:09") === length, true);
-      assert.equal(timedAnimations(), reduced ? 0 : 2);
+      assert.equal(timedAnimations(), reduced ? 0 : 3);
       y = -500;
       act(() => tree.update(row(true)));
       y = 50;
       act(() => tree.update(row(false, false, "new")));
-      assert.equal(timedAnimations(), reduced ? 0 : 2);
+      assert.equal(timedAnimations(), reduced ? 0 : 3);
     } finally {
       act(() => tree.unmount());
       delete screen.waveReduced;

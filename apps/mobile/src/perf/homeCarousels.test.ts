@@ -16,7 +16,7 @@ const HOME_CAROUSELS = ["home/HomeSection.tsx", "home/HomeSections.tsx", "home/N
 
 test("a recycled cover row is a horizontal Legend List that recycles its cells", () => {
   const row = source("catalog/CoverRow.tsx");
-  const list = row.match(/<LegendList[\s\S]*?\/>/)?.[0] ?? "";
+  const list = row.match(/<AnimatedLegendList[\s\S]*?\/>/)?.[0] ?? "";
   assert.match(list, /\bhorizontal\b/);
   assert.match(list, /\brecycleItems\b/);
   // Cells reuse their component: an element keyed per item would remount in a recycled cell.

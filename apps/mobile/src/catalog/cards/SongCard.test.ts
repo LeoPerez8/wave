@@ -16,7 +16,9 @@ const [{ SongCard }] = await loadWithStubs<[typeof import("./SongCard.tsx")]>(
     "@/components/Text": stubModule('export const Text="Text";'),
     "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
     "../Artwork": stubModule('export const Artwork="Artwork";'),
-    "../CheckCell": stubModule('export const TileCheck="TileCheck",CheckCell="CheckCell";'),
+    "../CheckCell": stubModule(
+      'export const TileCheck="TileCheck",CheckSpace="CheckSpace",useCheck=checked=>checked===undefined?undefined:{checked};',
+    ),
     "@/localisation/localisation": stubModule(
       'export const useLocalisation=()=>({strings:{library:{songLabel:(a,b)=>a+", "+b}}});',
     ),
@@ -56,7 +58,7 @@ for (const overlay of [true, "compact"] as const) {
           [artist, 1, "tail"],
         ],
       );
-      assert.equal(tile.findByType("TileCheck" as never).props.checked, true);
+      assert.equal(tile.findByType("TileCheck" as never).props.check.checked, true);
     } finally {
       act(() => view?.unmount());
     }

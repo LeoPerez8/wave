@@ -1,10 +1,10 @@
-import { ICON, disabledTone } from "@wave/core";
+import { ICON, MOTION_MS, disabledTone } from "@wave/core";
 import { useLocalisation } from "@/localisation/localisation";
 import IconMinus from "@tabler/icons-react-native/IconMinus";
 import IconPlus from "@tabler/icons-react-native/IconPlus";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
 import { ScrollView, View, type AccessibilityActionEvent } from "react-native";
-import Animated from "react-native-reanimated";
+import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { CELL, grid } from "@/catalog/grid";
@@ -16,6 +16,9 @@ import {
   type RowReorder,
 } from "@/components/RowReorder";
 import { Text } from "@/components/Text";
+import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { visibleCellTransition } from "@/motion/visibleCellTransition";
 import { TextButton } from "@/components/TextButton";
 import { IconButton } from "@/components/IconButton";
 
@@ -131,7 +134,36 @@ export function FixedRow({
   );
 }
 
+/** How the editor's rows move as one is added or removed; nothing under Remove animations. */
+interface RowMotion {
+  readonly layout?: typeof visibleCellTransition | undefined;
+  readonly entering?: typeof enterContent | undefined;
+  readonly exiting?: typeof leaveContent | undefined;
+}
+const STILL: RowMotion = {};
+const MOVING: RowMotion = {
+  layout: visibleCellTransition,
+  entering: enterContent,
+  exiting: leaveContent,
+};
+/** While a row is dragged, and as it lands, the drag places the rows: only what comes or goes fades. */
+const DRAGGING: RowMotion = { entering: enterContent, exiting: leaveContent };
+
+const useRowMotion = (dragging: boolean): RowMotion => {
+  const reduced = useReducedMotion();
+  const [placing, setPlacing] = useState(dragging);
+  if (dragging && !placing) setPlacing(true);
+  useEffect(() => {
+    if (dragging || !placing) return;
+    // The new order is on screen by then.
+    const timer = setTimeout(() => setPlacing(false), MOTION_MS.tap);
+    return () => clearTimeout(timer);
+  }, [dragging, placing]);
+  return reduced ? STILL : placing ? DRAGGING : MOVING;
+};
+
 type ShownRowProps<Id> = {
+  motion: RowMotion;
   id: Id;
   title: string;
   detail: string | null;
@@ -152,6 +184,7 @@ type ShownRowProps<Id> = {
  * it up or down. Screen readers get Move up / Move down / Remove.
  */
 function ShownRow<Id>({
+  motion,
   id,
   title,
   detail,
@@ -177,6 +210,7 @@ function ShownRow<Id>({
 
   return (
     <Animated.View
+      {...motion}
       onLayout={(event) => reorder.measure(id, event.nativeEvent.layout.height)}
       style={[ROW_BOX, style]}
     >
@@ -217,6 +251,7 @@ function ShownRow<Id>({
 
 /** An item not shown, with a button that adds it (off while nothing more fits). */
 function HiddenRow<Id>({
+  motion,
   id,
   title,
   detail,
@@ -226,6 +261,7 @@ function HiddenRow<Id>({
   edit,
   leading,
 }: {
+  motion: RowMotion;
   id: Id;
   title: string;
   detail: string | null;
@@ -237,7 +273,7 @@ function HiddenRow<Id>({
 }) {
   const { strings } = useLocalisation();
   return (
-    <View style={ROW_BOX}>
+    <Animated.View {...motion} style={ROW_BOX}>
       <View className="flex-row items-center" style={ROW_LINE}>
         {leading}
         <RowLabel title={title} detail={detail} />
@@ -251,7 +287,7 @@ function HiddenRow<Id>({
         </View>
       </View>
       {divider && <Hairline />}
-    </View>
+    </Animated.View>
   );
 }
 
@@ -339,15 +375,17 @@ export function ArrangementEditor<Id extends string>({
   useEffect(() => {
     onDraggingChange?.(reorder.dragging);
   }, [onDraggingChange, reorder.dragging]);
+  const motion = useRowMotion(reorder.dragging);
   const count = shown.length;
   const empty = count === 0 && first === undefined && last === undefined;
 
   const rows = (
-    <>
+    <LayoutAnimationConfig skipEntering>
       {first}
       {shown.map((id, index) => (
         <ShownRow
           key={id}
+          motion={motion}
           id={id}
           title={title(id)}
           detail={detail(id)}
@@ -363,17 +401,21 @@ export function ArrangementEditor<Id extends string>({
           {renderNested?.(id, setNestedDragging)}
         </ShownRow>
       ))}
-      {last}
+      {last !== undefined && <Animated.View layout={motion.layout}>{last}</Animated.View>}
       {hidden.length > 0 && !inline && (
         // 40dp under the items shown, 8dp over the items it heads.
-        <View style={{ marginTop: empty ? 0 : SECTION_GAP, paddingBottom: CELL }}>
+        <Animated.View
+          {...motion}
+          style={{ marginTop: empty ? 0 : SECTION_GAP, paddingBottom: CELL }}
+        >
           <CatalogLine header>{hiddenHeading}</CatalogLine>
-        </View>
+        </Animated.View>
       )}
-      <View style={inline ? { opacity: 0.5 } : undefined}>
+      <Animated.View layout={motion.layout} style={inline ? { opacity: 0.5 } : undefined}>
         {hidden.map((id, index) => (
           <HiddenRow
             key={id}
+            motion={motion}
             id={id}
             title={title(id)}
             detail={detail(id)}
@@ -384,13 +426,15 @@ export function ArrangementEditor<Id extends string>({
             leading={leading?.(id)}
           />
         ))}
-      </View>
+      </Animated.View>
       {note !== undefined && (
-        <Text variant="footnote" tone="secondary" className="mt-2">
-          {note}
-        </Text>
+        <Animated.View layout={motion.layout}>
+          <Text variant="footnote" tone="secondary" className="mt-2">
+            {note}
+          </Text>
+        </Animated.View>
       )}
-    </>
+    </LayoutAnimationConfig>
   );
   if (inline) return rows;
   return (

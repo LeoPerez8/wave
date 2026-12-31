@@ -2,6 +2,7 @@ import { disabledTone } from "@wave/core";
 import type { ReactNode } from "react";
 import { View } from "react-native";
 
+import { MotionSwap } from "@/motion/MotionSwap";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { grid } from "@/catalog/grid";
 
@@ -20,6 +21,8 @@ type Props = {
   lineGap?: number;
   /** Beside the label, on its baseline: a slider's current value. Wraps under it when long. */
   value?: string;
+  /** Fade from one value to the next: a state, never a slider's number under the finger. */
+  animateValue?: boolean;
   /** Before the label: a page's glyph, a swipe direction's arrow. */
   leading?: ReactNode;
   /** After the label: a switch, a choice's check. */
@@ -50,6 +53,7 @@ export function SettingsRow({
   lineHidden = false,
   lineGap = 0,
   value,
+  animateValue = false,
   leading,
   trailing,
   dimmed = false,
@@ -84,6 +88,11 @@ export function SettingsRow({
         {line}
       </Text>
     );
+  const state = value !== undefined && (
+    <Text variant="body" weight={400} tone="secondary" tabular className="max-w-full">
+      {value}
+    </Text>
+  );
   return (
     <View
       className="flex-row items-center"
@@ -96,9 +105,13 @@ export function SettingsRow({
         ) : (
           <View className="flex-row flex-wrap items-baseline justify-between gap-x-2">
             {title}
-            <Text variant="body" weight={400} tone="secondary" tabular className="max-w-full">
-              {value}
-            </Text>
+            {animateValue ? (
+              <MotionSwap swapKey={value} align="end" style={{ maxWidth: "100%" }}>
+                {state}
+              </MotionSwap>
+            ) : (
+              state
+            )}
           </View>
         )}
         {animateLine ? <MotionSlot swapKey={line ?? undefined}>{detail}</MotionSlot> : detail}

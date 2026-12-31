@@ -586,6 +586,8 @@ export interface DjRow {
   readonly after: DjTileKey;
   /** How many places it still holds for the artist's YT Music page; 0 once the row is settled. */
   readonly waiting: number;
+  /** The tiles it opened, in their order. */
+  readonly opened: readonly DjTileKey[];
 }
 
 /** DJ as it stands on screen: the grid's tiles in order and the selected ones. */
@@ -747,6 +749,7 @@ const withRowOpened = (
     after: opened[opened.length - 1]?.key ?? tile.key,
     waiting:
       tile.kind === "genre" || djArtistTile(artist) === null ? 0 : DJ_OPENED_TILES - opened.length,
+    opened: opened.map((each) => each.key),
   };
   return {
     ...state,
@@ -781,7 +784,13 @@ const withRowFilled = (
     ...state,
     tiles: placedAfter(state.tiles, filled.after, opened),
     rows: state.rows.map((row, index) => {
-      if (index === at) return { ...row, after: last, waiting: 0 };
+      if (index === at)
+        return {
+          ...row,
+          after: last,
+          waiting: 0,
+          opened: [...row.opened, ...opened.map((tile) => tile.key)],
+        };
       return index > at && row.after === filled.after ? { ...row, after: last } : row;
     }),
   };
@@ -882,6 +891,26 @@ export const djCells = (state: DjState): DjCell[] =>
         : [],
     ),
   ]);
+
+/** Where a tile that another one opened comes out from. */
+export interface DjOpenedTile {
+  /** The tile that opened it. */
+  readonly of: DjTileKey;
+  /** Its place among the tiles that one opened, from 0. */
+  readonly order: number;
+  /** How many openings lead to it, from 1: it comes out from behind the tile one step before. */
+  readonly depth: number;
+}
+
+/** The tiles [state]'s rows opened, by key. */
+export const djOpenedTiles = (state: DjState): ReadonlyMap<string, DjOpenedTile> => {
+  const from = new Map<string, DjOpenedTile>();
+  for (const { of, opened } of state.rows) {
+    const depth = (from.get(of)?.depth ?? 0) + 1;
+    opened.forEach((key, order) => from.set(key, { of, order, depth }));
+  }
+  return from;
+};
 
 /** What a DJ seed is called; Up Next's label comes from the catalogue (`magicQueueLabel`). */
 const DJ_SEED_TITLE = "DJ";

@@ -93,16 +93,25 @@ export function UnderlinedTabs<Id extends string>({
     width: underlineWidth.get(),
     transform: [{ translateX: underlineX.get() }],
   }));
-  const reveal = useCallback(() => {
-    const tab = bounds.current.get(selected);
-    const overflow = content.current - viewport.current;
-    if (tab && viewport.current > 0 && overflow > 0)
-      strip.current?.scrollTo({
-        x: Math.min(overflow, Math.max(0, tab.x + (tab.width - viewport.current) / 2)),
-        animated: false,
-      });
-  }, [selected]);
-  useEffect(reveal, [reveal]);
+  const reveal = useCallback(
+    (animated: boolean) => {
+      const tab = bounds.current.get(selected);
+      const overflow = content.current - viewport.current;
+      if (tab && viewport.current > 0 && overflow > 0)
+        strip.current?.scrollTo({
+          x: Math.min(overflow, Math.max(0, tab.x + (tab.width - viewport.current) / 2)),
+          animated,
+        });
+    },
+    [selected],
+  );
+  // A tab chosen later scrolls the strip to it; the one it opens on is simply there.
+  const revealed = useRef(selected);
+  useEffect(() => {
+    const chosen = revealed.current !== selected;
+    revealed.current = selected;
+    reveal(chosen && !reduced);
+  }, [reveal, selected, reduced]);
   return (
     <HeldScrollView
       ref={strip}
@@ -114,11 +123,11 @@ export function UnderlinedTabs<Id extends string>({
       style={{ flexGrow: 0, marginBottom: CELL / 2 }}
       onContentSizeChange={(width) => {
         content.current = width;
-        reveal();
+        reveal(false);
       }}
       onLayout={({ nativeEvent }) => {
         viewport.current = nativeEvent.layout.width;
-        reveal();
+        reveal(false);
       }}
     >
       {segments.map(({ id, label: name }, index) => {
@@ -135,7 +144,7 @@ export function UnderlinedTabs<Id extends string>({
             haptic="selection"
             onLayout={({ nativeEvent }) => {
               pressX.current.set(id, nativeEvent.layout.x);
-              if (on) reveal();
+              if (on) reveal(false);
             }}
             onPress={() => {
               if (!on) onSelect(id);
@@ -153,7 +162,7 @@ export function UnderlinedTabs<Id extends string>({
                 const width = nativeEvent.layout.width;
                 bounds.current.set(id, { x, width });
                 measure((previous) => measuredBounds(previous, index, x, width));
-                if (on) reveal();
+                if (on) reveal(false);
               }}
               style={{
                 alignSelf: "flex-start",

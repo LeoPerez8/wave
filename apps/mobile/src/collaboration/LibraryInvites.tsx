@@ -5,7 +5,7 @@
  * replaces the invites; an answered one leaves at once.
  */
 import { RADIUS, receivedInviteLine } from "@wave/core";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 
 import { CatalogLine } from "@/catalog/CatalogLine";
@@ -14,6 +14,7 @@ import { Hairline } from "@/catalog/Hairline";
 import { Mosaic } from "@/catalog/Mosaic";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
+import { MotionRow } from "@/motion/MotionRow";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 
@@ -34,10 +35,10 @@ export function LibraryInvites() {
         <View style={{ paddingBottom: CELL }}>
           <CatalogLine header>{strings.collaboration.invites(invites.length)}</CatalogLine>
           {invites.map((invite) => (
-            <Fragment key={invite.id}>
+            <MotionRow key={invite.id}>
               <InviteRow invite={invite} />
               <Hairline />
-            </Fragment>
+            </MotionRow>
           ))}
         </View>
       )}

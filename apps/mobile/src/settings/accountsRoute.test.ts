@@ -40,6 +40,7 @@ const [{ default: Accounts }] = await loadWithStubs<
       "@/pageGradient/PageGradient": { PageTopGradient: '"gradient"' },
       "@/catalog/Hairline": { Hairline: '"divider"' },
       "@/motion/Press": { Press: '"press"' },
+      "@/motion/MotionSwap": { MotionSwap: "({ children }) => children" },
       "@/motion/MotionSlot": { MotionSlot: "({ children }) => children" },
       "./waveAccount": { useWaveAccount: signedOut, waveAccountAvailable: "true" },
       "./spotifyAccount": { useSpotifyAccount: signedOut },

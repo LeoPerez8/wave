@@ -13,6 +13,7 @@ import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { Crossfade } from "@/motion/Crossfade";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 
 /** A playlist's cover: its songs' mosaic (a Library playlist's) or its own artwork. */
@@ -63,7 +64,7 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
     cover === undefined ? (
       <HiddenSkeletonBox width={size} height={size} radius={radius} />
     ) : cover.kind === "mosaic" ? (
-      <Mosaic paths={cover.paths} size={size} radius={radius} />
+      <Mosaic owner="head" paths={cover.paths} size={size} radius={radius} />
     ) : (
       <Artwork uri={cover.url ?? undefined} size={size} radius={radius} />
     );
@@ -123,9 +124,11 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
               </View>
             ) : (
               <LineWithActions actions={menu}>
-                <Text variant="catalog" tone="secondary" tabular>
-                  {model.furniture}
-                </Text>
+                <MotionSwap swapKey={model.furniture}>
+                  <Text variant="catalog" tone="secondary" tabular>
+                    {model.furniture}
+                  </Text>
+                </MotionSwap>
               </LineWithActions>
             )}
           </Crossfade>

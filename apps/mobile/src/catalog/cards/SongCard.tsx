@@ -7,7 +7,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import type { CoverIdentity } from "../songArtwork";
 import { Artwork } from "../Artwork";
-import { TileCheck } from "../CheckCell";
+import { TileCheck, useCheck } from "../CheckCell";
 import { CELL } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 
@@ -101,6 +101,7 @@ export function SongCard({
   checked,
 }: Props) {
   const { strings } = useLocalisation();
+  const check = useCheck(checked, `${title} ${artist}`);
   const scale = size / TILE.size;
   return (
     <CardTile
@@ -131,7 +132,7 @@ export function SongCard({
           radius={RADIUS.tile}
         />
       )}
-      {checked !== undefined && <TileCheck checked={checked} />}
+      {check && <TileCheck check={check} />}
       {!overlay && !shortcut && (
         <View style={{ paddingTop: captionTop }}>
           <CardTitle verbatim>{title}</CardTitle>

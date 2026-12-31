@@ -94,6 +94,8 @@ import { IconButton } from "@/components/IconButton";
 import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { MotionGlyph } from "@/motion/MotionGlyph";
+import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { MotionSwap } from "@/motion/MotionSwap";
 import { rowTransition } from "@/motion/rowTransition";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
@@ -139,6 +141,7 @@ import { useShuffleControl } from "./ShuffleMenu";
 import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
+import { useRequestLanding } from "./useRequestLanding";
 
 /** A party's Requests section loads only once a request waits (#48). */
 const PartyRequestsSection = lazy(() =>
@@ -176,6 +179,7 @@ export function QueueHeader({
         item={item}
         onShowPlayer={onShowPlayer}
         showsAdder
+        turns
         animateChange={visible && !reduced}
         trailing={
           <View className="flex-row">
@@ -328,6 +332,9 @@ function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; c
   const context = useQueueContext();
   const magic = useMagicQueueLabel();
   const text = strings.playbackText;
+  const label = added
+    ? text.addedByYou
+    : (magic ?? followQueueLabel(context, strings) ?? text.upNext);
   const style = useAnimatedStyle(() => ({
     transform: [{ translateY: placeOnList(place, heads).offset + heads.travel.get() }],
   }));
@@ -339,26 +346,35 @@ function UpNextBar({ place, added, count }: { place: BarPlace; added: boolean; c
         className="flex-1 flex-row items-end justify-between"
         style={{ paddingBottom: HEAD_GAP, columnGap: CELL }}
       >
-        <CatalogLine header className="shrink">
-          {added ? text.addedByYou : (magic ?? followQueueLabel(context, strings) ?? text.upNext)}
-        </CatalogLine>
-        {count > 0 && (
-          <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
-            <Text variant="subheadline" tone="secondary" tabular>
-              {text.songCount(count)}
-            </Text>
-            {!selecting && (
-              <TextButton
-                label={text.clear}
-                tone="secondary"
-                accessibilityLabel={added ? text.clearAddedByYou : text.clearUpNext}
-                onPress={() => void (added ? clearAddedByYou() : clearUpNext())}
-                hitSlop={CLEAR_SLOP}
-                style={CLEAR_LOOK}
-              />
-            )}
-          </View>
-        )}
+        <MotionSwap swapKey={label} style={{ flexShrink: 1 }}>
+          <CatalogLine header className="shrink">
+            {label}
+          </CatalogLine>
+        </MotionSwap>
+        <MotionSwap
+          swapKey={count === 0 ? undefined : selecting ? "count" : "count and Clear"}
+          align="end"
+        >
+          {count > 0 && (
+            <View className="flex-row items-end" style={{ gap: CELL * 2 }}>
+              <MotionSwap swapKey={text.songCount(count)} align="end">
+                <Text variant="subheadline" tone="secondary" tabular>
+                  {text.songCount(count)}
+                </Text>
+              </MotionSwap>
+              {!selecting && (
+                <TextButton
+                  label={text.clear}
+                  tone="secondary"
+                  accessibilityLabel={added ? text.clearAddedByYou : text.clearUpNext}
+                  onPress={() => void (added ? clearAddedByYou() : clearUpNext())}
+                  hitSlop={CLEAR_SLOP}
+                  style={CLEAR_LOOK}
+                />
+              )}
+            </View>
+          )}
+        </MotionSwap>
       </View>
     </Animated.View>
   );
@@ -441,7 +457,7 @@ type RowProps = {
   /** Its place can move up or down: not first, not last. */
   up: boolean;
   down: boolean;
-  /** The row being dragged leaves a gap; its lifted copy follows the finger. */
+  /** The row being dragged, or landing from a request, leaves a gap for the copy that moves. */
   lifted: boolean;
   drag: DragRows;
   actions: QueueRowActions;
@@ -496,9 +512,10 @@ const UpNextRow = memo(function UpNextRow({
   const secondary = useThemeColor("secondary");
   const key = shown.rowKey;
   const { pan, style } = useDraggedRow(drag, key, index);
-  const accessory = useMemo(
+  const end = usePresence(key, !selecting);
+  const buttons = useMemo(
     () => (
-      <>
+      <View className="flex-row">
         <IconButton
           icon={IconX}
           iconSize={ICON.small.size}
@@ -518,7 +535,7 @@ const UpNextRow = memo(function UpNextRow({
             <IconMenu2 size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
           </View>
         </GestureDetector>
-      </>
+      </View>
     ),
     [title, key, pan, secondary, strings],
   );
@@ -534,7 +551,15 @@ const UpNextRow = memo(function UpNextRow({
         accessibilityHint={
           selecting ? undefined : strings.playbackText.playsThisSongNowLongPressForSongActions
         }
-        accessory={selecting ? undefined : accessory}
+        // Null, not left out, once they have gone: the row then keeps its shape and its views.
+        accessory={
+          end ? (
+            <MotionMark at={end} space={grid.upNextTrailing}>
+              {buttons}
+            </MotionMark>
+          ) : null
+        }
+        accessoryWidth={selecting ? 0 : undefined}
         addedByInitial={adder?.initial}
         addedByPhotoUrl={adder?.photoUrl}
         addedByMore={adder?.more}
@@ -740,6 +765,25 @@ function useNewQueueKeys(nextKey: number, playingKey: string | null, motion: boo
   return first;
 }
 
+/**
+ * Whether what is [present] came while in sight ([motion]), for as long as its entrance lasts:
+ * a cell that draws it again after a scroll must not play it again.
+ */
+function useJustCame(present: boolean, motion: boolean): boolean {
+  const [was, setWas] = useState({ present, motion });
+  const [came, setCame] = useState(false);
+  if (was.present !== present || was.motion !== motion) {
+    setWas({ present, motion });
+    setCame(present && !was.present && motion && was.motion);
+  }
+  useEffect(() => {
+    if (!came) return;
+    const timer = setTimeout(() => setCame(false), motionDuration(MOTION_MS.artworkCrossfade));
+    return () => clearTimeout(timer);
+  }, [came]);
+  return came;
+}
+
 const rowSize = (row: QueueRow, rowHeight: number, requestsHeight: number): number =>
   row.kind === "opening"
     ? row.height
@@ -869,7 +913,8 @@ export const UpNextList = memo(function UpNextList({
   const libraryOnly = useMagicQueueLibraryOnly();
 
   // A party's waiting requests sit between History and the bar; each showing opens on them.
-  const requests = useParty()?.waiting ?? NO_REQUESTS;
+  const party = useParty();
+  const requests = party?.waiting ?? NO_REQUESTS;
   const { height: windowHeight, fontScale = 1 } = useWindowDimensions();
   const rowHeight = twoLineRowHeight(fontScale);
   const requestsHeight = partyRequestsHeight(requests.length, rowHeight);
@@ -1116,6 +1161,40 @@ export const UpNextList = memo(function UpNextList({
   const reduceMotion = useReducedMotion();
   const motion = visible && !reduceMotion && drag === null && pending.length === 0;
   const newKeys = useNewQueueKeys(queue.nextKey, playingKey, motion);
+  const requestsArriving = useJustCame(requests.length > 0, motion);
+  const drawLanding = (key: string) => {
+    const entry = entries.find((each) => each.key === key);
+    if (entry === undefined) return null;
+    const adder = adders.byKey.get(key);
+    const row = queueSource(entry, tracks.get(entry.trackId), missingIds, false, adder);
+    return (
+      <SongRow
+        {...model.row(row, { language }, key)}
+        onPress={ignore}
+        accessory={LIFTED_END}
+        addedByInitial={adder?.initial}
+        addedByPhotoUrl={adder?.photoUrl}
+        addedByMore={adder?.more}
+        reservesAddedBy={adders.reserved}
+      />
+    );
+  };
+  const { landing, end: endLandings } = useRequestLanding({
+    party,
+    entries,
+    active: motion,
+    places: () => ({
+      top: paneTop + listTop,
+      bottom: paneTop + listTop + listHeight - bottomInset,
+      scroll: scroll.get(),
+      start,
+      bar: BAR,
+      rowHeight,
+      added: split ? added : null,
+      status: statusHeight,
+    }),
+    drawRow: drawLanding,
+  });
   const travel = useSharedValue(0);
   const groundTop = useSharedValue(0);
   const firstHead = useSharedValue(start);
@@ -1298,7 +1377,12 @@ export const UpNextList = memo(function UpNextList({
         return (
           <Animated.View exiting={motion ? leaveContent : undefined}>
             <Suspense fallback={null}>
-              <PartyRequestsSection waiting={requests} height={rowHeight} />
+              <PartyRequestsSection
+                waiting={requests}
+                height={rowHeight}
+                arriving={requestsArriving}
+                moving={motion}
+              />
             </Suspense>
           </Animated.View>
         );
@@ -1343,7 +1427,7 @@ export const UpNextList = memo(function UpNextList({
             up={item.index > 0}
             // Only the last row's changes as Up Next grows or shrinks.
             down={item.index < entries.length - 1}
-            lifted={drag?.key === item.entry.key}
+            lifted={drag?.key === item.entry.key || landing.has(item.entry.key)}
             drag={rowDrag}
             actions={actions}
             selecting={selecting}
@@ -1357,6 +1441,7 @@ export const UpNextList = memo(function UpNextList({
       tracks,
       missingIds,
       drag,
+      landing,
       rowDrag,
       entries.length,
       model,
@@ -1368,6 +1453,7 @@ export const UpNextList = memo(function UpNextList({
       selecting,
       adders,
       requests,
+      requestsArriving,
       openingShift,
       revealPicks,
       newKeys,
@@ -1389,14 +1475,28 @@ export const UpNextList = memo(function UpNextList({
       tracks,
       missingIds,
       drag,
+      landing,
       selection,
       adders,
       requests,
+      requestsArriving,
       rowHeight,
       motion,
       newKeys,
     }),
-    [tracks, missingIds, drag, selection, adders, requests, rowHeight, motion, newKeys],
+    [
+      tracks,
+      missingIds,
+      drag,
+      landing,
+      selection,
+      adders,
+      requests,
+      requestsArriving,
+      rowHeight,
+      motion,
+      newKeys,
+    ],
   );
 
   const failure = batchFailed ? (
@@ -1501,6 +1601,7 @@ export const UpNextList = memo(function UpNextList({
           maintainVisibleContentPosition={false}
           alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
           scrollEnabled={drag === null}
+          onScrollBeginDrag={endLandings}
           scrollEventThrottle={16}
           // At least as tall as it takes to open at the start of Up Next. As rows are staged the
           // footer's room can shrink before they take its place, and Android would pull the

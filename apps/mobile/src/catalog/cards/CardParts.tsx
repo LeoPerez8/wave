@@ -1,12 +1,13 @@
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, RefObject } from "react";
 import { useWindowDimensions, View, type PressableProps } from "react-native";
 
 import { Text } from "@/components/Text";
 
+import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import type { RestIntent } from "@/motion/restIntent";
 
-import { CheckCell } from "../CheckCell";
+import { CheckSpace, useCheck } from "../CheckCell";
 import { CELL, grid, twoLineRowHeight } from "../grid";
 
 /** Space between a card's cover and its caption. */
@@ -69,17 +70,37 @@ const SHRINKS = { flexShrink: 1 } as const;
  * A card's second line: one line of secondary text in footnote,
  * after its [lead] glyph when it has one (a collaborative playlist's people).
  */
-export function CardDetail({ children, lead }: { children: string; lead?: ReactNode }) {
+export function CardDetail({
+  children,
+  lead,
+  owner,
+  swapKey,
+}: {
+  children: string;
+  lead?: ReactNode;
+  /** Whose line it is, for [swapKey] in a recycled card. */
+  owner?: string | undefined;
+  /** What the line says, when it can come to say another thing: that one fades in. */
+  swapKey?: string | undefined;
+}) {
   const text = (
     <Text variant="footnote" tone="secondary" tabular numberOfLines={1} style={SHRINKS}>
       {children}
     </Text>
   );
-  if (lead === undefined) return text;
+  const line =
+    swapKey === undefined ? (
+      text
+    ) : (
+      <MotionSwap swapKey={swapKey} owner={owner} style={SHRINKS}>
+        {text}
+      </MotionSwap>
+    );
+  if (lead === undefined) return line;
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
       {lead}
-      {text}
+      {line}
     </View>
   );
 }
@@ -104,7 +125,10 @@ export function ChangedDot() {
 export function CardRow({
   lead,
   title,
+  titleRef,
+  titleAway = false,
   detail,
+  detailState,
   spokenDetail = detail,
   onPress,
   onLongPress,
@@ -119,10 +143,15 @@ export function CardRow({
 }: {
   lead: ReactNode;
   title: string;
+  /** Where a flight finds the title, and whether its copy is on its way (`motion/flight.ts`). */
+  titleRef?: RefObject<ComponentRef<typeof View> | null> | undefined;
+  titleAway?: boolean | undefined;
   /** The title and what is said are as given: a playlist's name. */
   verbatim?: boolean | undefined;
   /** The second line; none leaves the title alone, centred at the same height. */
   detail?: string | undefined;
+  /** What [detail] says (`CardDetail`'s `swapKey`). */
+  detailState?: string | undefined;
   spokenDetail?: string | undefined;
   /** A glyph before the detail line's text. */
   detailLead?: ReactNode;
@@ -141,6 +170,7 @@ export function CardRow({
 }) {
   const { fontScale } = useWindowDimensions();
   const selecting = checked !== undefined;
+  const check = useCheck(checked, title);
   return (
     <Press
       verbatim={verbatim}
@@ -161,13 +191,25 @@ export function CardRow({
         className="flex-row items-center"
         style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
       >
-        {selecting && <CheckCell checked={checked} />}
+        {check && <CheckSpace check={check} />}
         {lead}
         <View className="flex-1 justify-center">
-          <CardTitle row verbatim={verbatim}>
-            {title}
-          </CardTitle>
-          {detail !== undefined && <CardDetail lead={detailLead}>{detail}</CardDetail>}
+          {titleRef === undefined ? (
+            <CardTitle row verbatim={verbatim}>
+              {title}
+            </CardTitle>
+          ) : (
+            <View ref={titleRef} collapsable={false} style={{ opacity: titleAway ? 0 : 1 }}>
+              <CardTitle row verbatim={verbatim}>
+                {title}
+              </CardTitle>
+            </View>
+          )}
+          {detail !== undefined && (
+            <CardDetail lead={detailLead} owner={title} swapKey={detailState}>
+              {detail}
+            </CardDetail>
+          )}
         </View>
         {trail}
       </View>

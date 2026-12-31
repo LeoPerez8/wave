@@ -139,14 +139,14 @@ test("scan counts stay in place and completion yields the space to the list, inc
     resetTimedAnimations();
     await update(scan(2), 100);
     await update(scan(3), 100);
-    assert.equal(timedAnimations(), 0);
+    assert.equal(timedAnimations(), 1, "only the bar's fill moves");
     await update(null, 0);
-    assert.equal(timedAnimations(), 1);
-    await update(scan(0), 140);
     assert.equal(timedAnimations(), 2);
+    await update(scan(0), 140);
+    assert.equal(timedAnimations(), 3);
     phone.reduced = true;
     await update(null, 0);
-    assert.equal(timedAnimations(), 2);
+    assert.equal(timedAnimations(), 3);
   } finally {
     await act(() => tree.unmount());
     phone.reduced = false;
