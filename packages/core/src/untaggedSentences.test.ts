@@ -56,6 +56,7 @@ const AS_WRITTEN = [
   "library.snapshotSongNotFound",
   "library.songLabel.title",
   "library.sortLabel",
+  "library.storage.share",
   "libraryHealth",
   "looks",
   "madeForYou.takenOut",
