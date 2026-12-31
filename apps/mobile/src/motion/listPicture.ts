@@ -34,7 +34,7 @@ const cardsGone = (): Promise<void> => {
 
 /** A picture of a list, over it: see `ListPicture.kt`. */
 export type ListPicture = {
-  /** Puts it there; false when it couldn't be taken in time. */
+  /** Puts it there, once one that fades has gone; false when it couldn't be taken in time. */
   readonly cover: () => Promise<boolean>;
   /** Fades it away over what the list shows by then; answers once it's gone. */
   readonly fade: () => Promise<void>;
@@ -45,23 +45,39 @@ export type ListPicture = {
 /** The picture of what [view] holds. Every call answers, whatever Android does. */
 export const listPicture = (view: () => ComponentRef<typeof View> | null): ListPicture => {
   const tag = () => findNodeHandle(view());
+  /** The fade under way, or the last one. */
+  let fading: Promise<unknown> = Promise.resolve();
+  /** Goes up as the picture is to go: one asked for before that is no longer wanted. */
+  let ended = 0;
   return {
-    cover: () => {
+    // One that is fading goes first: held half gone, both orders would show until the next one's
+    // rows are drawn (#3358).
+    cover: async () => {
+      const asked = ended;
+      await fading;
       let late = false;
       const taken = cardsGone().then(() => {
-        const list = late ? null : tag();
+        const list = late || asked !== ended ? null : tag();
         return list == null ? false : (WaveNative.coverList?.(list) ?? false);
       });
       return within(TAKEN_WITHIN, taken, false).finally(() => {
         late = true;
       });
     },
-    fade: () =>
-      within(
+    fade: async () => {
+      ended++;
+      const fade = within(
         FADED_WITHIN,
         Promise.resolve(WaveNative.uncoverList?.(motionDuration(MOTION_MS.tabSwitch))),
         undefined,
-      ),
-    drop: () => void WaveNative.uncoverList?.(0).catch(() => {}),
+      );
+      fading = fade;
+      await fade;
+    },
+    drop: () => {
+      ended++;
+      fading = Promise.resolve();
+      void WaveNative.uncoverList?.(0).catch(() => {});
+    },
   };
 };

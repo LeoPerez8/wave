@@ -82,3 +82,38 @@ test("every call answers though Android fails or never does", async () => {
     await faded;
   }
 });
+
+/** A picture whose fades end when the test says. */
+const fadesOnCue = () => {
+  const ends: (() => void)[] = [];
+  phone.uncover = () => new Promise<void>((done) => void ends.push(done));
+  return ends;
+};
+
+test("a change that lands mid-fade lets the fade end before its own picture (#3358)", async () => {
+  const ends = fadesOnCue();
+  await picture.cover();
+  void picture.fade();
+  const covered = picture.cover();
+  await settled();
+  assert.deepEqual(phone.did, ["cover 7", "uncover 180"], "Android would hold it half gone");
+  // Its own wait counts from the fade's end.
+  mock.timers.tick(600);
+  ends[0]!();
+  assert.equal(await covered, true);
+  assert.deepEqual(phone.did, ["cover 7", "uncover 180", "cover 7"]);
+  picture.drop();
+});
+
+test("a list let go while a picture waits for a fade gets none (#3358)", async () => {
+  for (const letGo of [() => void picture.fade(), () => picture.drop()]) {
+    phone.did.length = 0;
+    const ends = fadesOnCue();
+    void picture.fade();
+    const covered = picture.cover();
+    letGo();
+    ends.forEach((end) => end());
+    assert.equal(await covered, false);
+    assert.equal(phone.did.includes("cover 7"), false, "nothing would take it away again");
+  }
+});

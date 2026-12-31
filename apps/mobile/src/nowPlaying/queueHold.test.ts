@@ -135,10 +135,27 @@ test("the next song or a removal gives the list back as its rows start to show (
   void hold.turn.give();
   assert.deepEqual([held(), did.at(-1)], [false, "fade"]);
   await hold.turn.take();
-  assert.deepEqual([held(), did.at(-1)], [true, "cover"], "a second one doesn't wait for the fade");
+  assert.deepEqual([held(), did.at(-1)], [true, "cover"], "a second one holds it again at once");
   void hold.turn.give();
   await fades();
   assert.equal(held(), false);
+});
+
+test("a change that lands mid-fade is timed from its own tap (#3358)", async (t) => {
+  let now = 0;
+  t.mock.method(performance, "now", () => now);
+  const { hold, fades } = queue();
+  await hold.turn.take();
+  now = 200;
+  void hold.turn.give();
+  now = 300;
+  await hold.turn.take();
+  now = 700;
+  void hold.turn.give();
+  now = 900;
+  await fades();
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!, /rows 400 ms, faded 600 ms after the tap$/);
 });
 
 test("a Queue put away during the fade drops the picture", async () => {

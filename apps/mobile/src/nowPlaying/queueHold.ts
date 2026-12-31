@@ -37,12 +37,15 @@ export const makeQueueHold = () => {
   /** When the tap or, without one, the turn came, and the picture stood, for the app log. */
   let began: number | null = null;
   let stood = 0;
+  /** Whether that one's picture fades by now: the next change has a time of its own. */
+  let given = false;
 
   const hold = async () => {
     held.set(true);
-    if (began === null) {
+    if (began === null || given) {
       began = performance.now();
       stood = 0;
+      given = false;
     }
     const since = began;
     stop();
@@ -94,6 +97,7 @@ export const makeQueueHold = () => {
       const drawn = performance.now();
       const since = began;
       const pictured = stood === 0 ? "no picture" : `picture ${Math.round(stood)} ms`;
+      given = true;
       const fades = picture.fade();
       if (!shuffled && !asked) held.set(false);
       await fades;

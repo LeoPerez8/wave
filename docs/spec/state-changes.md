@@ -139,7 +139,7 @@ left edge.
   last song stays whole until the new cover has loaded, 0.4 s at most.
 - **A removed song's cover is in the toast**, beside Undo. Several at once are a stack of three.
   - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
-- Another skip or removal goes straight to the newest queue.
+- Another skip or removal goes straight to the newest queue, once a picture already fading has gone.
 
 ## A held lyric (#3329)
 
