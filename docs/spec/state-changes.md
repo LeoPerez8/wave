@@ -37,6 +37,10 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
 - **A song list's rows.** A new order fades in, because nearly every row is elsewhere and movement would
   be noise. Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
   songs at once, as a scan or a sync brings, are another list and change at once.
+- **The sort card's highlight (#3338).** One highlight slides to the choice touched, and the words
+  change colour exactly where it passes. A finger can go on over the choices, with a tick for each. The
+  list sorts once, as the finger lifts; lifted away from the card, nothing is sorted. A choice with a
+  row of its own (Custom) keeps its check. A card long enough to scroll slides sideways only.
 - A song that becomes unavailable changes its text's tone gradually and its cover at once: fading the
   cover would cost every row of every list an animated value.
 

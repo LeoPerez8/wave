@@ -106,6 +106,8 @@ export const countingReanimated = stubModule(`
     box.read = read;
     return box.style;
   };
+  export const useAnimatedProps = read => read();
+  export const useAnimatedReaction = () => {};
   export const withDelay = (ms, value) => value;
   export const withTiming = (value, config, done) => {
     // Nothing moves here, so none ends by itself: a test ends the latest one with this.
@@ -115,7 +117,10 @@ export const countingReanimated = stubModule(`
     (globalThis.__waveTimedDurations ??= []).push(config?.duration);
     return value;
   };
-  export const withSpring = value => value;
+  export const withSpring = (value, config, done) => {
+    globalThis.__waveSpringDone = done;
+    return value;
+  };
   export const withSequence = (...values) => values.at(-1);
   const View = props => createElement("view", props);
   export default { View, createAnimatedComponent };
@@ -261,6 +266,10 @@ export const nativeStubs = (
     export const Platform = { OS: ${JSON.stringify(platform)} };
   `),
   "react-native-reanimated": countingReanimated,
+  "react-native-svg": stubModule(`
+    export const Svg = "Svg", Path = "Path", Circle = "Circle";
+    export default Svg;
+  `),
   // Every text and press reads the language (#2739); the phone's own needs the native module.
   "@/localisation/localisation": stubModule(`
     import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};

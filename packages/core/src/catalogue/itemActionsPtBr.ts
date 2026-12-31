@@ -105,6 +105,7 @@ export const itemActionsPtBr: typeof itemActionsEn = {
     none: "Nenhuma",
     add: "Adicionar",
   },
+  release: "Solte",
   addedToFavorites: "Adicionada às Favoritas",
   addedSongsToFavorites: (count) =>
     `${formatNumber("pt-BR", count)} músicas adicionadas às Favoritas`,

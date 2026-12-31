@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { resolveRowSwipe, rowSwipeArmed } from "./index.ts";
+import { resolveRowSwipe, rowSwipeArmed, rowSwipeReach } from "./index.ts";
 
 // A track row on the S24+ (412 dp window minus the 24 dp margins).
 const width = 364;
@@ -40,4 +40,13 @@ describe("resolveRowSwipe", () => {
     assert.equal(resolveRowSwipe({ translationX: -200, velocityX: -50, width }, rightOnly), null);
     assert.equal(resolveRowSwipe({ translationX: 200, velocityX: 50, width }, rightOnly), "right");
   });
+});
+
+test("a dragged row's reach grows to its limit either way, and is whole just as it arms", () => {
+  const reach = (translationX: number) => rowSwipeReach({ translationX, width: 300 });
+  assert.equal(reach(0), 0);
+  assert.equal(reach(-50), 0.5);
+  assert.equal(reach(250), 1);
+  assert.equal(rowSwipeArmed({ translationX: 100, width: 300 }), "right");
+  assert.ok(reach(99.9) < 1 && rowSwipeArmed({ translationX: 99.9, width: 300 }) === null);
 });
