@@ -34,8 +34,15 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   rows nearest, so a long screen isn't waited for. The mini player's glass becomes the bar of actions,
   which arrive one after another; with no song loaded the bar fades in. Leaving halfway runs the same
   motion back from where it was.
-- **A song list's rows.** A new order fades in, because nearly every row is elsewhere and movement would
-  be noise. Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
+- **A song list's new order (#3330).** Choosing another order in Songs, a genre, Favorites or a
+  playlist walks the rows in sight to their new places. When fewer than a third stay in sight, as in a
+  long list, the old rows go down together and the first ones of the new order come in from above.
+  - The owner's condition is that it costs nothing to the list: only rows in sight move, however many
+    songs there are, the list sorts at once under them, and scrolling is never held. A finger that
+    scrolls takes the leaving rows away.
+  - Another order halfway starts from where each row is. An order that comes by itself, as release
+    dates arrive, only fades in, and so does one with headings among the songs.
+- **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
   songs at once, as a scan or a sync brings, are another list and change at once.
 - **The sort card's highlight (#3338).** One highlight slides to the choice touched, and the words
   change colour exactly where it passes. A finger can go on over the choices, with a tick for each. The

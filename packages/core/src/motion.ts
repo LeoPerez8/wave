@@ -69,6 +69,8 @@ export const MOTION_MS = {
   portraitToPage: 620,
   /** A tapped genre's name growing into its page's title, and back. */
   genreToPage: 560,
+  /** A song list's rows in sight walking to a new order, and its index changing with them. */
+  rowsWalk: 640,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */
   inviteFold: 340,
   inviteRise: 560,

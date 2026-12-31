@@ -6,7 +6,7 @@ import {
   type LegendListRenderItemProps,
 } from "@legendapp/list/react-native";
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { Fragment, createElement, isValidElement, useCallback, useMemo } from "react";
+import { Fragment, createElement, isValidElement, useCallback, useMemo, useRef } from "react";
 import type { ComponentProps, ComponentType, ReactNode, Ref } from "react";
 import { useWindowDimensions, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -39,7 +39,7 @@ import { RowInsetContext } from "./rowInset";
 import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { RankNumber } from "@/catalog/RankNumber";
-import { useRowMotion, type RowMotion } from "./useRowMotion";
+import { LeavingRows, useRowMotion, type RowMotion } from "./useRowMotion";
 import { useStagedRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
@@ -207,7 +207,21 @@ export function SongList<T>({
   const listRef = useLegendListRef(ref);
   const clearance = useMiniPlayerClearance(listRef, list);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
-  const { wrap, slide } = useRowMotion(data, keyExtractor, motion);
+  const head = useRef(0);
+  const isSong = useCallback((item: T) => song(item) !== null, [song]);
+  const sightOf = useCallback(() => {
+    const state = listRef.current?.getState();
+    if (state === undefined) return undefined;
+    return {
+      top: head.current - state.scroll,
+      height: state.scrollLength,
+      rowHeight: twoLineRowHeight(fontScale),
+    };
+  }, [listRef, fontScale]);
+  const { wrap, slide, walking, dropLeaving, sorted } = useRowMotion(data, keyExtractor, motion, {
+    isSong,
+    sightOf,
+  });
   const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
   const selectToLabel =
@@ -250,7 +264,7 @@ export function SongList<T>({
     onRowAction: onListedAction,
     decorateRow,
   });
-  const { render, still, model, menu, checks } = rows;
+  const { render, still, drawn, model, menu, checks } = rows;
   const inset = spine?.show ? spine.rowInset : 0;
   const placed = useCallback(
     (props: LegendListRenderItemProps<T>) => {
@@ -296,8 +310,8 @@ export function SongList<T>({
   // Legend List draws a mounted row again only when its item or this changes, and a disc's head and
   // what a list wraps its rows in (`decorateRow`) are as tall as the text makes them (#2755).
   const state = useMemo(
-    () => ({ rows: rows.state, extraData, fontScale }),
-    [rows.state, extraData, fontScale],
+    () => ({ rows: rows.state, extraData, fontScale, walks: walking?.styles }),
+    [rows.state, extraData, fontScale, walking?.styles],
   );
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
   const List = (animated ? AnimatedLegendList : LegendList) as typeof LegendList;
@@ -323,12 +337,28 @@ export function SongList<T>({
       {...clearance}
       ref={listRef}
       data={given}
+      // Holding a song in its place is for rows that change by themselves. A chosen order starts
+      // where the list stands.
+      maintainVisibleContentPosition={sorted ? undefined : list.maintainVisibleContentPosition}
+      {...(walking === null
+        ? {}
+        : {
+            onScrollBeginDrag: (event) => {
+              dropLeaving();
+              list.onScrollBeginDrag?.(event);
+            },
+          })}
       ListHeaderComponent={
-        dragSelect === undefined || ListHeaderComponent == null ? (
+        (dragSelect === undefined && motion === undefined) || ListHeaderComponent == null ? (
           ListHeaderComponent
         ) : (
-          // Drag-select finds the row under the finger below the header.
-          <View onLayout={dragSelect.onHeaderLayout}>
+          // Drag-select and a new order find the rows in sight below the header.
+          <View
+            onLayout={(event) => {
+              head.current = event.nativeEvent.layout.height;
+              dragSelect?.onHeaderLayout(event);
+            }}
+          >
             {isValidElement(ListHeaderComponent) ? (
               ListHeaderComponent
             ) : (
@@ -398,6 +428,16 @@ export function SongList<T>({
           </GestureDetector>
         )}
       </RowInsetContext>
+      {walking === null || walking.walk.leaving.length === 0 ? null : (
+        <RowInsetContext value={inset}>
+          <LeavingRows
+            walking={walking}
+            left={grid.margin}
+            right={grid.margin + inset}
+            draw={drawn}
+          />
+        </RowInsetContext>
+      )}
       <ListSpine spine={spine} />
       {lifted != null && (
         <Animated.View

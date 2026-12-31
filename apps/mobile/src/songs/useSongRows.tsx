@@ -229,10 +229,9 @@ export function useSongRows<T>({
 
   /** What [item]'s row shows, or null for a non-song slot. */
   const shownOf = useCallback(
-    (item: T, index: number) => {
+    (item: T, key: string) => {
       const entry = song(item);
       if (entry === null) return null;
-      const key = keyExtractor(item, index);
       const checkable = selection?.checkable?.(item) !== false;
       const { state } = songRowState(
         entry,
@@ -246,13 +245,13 @@ export function useSongRows<T>({
       );
       return { entry, key, state, shown: model.row(entry.source, state, key) };
     },
-    [song, keyExtractor, selection, snapshot, model],
+    [song, selection, snapshot, model],
   );
 
   /** The song row for [item], or null for a non-song slot. */
   const render = useCallback(
     (item: T, index: number): ReactNode | null => {
-      const row = shownOf(item, index);
+      const row = shownOf(item, keyExtractor(item, index));
       if (row === null) return null;
       const { entry, key, state, shown } = row;
       // Keep a checkable row's swipe wrapper mounted. SongRow disables its gesture and actions.
@@ -325,6 +324,7 @@ export function useSongRows<T>({
     },
     [
       shownOf,
+      keyExtractor,
       selection,
       onSongSwipe,
       onSongRemove,
@@ -375,10 +375,18 @@ export function useSongRows<T>({
     (key: string, decorated?: Partial<SongRowActions>): ReactNode | null => {
       const item = items.get(key);
       if (item === undefined) return null;
-      const row = shownOf(item, data.indexOf(item));
+      const row = shownOf(item, key);
       return row === null ? null : <SongRow {...row.shown} {...decorated} onPress={ignore} />;
     },
-    [items, data, shownOf],
+    [items, shownOf],
   );
-  return { render, still, model, state, menu, checks };
+  /** The row keyed [key] as this list last drew it: a page read again may have let its song go. */
+  const drawn = useCallback(
+    (key: string): ReactNode | null => {
+      const kept = elements.get(key);
+      return kept === undefined ? still(key) : <SongRow {...kept.shown} onPress={ignore} />;
+    },
+    [elements, still],
+  );
+  return { render, still, drawn, model, state, menu, checks };
 }

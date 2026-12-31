@@ -1,60 +1,131 @@
+import { makeExternalStore } from "@wave/client/externalStore";
 import { MOTION_MS } from "@wave/core";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import Animated, {
-  useAnimatedStyle,
   useSharedValue,
-  withTiming,
   type EntryAnimationsValues,
   type LayoutAnimationFunction,
 } from "react-native-reanimated";
 
 import { useScreenSight } from "@/lib/screenSight";
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { keyframes, type KeyframeStyle } from "@/motion/keyframes";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { enterContent } from "@/motion/MotionSlot";
 import { rowTransition } from "@/motion/rowTransition";
 
 import { rowChange, type RowChange, type ShownList } from "./rowChange";
+import { leftToWalk, planRowWalk, type RowMove, type RowsInSight, type RowWalk } from "./rowWalk";
 
 /** What of a list's state its rows' motion follows; a list without it changes at once. */
-export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query">>;
+export type RowMotion = Partial<Pick<ShownList<unknown>, "sort" | "query" | "reorders">>;
 
 const STILL = { initialValues: {}, animations: {} };
+
+/** A walk under way: when it began, how long it takes, and what each row in it does. */
+interface Walking {
+  readonly walk: RowWalk;
+  readonly began: number;
+  readonly ms: number;
+  readonly styles: ReadonlyMap<string, KeyframeStyle>;
+}
+
+const percent = (part: number): string => `${Math.round(part * 1000) / 10}%`;
+
+/** Only a row that moves is given one. */
+const walkStyle = ({ from, shows }: RowMove, ms: number): KeyframeStyle => {
+  const hidden = shows === undefined ? {} : { opacity: 0 };
+  const seen = shows === undefined ? {} : { opacity: 1 };
+  return keyframes(
+    {
+      "0%": { transform: [{ translateY: from }], ...hidden },
+      ...(shows === undefined || shows[0] < 0.001 ? {} : { [percent(shows[0])]: hidden }),
+      ...(shows === undefined || shows[1] >= 1 ? {} : { [percent(shows[1])]: seen }),
+      "100%": { transform: [{ translateY: 0 }], ...seen },
+    },
+    ms,
+  );
+};
+
+/** What a copy of a row leaving for a place out of sight does. */
+const leaveStyle = (by: number, ms: number): KeyframeStyle =>
+  keyframes(
+    { "0%": { transform: [{ translateY: 0 }] }, "100%": { transform: [{ translateY: by }] } },
+    ms,
+  );
 
 /**
  * A song list's rows as it is sorted, narrowed by Find, or takes a song in or out. One value for
  * the whole list: a row holds none, and scrolling, which also mounts and moves cells, is outside
- * the moment a change lasts.
+ * the moment a change lasts. [sightOf] tells where the rows are as an order changes.
  */
 export function useRowMotion<T>(
   rows: readonly T[],
   keyOf: (item: T, index: number) => string,
   motion: RowMotion | undefined,
+  { isSong, sightOf }: { isSong: (item: T) => boolean; sightOf: () => RowsInSight | undefined },
 ) {
   const reduced = useReducedMotion();
   const sight = useScreenSight();
-  const list: ShownList<T> = { rows, sort: motion?.sort, query: motion?.query ?? "" };
-  const [shown, setShown] = useState<{ list: ShownList<T>; change: RowChange }>({
-    list,
-    change: { kind: "none" },
-  });
-  let { change } = shown;
+  const list: ShownList<T> = {
+    rows,
+    sort: motion?.sort,
+    reorders: motion?.reorders,
+    query: motion?.query ?? "",
+  };
+  const [shown, setShown] = useState<{
+    list: ShownList<T>;
+    before: readonly T[];
+    change: RowChange;
+  }>({ list, before: rows, change: { kind: "none" } });
+  let { change, before } = shown;
   if (motion !== undefined && shown.list.rows !== rows) {
+    before = shown.list.rows;
     change = rowChange(shown.list, list, keyOf);
-    setShown({ list, change });
+    setShown({ list, before, change });
   }
+  const [walks] = useState(() => makeExternalStore<Walking | null>(null));
+  const walking = useSyncExternalStore(walks.subscribe, walks.get);
   const until = useSharedValue(0);
-  const opacity = useSharedValue(1);
   const last = useRef(change);
   useLayoutEffect(() => {
     if (last.current === change) return;
     last.current = change;
     const moves = !reduced && sight.visible();
     until.set(moves && change.kind === "moved" ? Date.now() + motionDuration(MOTION_MS.skipIn) : 0);
-    if (moves && change.kind === "sorted") {
-      opacity.set(0);
-      opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
-    } else opacity.set(1);
-  }, [change, reduced, sight, until, opacity]);
+    if (change.kind !== "sorted") return;
+    const place = moves ? sightOf() : undefined;
+    if (place === undefined) return;
+    const now = Date.now();
+    const earlier = walks.get();
+    // An order that came by itself may bring the list's own scroll with it, so nothing walks.
+    const walk = planRowWalk({
+      before,
+      after: rows,
+      keyOf,
+      isSong: change.chosen ? isSong : () => false,
+      sight: place,
+      away: (key) =>
+        earlier === null ? 0 : leftToWalk(earlier.walk, key, (now - earlier.began) / earlier.ms),
+    });
+    const moving =
+      walk.leaving.length > 0 || [...walk.moves.values()].some(({ from }) => from !== 0);
+    const ms = motionDuration(moving ? MOTION_MS.rowsWalk : MOTION_MS.tabSwitch);
+    const styles = new Map([...walk.moves].map(([key, move]) => [key, walkStyle(move, ms)]));
+    // Before the new order is painted, so no row is seen in its place first.
+    walks.set({ walk, began: now, ms, styles });
+  }, [change, before, rows, keyOf, isSong, sightOf, reduced, sight, until, walks]);
+  useLayoutEffect(() => {
+    if (walking === null) return;
+    const timer = setTimeout(() => walks.set(null), walking.ms);
+    return () => clearTimeout(timer);
+  }, [walking, walks]);
 
   const slide = useCallback<LayoutAnimationFunction>(
     (frame) => {
@@ -70,9 +141,9 @@ export function useRowMotion<T>(
     },
     [until],
   );
-  const fade = useAnimatedStyle(() => ({ opacity: opacity.get() }));
   const arrived = change.kind === "moved" ? change.arrived : undefined;
   const follows = motion !== undefined;
+  const styles = walking?.styles;
   const wrap = useCallback(
     (row: ReactNode, key: string): ReactNode => {
       if (!follows) return row;
@@ -81,14 +152,62 @@ export function useRowMotion<T>(
       return (
         <Animated.View
           key={comes ? key : "row"}
-          style={fade}
+          style={styles?.get(key)}
           entering={comes && !reduced ? enter : undefined}
         >
           {row}
         </Animated.View>
       );
     },
-    [follows, arrived, fade, enter, reduced],
+    [follows, arrived, styles, enter, reduced],
   );
-  return { wrap, slide: follows ? slide : undefined };
+  // A finger scrolls the rows away from under the copies, which don't scroll with them.
+  const dropLeaving = useCallback(() => {
+    const now = walks.get();
+    if (now !== null && now.walk.leaving.length > 0)
+      walks.set({ ...now, walk: { ...now.walk, leaving: [] } });
+  }, [walks]);
+  return {
+    wrap,
+    dropLeaving,
+    slide: follows ? slide : undefined,
+    walking,
+    sorted: change.kind === "sorted" && change.chosen,
+  };
+}
+
+/**
+ * Copies of the rows a new order takes out of sight, going down over the list, whose own cells
+ * already show other songs. [draw] gives a row as it looks, without its actions.
+ */
+export function LeavingRows({
+  walking: { walk, ms },
+  left,
+  right,
+  draw,
+}: {
+  walking: Walking;
+  left: number;
+  right: number;
+  draw: (key: string) => ReactNode;
+}) {
+  return (
+    <Animated.View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      className="absolute bottom-0 top-0 overflow-hidden"
+      style={{ left, right }}
+    >
+      {walk.leaving.map((row) => (
+        <Animated.View
+          key={row.key}
+          className="absolute left-0 right-0 bg-background"
+          style={[{ top: row.top }, leaveStyle(row.by, ms)]}
+        >
+          {draw(row.key)}
+        </Animated.View>
+      ))}
+    </Animated.View>
+  );
 }
