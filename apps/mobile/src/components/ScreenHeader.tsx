@@ -1,6 +1,6 @@
 import { headerTitleScale } from "@wave/core";
 import type { ComponentProps, ReactNode } from "react";
-import { Text as NativeText, View } from "react-native";
+import { View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -14,7 +14,7 @@ import { usePageGradient } from "@/settings/pageGradient";
 
 import { CompactTitle, CompactTitleGround } from "./CompactTitle";
 import { BackButton } from "./BackButton";
-import { Text } from "./Text";
+import { PlainText, Text } from "./Text";
 import { COMPACT_TITLE_SCALE, headerTitleStyle, LARGE_TITLE_SIZE } from "./textVariants";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import { TITLE_CONTROL, TITLE_CONTROL_OUTDENT, TITLE_LEADING_OUTDENT } from "./titleMenu";
@@ -116,7 +116,9 @@ function CompletedTitle({
       <Animated.View style={others}>
         <Text {...text} accessibilityRole="header" style={shrink}>
           {title.slice(0, at)}
-          <NativeText style={away ? { color: "transparent" } : undefined}>{carried}</NativeText>
+          <PlainText verbatim style={away ? { color: "transparent" } : undefined}>
+            {carried}
+          </PlainText>
           {title.slice(at + carried.length)}
         </Text>
       </Animated.View>

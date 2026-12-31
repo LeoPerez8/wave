@@ -42,7 +42,8 @@ interface Size {
   readonly width: number;
   /** A whole number of pixels, and even: a strip of faces moves by it. */
   readonly height: number;
-  readonly fontSize: number;
+  /** The letter's, which follows the flap. */
+  readonly letter: number;
   readonly radius: number;
   readonly ink: string;
 }
@@ -73,12 +74,12 @@ function Faces({ faces, size }: { faces: readonly string[]; size: Size }) {
     <PlainText
       allowFontScaling={false}
       verbatim
-      className="font-sans font-bold"
+      className="font-sans font-bold text-on-recap"
       style={{
         width: size.width,
         height: size.height * faces.length,
         color: size.ink,
-        fontSize: size.fontSize,
+        fontSize: size.letter,
         lineHeight: size.height,
         includeFontPadding: false,
         textAlign: "center",
@@ -200,7 +201,7 @@ export function StationFlaps({
     width,
     height: (2 * Math.round((height * pixels) / 2)) / pixels,
     // The widest letter still fits.
-    fontSize: Math.min(height * 0.88, width * 1.04),
+    letter: Math.min(height * 0.88, width * 1.04),
     radius: width > 48 ? RADIUS.tile : RADIUS.badge,
     ink,
   };

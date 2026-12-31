@@ -27,6 +27,8 @@ const ALLOWED: Record<string, string> = {
     "the day, read again with each edit of the date it checks",
   "nowPlaying/LyricsView.tsx#SyncedLyrics: positionState.get()":
     "where new lines start; the playhead moves the line from there",
+  "settings/FolderTree.tsx#Branch: canListFolders()":
+    "whether this APK can list folders, fixed while it runs",
   "ytmusic/libraryFinder.ts#useLoadedLibraryFinder: finders.known()":
     "a stand-in until the subscribed songs are read, or while the hook is told not to follow them",
 };

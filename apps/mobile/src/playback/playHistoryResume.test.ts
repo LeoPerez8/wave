@@ -141,6 +141,7 @@ const [playHistory, queue, player, persistence, tracks] = await loadWithStubs<
     "@/localisation/localisation": stubModule(`
       import { catalogueOf } from ${JSON.stringify(import.meta.resolve("@wave/core"))};
       export const currentLocalisation = () => ({ language: "en", strings: catalogueOf("en") });`),
+    "./openingSong": stubModule(`export const followQueueForOpening = () => () => {};`),
     "./reloadResume": stubModule(
       `export const onSavePlaceForReload = () => () => {}, takePlayingAtReload = () => null;`,
     ),
