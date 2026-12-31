@@ -137,6 +137,11 @@ export interface ArtistTabsInput<
   readonly songsOnly?: boolean;
   /** The artist's songs in the page's order (`artistSongOrder`'s). */
   readonly songs: readonly S[];
+  /**
+   * The Library's page of an artist with songs, before it's read: the tabs it will have stand in
+   * their places over an empty list.
+   */
+  readonly unread?: boolean;
   /** Whether YouTube Music's Popular list is known: the song heading reads Popular, else Songs. */
   readonly popularKnown: boolean;
   /**
@@ -296,11 +301,14 @@ export const artistTabItems = <
   );
   const tabs: ArtistTabEntry[] = [
     TAB_ENTRIES.artistHome,
-    ...(discography.length > 0 ? [TAB_ENTRIES.discography] : []),
-    ...(input.inLibrary.offered || input.libraryAlbums ? [TAB_ENTRIES.inLibrary] : []),
+    ...(input.unread || discography.length > 0 ? [TAB_ENTRIES.discography] : []),
+    ...(input.unread || input.inLibrary.offered || input.libraryAlbums
+      ? [TAB_ENTRIES.inLibrary]
+      : []),
     ...(about.length > 0 ? [TAB_ENTRIES.about] : []),
   ];
   const tab = tabs.some((entry) => entry.tab === input.chosen) ? input.chosen : tabs[0]!.tab;
+  if (input.unread && tab !== "about") return { tabs, tab, items: [], play: songs };
   if (tab === "inLibrary") {
     const { rows } = input.inLibrary;
     const { found } = input;

@@ -521,10 +521,11 @@ test("what a page reads while its flight is on its way shows once it has landed"
   await tap();
   await show(createElement(Page, { count: 0 }));
   await show(createElement(Page, { count: 9 }));
-  assert.deepEqual([shows(), renders], [0, 1]);
+  assert.deepEqual([shows(), renders], [9, 2], "read in time: the page is still unseen");
   await imageLoads();
+  await show(createElement(Page, { count: 20 }));
   await pass(300);
-  assert.deepEqual([shows(), renders], [0, 1]);
-  await pass(400);
   assert.deepEqual([shows(), renders], [9, 2]);
+  await pass(400);
+  assert.deepEqual([shows(), renders], [20, 3]);
 });

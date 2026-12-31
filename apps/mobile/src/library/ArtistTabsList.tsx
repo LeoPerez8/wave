@@ -28,6 +28,7 @@ import {
   type ReactNode,
 } from "react";
 import { useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
@@ -67,6 +68,7 @@ import { occurrenceKeys } from "@/songs/songRowState";
 import { SongList } from "@/songs/SongList";
 import type { SongListEntry } from "@/songs/songListSources";
 import { useLocalisation } from "@/localisation/localisation";
+import type { Arrival } from "@/motion/lateContent";
 import { usePageFlight } from "@/motion/pageFlight";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import { YtReleaseCard } from "@/ytmusic/YtArtistSection";
@@ -320,6 +322,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   target,
   sortable = true,
   rankedPopular = false,
+  reading = false,
+  arrival,
 }: {
   known: ArtistTabsKnown<S>;
   /** The page's head over the tab bar, given the list Play and Shuffle play in the open tab. */
@@ -343,6 +347,9 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   sortable?: boolean;
   /** Whether Popular's rows lead with their rank before the cover, as its skeletons then do. */
   rankedPopular?: boolean;
+  /** Whether the page is still being read: what comes lands together, with [arrival]. */
+  reading?: boolean;
+  arrival?: Arrival | undefined;
 }) {
   const { strings } = useLocalisation();
   const list = useRef<LegendListRef>(null);
@@ -660,10 +667,17 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     ],
   );
   // A tab, a kind, more songs or what YouTube Music adds: what's new fades in, in its place.
-  const { decorateRow, moveRow } = useRowArrivals(items, itemKey, {
+  const { decorateRow: withArrival, moveRow } = useRowArrivals(items, itemKey, {
     scope: tab,
-    arrives: found === null,
+    arrives: found === null && !reading,
   });
+  const decorateRow = useCallback(
+    (row: ReactNode, item: Item<S>) => {
+      const cell = withArrival(row, item);
+      return arrival === undefined ? cell : <Animated.View style={arrival}>{cell}</Animated.View>;
+    },
+    [withArrival, arrival],
+  );
   const renderSlot = useCallback(
     (slot: { item: Item<S> }) => decorateRow(drawSlot(slot), slot.item),
     [decorateRow, drawSlot],
@@ -743,7 +757,11 @@ export function ArtistTabsList<S extends ArtistPageSong>({
               </CompactTitleHead>
             )
           }
-          ListFooterComponent={tab === "popular" ? popularFooter : null}
+          ListFooterComponent={
+            tab !== "popular" || popularFooter === null ? null : (
+              <Animated.View style={arrival}>{popularFooter}</Animated.View>
+            )
+          }
         />
       </ArtistTabSwipe>
       {barTop > 0 && (

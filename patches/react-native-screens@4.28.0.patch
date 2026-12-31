@@ -54,6 +54,58 @@ index 0000000..1111111
 +        }
 +    }
 +}
+diff --git a/android/src/main/java/com/swmansion/rnscreens/PageHold.kt b/android/src/main/java/com/swmansion/rnscreens/PageHold.kt
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/rnscreens/PageHold.kt
+@@ -0,0 +1,46 @@
++package com.swmansion.rnscreens
++
++import android.view.View
++import android.view.animation.AlphaAnimation
++import android.view.animation.Transformation
++import com.facebook.react.uimanager.util.ReactFindViewUtil
++import java.lang.ref.WeakReference
++
++/**
++ * Wave: keeps a screen drawn under [page], which fades itself in once its flight leaves
++ * (src/motion/PageArrival.tsx). JavaScript decides when, and may be busy for longer than any time
++ * chosen here: this lasts until the page is whole.
++ */
++internal class PageHold(
++    page: Screen?,
++) : AlphaAnimation(1f, 1f) {
++    private val page = WeakReference(page)
++    private var arrival = WeakReference<View>(null)
++
++    init {
++        duration = HOLDS_MS + ENDS_MS
++    }
++
++    private fun isArriving(): Boolean {
++        val page = page.get() ?: return false
++        if (!page.isAttachedToWindow) return false
++        val view =
++            arrival.get()
++                ?: ReactFindViewUtil.findView(page, "page-arrival")?.also { arrival = WeakReference(it) }
++                ?: return false
++        return view.alpha < 1f
++    }
++
++    override fun getTransformation(
++        currentTime: Long,
++        outTransformation: Transformation,
++    ): Boolean {
++        if (startTime >= 0 && currentTime - startTime > HOLDS_MS && isArriving()) startTime = currentTime - HOLDS_MS
++        return super.getTransformation(currentTime, outTransformation)
++    }
++
++    private companion object {
++        const val HOLDS_MS = 900L
++        const val ENDS_MS = 100L
++    }
++}
 diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
 index 1111111..2222222 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/Screen.kt
@@ -104,6 +156,18 @@ index 2372cac..722c5c9 100644
                      stackAnimation === StackAnimation.FADE_FROM_BOTTOM ||
                      stackAnimation === StackAnimation.IOS_FROM_RIGHT ||
                      stackAnimation === StackAnimation.IOS_FROM_LEFT
+diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
+index 1111111..2222222 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackFragment.kt
+@@ -352,6 +352,7 @@
+         enter: Boolean,
+         nextAnim: Int,
+     ): Animation? {
++        if (!enter && nextAnim == R.anim.rns_page_hold) return PageHold(screen.container?.topScreen)
+         // Ensure onCreateAnimator is called
+         return null
+     }
 diff --git a/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt b/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
 index c80aff1..298a7a1 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/utils/FragmentTransactionKt.kt
@@ -140,8 +204,8 @@ index 0000000..d5dba1c
 +++ b/android/src/main/res/base/anim/rns_page_hold.xml
 @@ -0,0 +1,8 @@
 +<?xml version="1.0" encoding="utf-8"?>
-+<!-- Wave: keeps the screen under one that fades itself in (src/motion/PageArrival.tsx). Longer than
-+     that fade and what it waits for: the screen under it goes when this ends. -->
++<!-- Wave: a page that fades itself in (src/motion/PageArrival.tsx). For the screen under it,
++     PageHold.kt takes this one's place. -->
 +<alpha xmlns:android="http://schemas.android.com/apk/res/android"
 +    android:fromAlpha="1.0"
 +    android:toAlpha="1.0"

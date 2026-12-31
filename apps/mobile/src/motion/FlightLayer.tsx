@@ -592,7 +592,7 @@ export const useFlightLanded = (flight: string): boolean => {
 
 const onItsWay = (key: string): boolean => {
   const flight = flights.get().get(key);
-  return flight?.towards === "to" && (flight.stage === "loading" || flight.stage === "flying");
+  return flight?.towards === "to" && flight.stage === "flying";
 };
 
 /**

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, type ReactElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import type { PlaylistPageModel } from "../catalog/PlaylistPage.tsx";
@@ -109,4 +109,15 @@ test("a playlist nothing is known of yet draws no skeleton either", async () => 
   assert.equal(model.head, null);
   assert.equal(model.gone, false);
   assert.equal(model.skeletons, null);
+});
+
+test("its songs arriving leave the head the row it was drawn from, until something in it changed", async () => {
+  const known = { ...row(2), artworkPaths: ["a.jpg"] };
+  const items = [{ itemId: 1 }, { itemId: 2 }];
+  const drawn = async (playlist: object) => {
+    const { head } = await firstFrame(known, { playlist, items });
+    return (head as ReactElement<{ shown: { playlist: object } }>).props.shown.playlist;
+  };
+  assert.equal(await drawn({ ...known, artworkPaths: ["a.jpg"] }), known);
+  assert.deepEqual(await drawn({ ...known, name: "Way" }), { ...known, name: "Way" });
 });

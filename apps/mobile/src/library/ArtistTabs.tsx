@@ -45,6 +45,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Crossfade } from "@/motion/Crossfade";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { FlightEnd } from "@/motion/FlightLayer";
+import type { Arrival } from "@/motion/lateContent";
 import { layoutDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import type { FollowTarget } from "@wave/client/db/follows";
 
@@ -55,12 +56,18 @@ export function ArtistHero({
   artist,
   loading = false,
   flight = "",
+  arrival,
+  playComes = false,
   onPlay,
 }: {
   artist: ArtistImageSource;
   loading?: boolean;
   /** The flight that opened the page (`usePageFlight`): the photo and name land here. */
   flight?: string;
+  /** What the page's read brings comes in with this. */
+  arrival?: Arrival | undefined;
+  /** Play and Shuffle's place is held, unseen, for a read that will bring songs. */
+  playComes?: boolean;
   onPlay: ((shuffle: boolean) => void) | null;
 }) {
   const { width } = useWindowDimensions();
@@ -129,10 +136,19 @@ export function ArtistHero({
         </Crossfade>
         <Animated.View style={[{ marginTop: -CELL, alignSelf: "stretch" }, arriving]}>
           <MotionSlot>
-            {onPlay !== null && (
-              <View style={{ paddingTop: CELL, alignItems: "center" }}>
-                <PlayShuffle pills onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-              </View>
+            {(onPlay !== null || playComes) && (
+              <Animated.View
+                pointerEvents={onPlay === null ? "none" : "auto"}
+                accessibilityElementsHidden={onPlay === null}
+                importantForAccessibility={onPlay === null ? "no-hide-descendants" : "auto"}
+                style={[{ paddingTop: CELL, alignItems: "center" }, arrival]}
+              >
+                <PlayShuffle
+                  pills
+                  onPlay={() => onPlay?.(false)}
+                  onShuffle={() => onPlay?.(true)}
+                />
+              </Animated.View>
             )}
           </MotionSlot>
         </Animated.View>

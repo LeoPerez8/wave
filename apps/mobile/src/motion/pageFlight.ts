@@ -23,6 +23,7 @@ import { dropWaiting, endFlight, flights, startFlight, type FlightPlan } from ".
 
 /** The route param that names a page's flight. */
 const PARAM = "flight";
+const flightParam = (key: string): string => `${PARAM}=${encodeURIComponent(key)}`;
 
 /**
  * How long a page may take to mount: the list it leaves just stays until then. Once mounted, the page
@@ -33,6 +34,8 @@ const MOUNTS_WITHIN_MS = 1500;
 const LANDS_WITHIN_MS = 400;
 
 let count = 0;
+/** The flight the last push named. */
+let pushed: string | undefined;
 let opening: { readonly subject: string; readonly key: string } | undefined;
 
 /** Starts the flight of [subject] ("artist:12"), unless its [lead] part has no place to leave from. */
@@ -41,6 +44,7 @@ export const startPageFlight = (
   plan: FlightPlan,
   lead: string,
 ): string | undefined => {
+  if (opensUnseen()) return undefined;
   const key = `page:${++count}`;
   opening = undefined;
   startFlight(key, { ...plan, lead, landWithin: MOUNTS_WITHIN_MS });
@@ -50,6 +54,17 @@ export const startPageFlight = (
   }
   opening = { subject, key };
   return key;
+};
+
+/**
+ * Whether the page last pushed with a flight is still unseen, unless [href] is that page's. A tap
+ * made meanwhile (a busy phone hears it late) opens nothing: Android would let go of the list under
+ * both.
+ */
+export const opensUnseen = (href = ""): boolean => {
+  if (pushed === undefined || href.includes(flightParam(pushed))) return false;
+  const flight = flights.get().get(pushed);
+  return flight?.towards === "to" && (flight.stage === "waiting" || flight.stage === "loading");
 };
 
 /** The flight that waits for the page of [subject]. Taken once. */
@@ -65,7 +80,7 @@ export const withFlight = (query: string, subject: string): string => {
   const key = take(subject);
   if (key === undefined) return query;
   pushed = key;
-  return `${query}${query === "" ? "?" : "&"}${PARAM}=${encodeURIComponent(key)}`;
+  return `${query}${query === "" ? "?" : "&"}${flightParam(key)}`;
 };
 
 const landing = makeExternalStore<{ readonly page: string; readonly key: string } | undefined>(
@@ -102,8 +117,6 @@ const STACK = "library";
 const STACKS_KEPT = 16;
 /** The flight that opened each stack, by its route's key; undefined for one opened without. */
 const stacks = new Map<string, string | undefined>();
-/** The flight the last push named. */
-let pushed: string | undefined;
 
 /**
  * The flight that opened stack [route]. Its params don't have it (expo-router gives it only its
@@ -130,7 +143,7 @@ export const openedByFlight = (route: PageRoute): boolean => flightOf(route) !==
 
 /**
  * How a screen that fades in arrives: its ground and content come in over the screen it covers,
- * which stays whole under them. Android only keeps that one there (`rns_page_hold`, in the
+ * which stays whole under them. Android only keeps that one there (`PageHold`, in the
  * react-native-screens patch) and fades the closing page off it (`rns_page_leave`), unless nothing
  * flies home (`closePageWith`).
  */

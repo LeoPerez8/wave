@@ -108,6 +108,7 @@ import { movePlaylistItem, removePlaylistItems } from "./playlists";
 import { useSpineEntries } from "./useSpine";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
 import { useFlightLanded } from "@/motion/FlightLayer";
+import { useLateContent } from "@/motion/lateContent";
 import { usePageFlight } from "@/motion/pageFlight";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import { rowTransition } from "@/motion/rowTransition";
@@ -883,13 +884,15 @@ export function PlaylistItems({
     [items, shown, noSongs, found, order.length, recommending],
   );
   // Songs as they come from online, or as one is added, fade in. Those kept on the phone are
-  // there at once.
-  const { arrivalOf } = useRowArrivals(data, itemKey, {
+  // there at once, or, read too late for the first frame, all come in together.
+  const late = useLateContent(items !== undefined || skeletons !== null);
+  const { arrivalOf: joins } = useRowArrivals(data, itemKey, {
     arrives:
       found === null &&
       data.length <= ARRIVALS_UP_TO &&
       (items !== undefined || skeletons !== null),
   });
+  const arrivalOf = useCallback((key: string) => joins(key) ?? late, [joins, late]);
   // The section's rows follow their own selection, which the list hears through this.
   const listExtra = useMemo(
     () => ({ drag, recommendations: recommendationSelection, arrivalOf }),

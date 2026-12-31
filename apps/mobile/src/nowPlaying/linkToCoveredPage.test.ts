@@ -50,7 +50,10 @@ const [library] = await loadWithStubs<[typeof import("../library/routes.ts")]>(
   [libraryUrl],
   stubImports([libraryUrl], /^(@wave\/core|react)$/, {
     "@/lib/timingRouter": { router: routerStub },
-    "@/motion/pageFlight": { withFlight: "(query) => query" },
+    "./readAhead": {
+      readAhead: "(page, id) => globalThis.__covered.events.push(`reads ${page} ${id}`)",
+    },
+    "@/motion/pageFlight": { opensUnseen: "() => false", withFlight: "(query) => query" },
     "@/nowPlaying/sheet": { revealNowPlayingLink: revealStub },
     "@wave/client/externalStore": {
       makeExternalStore:
@@ -123,7 +126,10 @@ test("a link over Now Playing to the Library page underneath uncovers it; any ot
   library.openArtist(4);
   app.path = "/library/album/2";
   library.openAlbum(2);
-  assert.deepEqual(app.events, ["uncovers", "push /library/artist/4", "uncovers"]);
+  assert.deepEqual(
+    app.events.filter((event) => !event.startsWith("reads")),
+    ["uncovers", "push /library/artist/4", "uncovers"],
+  );
   // The artist choice card's pick comes once the sheet has gone: still one page.
   Object.assign(app, { shown: false, path: "/library/artist/3" });
   library.openArtist(3);
@@ -150,5 +156,16 @@ test("a link over Now Playing to the YouTube Music page underneath uncovers it; 
     "push /library/yt-artist/by-name?name=Chic",
     "push /library/yt-artist/by-name?name=Ktlyn",
     "uncovers",
+  ]);
+});
+
+test("an artist's and a playlist's read starts before their page is pushed", () => {
+  library.openArtist(4);
+  library.openPlaylist(5);
+  assert.deepEqual(app.events, [
+    "reads artist 4",
+    "push /library/artist/4",
+    "reads playlist 5",
+    "push /library/playlist/5",
   ]);
 });

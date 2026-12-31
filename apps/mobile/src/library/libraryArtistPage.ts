@@ -180,6 +180,7 @@ export const useLibraryArtistPage = (
   const known = useMemo(
     (): ArtistTabsKnown<LibraryArtistSong> => ({
       songs: orderedSongs,
+      unread: !loaded && detail.artist.trackCount > 0,
       popularKnown: yt.popular !== null,
       settled: !ytLoading,
       about: kept.about,
@@ -191,7 +192,7 @@ export const useLibraryArtistPage = (
       libraryAlbums: detail.albums.length > 0,
       releases,
     }),
-    [orderedSongs, yt.popular, ytLoading, kept, awards, inLibrary, detail.albums, releases],
+    [loaded, orderedSongs, yt.popular, ytLoading, kept, awards, inLibrary, detail, releases],
   );
   // In Library's shelf: the artist's albums in the Library.
   const yourAlbums = useMemo(
@@ -227,6 +228,7 @@ export const useLibraryArtistPage = (
     follow: detail.artist,
     hero: detail.artist,
     heroLoading: false,
+    reading: !loaded,
     cover: detail.artist.artworkPath,
     playable: loaded,
     known,

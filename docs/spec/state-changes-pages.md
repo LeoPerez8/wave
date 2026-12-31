@@ -39,6 +39,8 @@ rows and the player.
 - **A flight into a page (#3358).** The list stays whole under the page, which fades in over it on
   the flight's own clock, so there is never a gap between them. Back fades the page off a list that
   is already there. The mini player and tab bar never change.
+  - The list holds until the page is whole, however busy the phone. A tap made before the page shows
+    opens nothing.
   - With nothing to fly home, Back is the standard transition: a row gone, moved out of sight or in
     another tab, and always the album opened from the player.
   - The picture leads. Without it the whole flight gives way to the page's fade: a name never flies
@@ -50,6 +52,8 @@ rows and the player.
   - The album opened from the player shows its words once its ground covers the screen under them.
   - The page's first frame is its head and the rows in sight. The other rows, and what is read
     meanwhile, show once the flight has landed.
+  - What the page needs is read from the tap on. If the read is late, the tabs, Play and the rows keep
+    their places and come in as one fade; the offline line comes with them, never before.
   - A flight that can't meet this is dropped for the standard transition.
 - **The portrait becomes the artist page.** The portrait tapped in a list grows into the page's top
   photo and the name grows into its place, while the page fades in over the list. On Back the
