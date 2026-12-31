@@ -19,7 +19,7 @@ import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reani
 import { INDEX_SIZE } from "@/components/textVariants";
 import { recapSubject } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
-import { canCarry, endFlight, flights } from "@/motion/flight";
+import { canCarry, endFlight, flights, type FlightGoal } from "@/motion/flight";
 import { useFlightAway } from "@/motion/FlightLayer";
 import {
   inSight,
@@ -52,7 +52,7 @@ function RecapScene({ flight, card }: { flight: string; card: Card }) {
   return <GrowingCard {...card} to={landing.toNow} />;
 }
 
-function GrowingCard({ from, art, words, to }: Card & { to: SharedValue<OverlayRect> }) {
+function GrowingCard({ from, art, words, to }: Card & { to: SharedValue<FlightGoal> }) {
   const progress = useSceneProgress();
   const [width, height] = [from.right - from.left, from.bottom - from.top];
   const grows = useAnimatedStyle(() => recapCardAt(progress.get(), from, to.get(), RADIUS.recap));

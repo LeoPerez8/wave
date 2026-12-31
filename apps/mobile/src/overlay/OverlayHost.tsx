@@ -53,11 +53,13 @@ import { BACKDROP, useFloatingChromeHeight } from "@/chrome/chrome";
 import { chromeReach } from "@/chrome/chromeReach";
 import { installMenuPreview } from "../motion/menuPreview";
 import { measureRectNow, type Measurable } from "@/motion/measureRect";
+import { useFlightProgress } from "@/motion/FlightLayer";
 import { Glass } from "@/glass/Glass";
 import { PerfProfiler, useRenderCost } from "@/lib/renderCost";
 import { useScreenReader } from "@/lib/screenReader";
 import { appLog } from "@/log/appLog";
 import { timingBackPressed, timingMenuEntered, timingMenuShown } from "@/lib/timing";
+import { stretch } from "@/nowPlaying/playerMorphGeometry";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
@@ -456,6 +458,18 @@ function OverlayCard({
         )
       : rect;
   });
+  const { top, left } = frame;
+  // A floating card is first laid out unseen, somewhere else: a flight lands on it once it is
+  // placed, and hears of each new place through a new function.
+  const placeNow = useMemo(
+    () =>
+      sheet
+        ? placeOf
+        : (node: Measurable | null) =>
+            measured && top !== undefined && left !== undefined ? placeOf(node) : undefined,
+    [sheet, placeOf, measured, top, left],
+  );
+  const flown = useFlightProgress(entry.request.flight ?? "", 1, true);
 
   // Fabric lays the card out before this runs and answers measurements synchronously, so
   // the hidden, unbounded first layout is read here and the card re-renders in place
@@ -840,7 +854,7 @@ function OverlayCard({
               },
             ],
           }
-        : { opacity: progress.get() },
+        : { opacity: Math.min(progress.get(), stretch(flown.get(), 0.42, 0.8)) },
   );
   // A sheet's inner padding: room for its grabber on top, the gesture bar's inset at its foot.
   const paddingTop = sheet ? (expandable ? CELL * 6 : SHEET_GRAB) : OVERLAY_PADDING.vertical;
@@ -1014,7 +1028,7 @@ function OverlayCard({
                     value={sheet ? { register, expanded, reveal, travel, scrolled } : null}
                   >
                     <OverlayId value={entry.id}>
-                      <OverlayPlace value={placeOf}>
+                      <OverlayPlace value={placeNow}>
                         <OverlayContentHeight
                           value={Math.max(0, frame.maxHeight - paddingTop - paddingBottom)}
                         >

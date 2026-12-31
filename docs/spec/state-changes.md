@@ -53,9 +53,27 @@ left edge.
   destinations rise one after another. Close gives them back, unless the song changed: then the
   sheet fades. Sharing any other song, or from another screen, fades too. From a menu the cover
   doesn't wait for the menu to go down, because a tap acts at once.
+- **Player to its album.** From the album's name in the player, the cover shrinks into the album
+  page's cover, the name becomes the title and the song drops into its row, while the player closes
+  into the mini player with the same cover. The page's other content arrives during the flight.
+  - A song further down the list has its name go to the edge and fade there. The page never scrolls
+    to it.
+  - Everything leaves from where the closing player has it when the page is ready, not from where it
+    rested at the tap. Back halfway sends it down to the mini player, and opening the player halfway
+    takes it back there. Scrolling the page ends the flight.
+  - A line flies only where the page shows the same words: an album's artist can differ from the
+    song's.
 - **An accepted party request** goes down to its song's row and turns into it on the way. A place out
   of sight takes it to the edge of the list, where it fades. Scrolling or dragging ends the flight
   and shows the row. One accepted by a swipe has already left sideways, so its song fades in.
+- **A guest's request is a paper plane.** On the guest page, Request folds into a small plane that
+  waits beside Waiting. When the host accepts, it flies to Your requests and the row shows its place
+  in the queue. Each request has its own plane.
+  - It folds at the tap, before the phone answers. A refused, expired or undelivered request unfolds
+    into the button again, with no alarm: the bar and the message already say why.
+  - An answer from while the page was in the background or offline is just there, and so is one for a
+    row out of sight.
+  - The plane is never the only sign: the state stays in words, and a screen reader hears the answer.
 - An image being shared never holds a change half way: colours and copies land before it's drawn.
 - A destination that can say why it's disabled keeps that line's room, so the answer moves nothing.
 
@@ -89,3 +107,37 @@ left edge.
   changes, and the card eases to its height.
 - In Recognize, Download, Cancel and Try Again are one row that changes in place, and the rows close
   up once it goes.
+
+## The Queue (#3328)
+
+- **The next song rises to the top.** The first row of Up Next lifts out and becomes the Queue's
+  header, over the song leaving it, and the rows under it move up a place. It goes the same way when
+  a song ends, is skipped, or that row is tapped. A jump further down, a step back and a list
+  scrolled away from that row change the header as before, since nothing in sight became it.
+- **A removed song's cover waits in the toast**, beside Undo, so what Undo brings back is in sight.
+  Undo opens the row in its place and sends the cover home. Several at once are a stack of three,
+  the first on top. A row out of sight takes its cover over the edge on its side.
+  - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
+- The queue changes at once and the motion follows it. Another skip or removal takes over from where
+  the last one is, and scrolling the list shows its rows as they are.
+
+## A held lyric (#3329)
+
+- Holding a line with a Genius note lifts its words out of the lyrics to become the card's title, and
+  the card opens around them. A note on several lines gathers them all. A line with several notes
+  goes alone, since each note has its own fragment, quoted on the card.
+- Closing sends the words back to their gap. The lyrics follow the song meanwhile, so they land where
+  the line is by then, and the lyrics hold still only while they land. A line out of sight by then,
+  or another song's lyrics, takes nothing back.
+- Words travel above the growing card, never inside it, so none is cut. A card opened from More
+  insights or by a screen reader has no line to lift and fades in.
+
+## Held skip and the lyrics' edges (#3337)
+
+- **Skip comet.** Each jump of a held Next or Previous lights a mark round the button and a trail runs
+  to it. A full turn is one minute, and Previous turns the other way. The seconds stay above the
+  button, since the finger hides part of the ring. With Remove animations the marks light with no trail.
+- **Soft edges.** Lyrics lose strength near the header and the progress bar and stay sharp between
+  them. It is a gradient, not a blur, which would be worked out again on every frame of a scroll. The
+  sung line is never dimmed: a fade shrinks as that line nears it. The first line shows whole until
+  the lyrics are scrolled.

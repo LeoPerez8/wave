@@ -98,6 +98,44 @@ class Element {
   }
 }
 
+interface Move {
+  element: Element;
+  frames: Record<string, unknown>[];
+  timing: { duration: number; delay?: number; direction?: string };
+  reversed: boolean;
+  onfinish?: () => void;
+  reverse(): void;
+}
+const BOXES: Record<string, [left: number, top: number, width: number, height: number]> = {
+  row: [16, 300, 358, 68],
+  ask: [305, 310, 69, 48],
+  plane: [292, 322, 24, 24],
+  dock: [10, 760, 370, 58],
+};
+/** An element of a browser that can move it: where it's laid out, and the moves asked of it. */
+class MovingElement extends Element {
+  static moves: Move[] = [];
+  getBoundingClientRect() {
+    const styles = this.className.split(" ");
+    const [left, top, width, height] =
+      BOXES[["dock", "plane", "ask", "row"].find((name) => styles.includes(name))!]!;
+    return { left, top, width, height, right: left + width, bottom: top + height };
+  }
+  animate(frames: Move["frames"], timing: Move["timing"]): Move {
+    const move: Move = {
+      element: this,
+      frames,
+      timing,
+      reversed: false,
+      reverse() {
+        move.reversed = !move.reversed;
+      },
+    };
+    MovingElement.moves.push(move);
+    return move;
+  }
+}
+
 interface Song {
   id: string;
   title: string;
@@ -123,6 +161,8 @@ interface Setup {
   update?: Record<string, unknown>;
   search?: (query: string) => unknown;
   request?: (id: string) => unknown;
+  /** A browser that moves things, or one asked not to. */
+  motion?: "full" | "reduced";
   /** The songs whose covers the phone won't download now. */
   held?: () => readonly string[];
 }
@@ -136,10 +176,15 @@ const openPage = async ({
   update = {},
   search = () => ({ songs: [] }),
   request = () => ({ kind: "partyFull" }),
+  motion,
   held = () => [],
 }: Setup) => {
   const dom: Element["page"] & Record<string, unknown> = { activeElement: null, root: null };
-  const main = new Element("main", dom);
+  const Drawn = motion ? MovingElement : Element;
+  MovingElement.moves = [];
+  const main = new Drawn("main", dom);
+  let visibility = "visible";
+  let seen = () => {};
   dom.root = main;
   let now = 1_000_000;
   let timers: { id: number; at: number; run: () => unknown }[] = [];
@@ -161,10 +206,19 @@ const openPage = async ({
     document: Object.assign(dom, {
       documentElement: { classList: { toggle() {} } },
       querySelector: () => main,
-      createElement: (tag: string) => new Element(tag, dom),
+      createElement: (tag: string) => new Drawn(tag, dom),
+      get visibilityState() {
+        return visibility;
+      },
+      addEventListener: (_: string, listener: () => void) => {
+        seen = listener;
+      },
     }),
+    innerHeight: 844,
     navigator: { language },
-    matchMedia: () => ({ matches: false }),
+    matchMedia: (query: string) => ({
+      matches: motion === "reduced" && query.includes("reduced-motion"),
+    }),
     location: { pathname: "/f/party" },
     localStorage: {
       getItem: () => stored,
@@ -216,7 +270,7 @@ const openPage = async ({
         searches.push({ at: now, query });
         return reply(await search(query));
       }
-      if (path.endsWith("/request")) return reply(request(JSON.parse(options.body!).id));
+      if (path.endsWith("/request")) return reply(await request(JSON.parse(options.body!).id));
       if (Number(path.split("since=")[1]) === revision)
         await new Promise<void>((resolve) => polls.push(resolve));
       return reply({ revision, waiting: [], queued: {}, requests: {}, ...host });
@@ -278,6 +332,15 @@ const openPage = async ({
       revision++;
       for (const resolve of polls.splice(0)) resolve();
       await page.pass(4000);
+    },
+    look: (at: "hidden" | "visible") => {
+      visibility = at;
+      seen();
+    },
+    /** The copies moving over the page, by what they are. */
+    copies: () => byClass("ghost").map((each) => each.className.replace(/ghost |icon /g, "")),
+    land: () => {
+      for (const move of MovingElement.moves.splice(0)) move.onfinish?.();
     },
     connect: (on: boolean) => {
       online = on;
@@ -613,4 +676,116 @@ test("covers held by the owner's mobile data choice load once the state allows t
   await page.push({ covers: true });
   await page.push({ waiting: [] });
   assert.deepEqual(page.covers, [["yt"], ["yt"]]);
+});
+
+const accepts = (id: string) => ({ request: "r-" + id });
+const queuedAt = (position: number) => ({ status: "queued", position });
+const plane = (row: Element) =>
+  row.children.find((each) => each.className === "icon plane" && each.shown);
+
+test("Request folds into a plane that waits, and flies to the requests when accepted", async () => {
+  const page = await openPage({
+    songs: [song("a", "Sina")],
+    request: accepts,
+    motion: "full",
+  });
+  const row = page.row("Sina");
+  await page.button(row)!.click();
+  assert.deepEqual(page.copies(), ["pill", "plane"]);
+  assert.match(row.textContent, /Waiting/);
+  assert.equal(page.focused()!.textContent, "Waiting");
+  page.land();
+  assert.deepEqual(page.copies(), []);
+  assert.ok(plane(row), "it waits beside the text");
+
+  await page.push({ requests: { "r-a": queuedAt(4) } });
+  assert.deepEqual(page.copies(), ["sky plane"]);
+  assert.equal(plane(row), undefined);
+  assert.match(row.textContent, /In queue · 4th/);
+  const flight = MovingElement.moves.find((move) => move.element.className.includes("sky"))!;
+  assert.match(String(flight.frames.at(-1)!["transform"]), /^translate\(-260px,455px\)/);
+  assert.ok(MovingElement.moves.some((move) => move.element === page.dock()));
+  page.land();
+  assert.deepEqual(page.copies(), []);
+});
+
+test("a refusal, or a request that never arrived, unfolds the plane into Request", async () => {
+  const page = await openPage({ songs: [song("a", "Sina")], request: accepts, motion: "full" });
+  const row = page.row("Sina");
+  await page.button(row)!.click();
+  page.land();
+  await page.push({ requests: { "r-a": { status: "missed" } } });
+  assert.deepEqual(page.copies(), ["pill", "plane"]);
+  assert.ok(MovingElement.moves.every((move) => move.timing.direction === "reverse"));
+  assert.equal(page.button(row)!.textContent, "Request");
+  assert.equal(page.focused(), page.button(row), "the focus isn't lost with the text");
+  page.land();
+  assert.deepEqual(page.copies(), []);
+
+  await page.pass(5000);
+  page.connect(false);
+  await page.button(row)!.click();
+  assert.ok(page.text().includes("Party unreachable"));
+  assert.ok(page.button(row));
+  assert.ok(
+    MovingElement.moves.filter((move) => move.reversed).length === 2,
+    "the fold goes back the way it came",
+  );
+  page.land();
+  assert.deepEqual(page.copies(), []);
+});
+
+test("several requests each keep their own plane", async () => {
+  const page = await openPage({
+    songs: [song("a", "Sina"), song("b", "Oceano")],
+    request: accepts,
+    motion: "full",
+  });
+  await page.button(page.row("Sina"))!.click();
+  await page.pass(5000);
+  await page.button(page.row("Oceano"))!.click();
+  page.land();
+  await page.push({ requests: { "r-a": queuedAt(1), "r-b": { status: "waiting" } } });
+  assert.deepEqual(page.copies(), ["sky plane"]);
+  assert.ok(plane(page.row("Oceano")), "the other still waits");
+  await page.push({ requests: { "r-a": queuedAt(1), "r-b": queuedAt(2) } });
+  assert.deepEqual(page.copies(), ["sky plane", "sky plane"]);
+});
+
+test("an answer from while the page was away is just there", async () => {
+  const page = await openPage({ songs: many(3), request: accepts, motion: "full" });
+  const [first, second, third] = page.rows() as [Element, Element, Element];
+  await page.button(first)!.click();
+  await page.pass(5000);
+  await page.button(second)!.click();
+  await page.pass(5000);
+  await page.button(third)!.click();
+  page.land();
+  page.look("hidden");
+  const requests: Record<string, unknown> = { "r-s0": queuedAt(1) };
+  await page.push({ requests });
+  assert.deepEqual(page.copies(), []);
+  assert.match(first.textContent, /In queue · 1st/);
+  // A sleeping page only hears of it once it's back.
+  page.look("visible");
+  await page.push({ requests: { ...requests, "r-s1": queuedAt(2) } });
+  assert.deepEqual(page.copies(), []);
+  assert.match(second.textContent, /In queue · 2nd/);
+  await page.pass(5000);
+  await page.push({ requests: { ...requests, "r-s1": queuedAt(2), "r-s2": queuedAt(3) } });
+  assert.deepEqual(page.copies(), ["sky plane"]);
+});
+
+test("with reduced motion every state is just there, in words too", async () => {
+  const page = await openPage({ songs: [song("a", "Sina")], request: accepts, motion: "reduced" });
+  const row = page.row("Sina");
+  await page.button(row)!.click();
+  assert.match(row.textContent, /Waiting/);
+  await page.push({ requests: { "r-a": queuedAt(2) } });
+  assert.equal(MovingElement.moves.length, 0);
+  assert.match(row.textContent, /In queue · 2nd/);
+  const said = page.main
+    .all((each) => each.getAttribute("role") === "status")
+    .map((each) => each.textContent);
+  assert.ok(said.includes("Sina · In queue · 2nd"));
 });

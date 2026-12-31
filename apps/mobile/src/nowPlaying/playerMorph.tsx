@@ -1,4 +1,11 @@
-import { drawnTextSize, ICON, MOTION_MS, largeCoverRadius, RADIUS } from "@wave/core";
+import {
+  drawnTextSize,
+  ICON,
+  MOTION_MS,
+  largeCoverRadius,
+  RADIUS,
+  type OverlayRect,
+} from "@wave/core";
 import { makeExternalStore } from "@wave/client/externalStore";
 import {
   createContext,
@@ -94,6 +101,10 @@ let playerSpotsSet: Spots = {};
 /** The corner the player's cover rests at. */
 const coverRadius = makeMutable<number>(ART_RADIUS);
 
+/** The player's cover has left for the album's page (`albumDeparture.tsx`), its lines with it. */
+const coverOff = makeMutable(false);
+export const carryCoverOff = (off: boolean): void => coverOff.set(off);
+
 /** Whether the open screen draws the shared lines and cover, and the controls. */
 const playerDraws = makeMutable({ credits: true, controls: true });
 
@@ -159,6 +170,7 @@ const MOTION = {
   playerSpots,
   coverRadius,
   playerDraws,
+  coverOff,
   scrubberRoom,
   sameSong,
   queueSpots,
@@ -480,6 +492,44 @@ const heldBack = (motion: typeof MOTION, part: MorphPart, still: boolean): boole
   );
 };
 
+/**
+ * Where the player's [part], which rests at [rest] in the window, is at each moment of the sheet's
+ * way: down to the mini player's own once closed. A worklet, for a copy that takes over from it.
+ */
+export const partNow =
+  (part: TurningPart | "album", rest: OverlayRect): (() => OverlayRect) =>
+  () => {
+    "worklet";
+    const progress = morphProgress(MOTION.sheetOffset.get(), MOTION.sheetHeight.get());
+    if (progress >= 1 || MOTION.pill.get().width <= 0) return rest;
+    const mini = MOTION.miniSpots.get();
+    const player = MOTION.playerSpots.get();
+    const start = mini.title?.top;
+    const end = player.title?.top;
+    if (part === "album") {
+      if (start === undefined || end === undefined) return rest;
+      const drop = creditsDrop(progress, MOTION.pillTop.get() + start, end);
+      return { ...rest, top: rest.top + drop, bottom: rest.bottom + drop };
+    }
+    const place = placeNow(MOTION, part, progress);
+    const from = mini[part];
+    const to = player[part];
+    if (place === undefined || from === undefined || to === undefined) return rest;
+    const { translateX, translateY, scale } = moveTo(
+      to,
+      place,
+      (place.scale * from.size) / to.size,
+    );
+    const across = (x: number) => to.centreX + translateX + (x - to.centreX) * scale;
+    const down = (y: number) => to.centreY + translateY + (y - to.centreY) * scale;
+    return {
+      left: across(rest.left),
+      top: down(rest.top),
+      right: across(rest.right),
+      bottom: down(rest.bottom),
+    };
+  };
+
 /** When the player's own [part] comes in: over the mini player's copy, or alone. */
 const fadeOf = (part: MorphPart): readonly [number, number] => {
   "worklet";
@@ -565,7 +615,10 @@ export function useMiniPartStyle(part: SharedPart) {
       return { opacity: 0, transform: transformOf(AT_REST) };
     const control = part === "play" || part === "next";
     const place = placeNow(MOTION, part, progress);
-    if (place === undefined || !(control ? draws.controls : draws.credits)) {
+    if (
+      place === undefined ||
+      !(control ? draws.controls : draws.credits && !MOTION.coverOff.get())
+    ) {
       const box = pillBox(MOTION);
       return {
         opacity: 1 - stretch(progress, FADES.leaving[0], FADES.leaving[1]),
@@ -655,7 +708,7 @@ export function useMiniCoverCorner() {
     const place = placeNow(MOTION, "cover", progress);
     return {
       borderRadius:
-        place === undefined || !playerDraws.get().credits
+        place === undefined || !playerDraws.get().credits || MOTION.coverOff.get()
           ? ART_RADIUS
           : coverCorner(progress, ART_RADIUS, coverRadius.get(), place.scale),
     };
@@ -681,6 +734,7 @@ export function CoverShadow({ step }: { readonly step: SharedValue<number> | und
   const { width } = useWindowDimensions();
   const pages = useContext(PagesTurned);
   const moving = useAnimatedStyle(() => {
+    if (MOTION.coverOff.get()) return { opacity: 0, transform: transformOf(AT_REST) };
     const progress = drawnProgress(MOTION, still);
     const turned = pages.get();
     const turn = coverTurn(MOTION, turned, width, still);

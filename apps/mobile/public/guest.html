@@ -168,6 +168,9 @@
   .up {
     --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 15l6-6l6 6'/></svg>");
   }
+  .plane {
+    --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' fill-opacity='.2' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'><path d='M21 3L3 10.5l6.5 2.8zM21 3l-7 17-4.5-6.7z'/></svg>");
+  }
   .close,
   input::-webkit-search-cancel-button {
     --icon: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M6 6l12 12M18 6L6 18'/></svg>");
@@ -249,6 +252,7 @@
     appearance: none;
   }
   .row {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -279,6 +283,40 @@
     flex: none;
     background: var(--fill);
     padding: 8px 16px;
+  }
+  .row > .plane {
+    width: 24px;
+    height: 24px;
+    margin-right: -4px;
+    color: var(--accent);
+    /* It stops within five seconds: a guest may wait for minutes. */
+    animation: hover 1s ease-in-out 4 alternate;
+  }
+  @keyframes hover {
+    to {
+      transform: translateY(-2px);
+    }
+  }
+  .row > .ghost,
+  .foot > .ghost {
+    position: absolute;
+    margin: 0;
+    color: var(--accent);
+    animation: none;
+    pointer-events: none;
+  }
+  .foot > .sky {
+    position: fixed;
+  }
+  .pill {
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+    border-radius: 24px;
+    background: var(--fill);
+    font-style: normal;
+    font-weight: 500;
+    white-space: nowrap;
   }
   .st {
     flex: none;
@@ -498,7 +536,8 @@
       `<li class="row">${art}<div><b class="t">${title}</b><small><span class="t">${credit}</span><span class="t ago">${ago && "\u00a0· " + ago}</span></small></div>${end}</li>`;
     const songRow = (i) => {
       const label = i === 0 ? s.playing : mine.get(i);
-      if (label && label !== s.played) return row(songs[i], status(label));
+      const plane = label === s.waiting ? `<i class="icon plane" aria-hidden="true"></i>` : "";
+      if (label && label !== s.played) return row(songs[i], plane + status(label));
       const [title] = songs[i];
       const vote = i === 1;
       return row(

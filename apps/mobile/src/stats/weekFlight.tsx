@@ -15,7 +15,7 @@ import { Text } from "@/components/Text";
 import { TITLE3_SIZE } from "@/components/textVariants";
 import { STATS_SUBJECT } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
-import { canCarry, endFlight, flights } from "@/motion/flight";
+import { canCarry, endFlight, flights, type FlightGoal } from "@/motion/flight";
 import { useFlightAway } from "@/motion/FlightLayer";
 import {
   inSight,
@@ -91,7 +91,7 @@ function DayBar({
   day: Day;
   index: number;
   point: { readonly x: number; readonly y: number };
-  chart: SharedValue<OverlayRect>;
+  chart: SharedValue<FlightGoal>;
 }) {
   const progress = useSceneProgress();
   const { bar } = day;
@@ -141,7 +141,7 @@ function Curve({
   children,
 }: {
   progress: SharedValue<number>;
-  at: SharedValue<OverlayRect>;
+  at: SharedValue<FlightGoal>;
   width: number;
   children: React.ReactNode;
 }) {
@@ -165,7 +165,7 @@ function Ending({
   children,
 }: {
   progress: SharedValue<number>;
-  at: SharedValue<OverlayRect>;
+  at: SharedValue<FlightGoal>;
   children: React.ReactNode;
 }) {
   const arrives = useAnimatedStyle(() => ({

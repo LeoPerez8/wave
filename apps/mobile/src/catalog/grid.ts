@@ -77,6 +77,18 @@ export const songRowHeight = (oneLine: boolean, fontScale: number): number =>
     ? grid.lineRow
     : twoLineRowHeight(fontScale);
 
+/** A disc head's ⋯ button: a 48dp touch target, and the least height of the head's line. */
+export const DISC_MENU = CELL * 6;
+
+/**
+ * A disc's head at [fontScale]: its title line (the ⋯ button's 48dp, taller once larger text
+ * needs it, so the title never clips) 16dp under the disc before; the first disc's sits right
+ * under the album's head.
+ */
+export const discHeadHeight = (index: number, fontScale: number): number =>
+  (index === 0 ? 0 : CELL * 2) +
+  Math.max(DISC_MENU, Math.ceil(BODY_LINE * Math.max(1, fontScale)) + CELL);
+
 /** Where a song row's length leaves its own column: 1.3, which Android gives as 1.29999995. */
 const LENGTH_UNDER_TITLE_SCALE = 1.29;
 /**

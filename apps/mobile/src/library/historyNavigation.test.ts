@@ -69,6 +69,7 @@ const [{ default: History }] = await loadWithStubs<[typeof import("../app/settin
         "@/library/useListeningHistory": {
           useListeningHistory: "() => globalThis.historyNavigation.page",
         },
+        "@/motion/Crossfade": { Crossfade: "({ children }) => children" },
         "@/songs/SongList": { SongList: '"list"' },
         "@/library/HistoryDayHead": { HistoryDayHead: '"dayHead"' },
         "@/motion/pageFlight": {

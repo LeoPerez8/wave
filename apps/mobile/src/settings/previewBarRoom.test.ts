@@ -49,7 +49,13 @@ const FAKES = {
     MotionSwap: `({ children }) => children`,
     MotionTint: `() => null`,
   },
-  "@legendapp/list/react-native": { LegendList: `"scroll"` },
+  "@legendapp/list/reanimated": { AnimatedLegendList: `"scroll"` },
+  "@/motion/Crossfade": { Crossfade: `({ children }) => children` },
+  "@/motion/Appear": { Appear: `({ children }) => children ?? null` },
+  "@/motion/MotionPresence": {
+    MotionPresence: `({ shown, children }) => (shown ? children : null)`,
+  },
+  "@/motion/MotionBar": { MotionBar: `"bar"` },
   "react-native-safe-area-context": { useSafeAreaInsets: `() => ({ bottom: 24 })` },
   "@/catalog/grid": {
     CELL: "8",
@@ -120,7 +126,7 @@ const FAKES = {
   "@/motion/Press": { Press: `"press"` },
   "@/motion/HeldScrollLock": { HeldScrollView: `"scroll"` },
   "@/pageGradient/PageGradient": { PageTopGradient: `"gradient"` },
-  "@/songs/SongList": { SongPreview: `"songs"` },
+  "@/songs/SongList": { SongList: `"songs"` },
   "@/songs/stagedRows": { useStagedRows: `(rows) => rows` },
   "./SettingsPage": {
     SECTION_GAP: "40",
@@ -143,8 +149,13 @@ const [page, duplicates, videos, list, playlists, folders] = await loadWithStubs
   MODULES as never,
   {
     ...stubImports(
-      [...MODULES, import.meta.resolve("../components/TextButton.tsx")],
-      /^(?:react|@\/components\/TextButton|\.\/textVariants|\.\/buttonAppearance|@wave\/core|\.\/LibraryHealthPage|\.\/BottomAction)$/,
+      [
+        ...MODULES,
+        import.meta.resolve("../components/TextButton.tsx"),
+        import.meta.resolve("./HealthListBody.tsx"),
+        import.meta.resolve("../components/DisclosureChevron.tsx"),
+      ],
+      /^(?:react|@\/components\/TextButton|\.\/textVariants|\.\/buttonAppearance|@wave\/core|\.\/LibraryHealthPage|\.\/BottomAction|\.\/HealthListBody|@\/components\/DisclosureChevron)$/,
       FAKES,
     ),
     ...motionStubs,

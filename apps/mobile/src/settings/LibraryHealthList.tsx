@@ -8,7 +8,7 @@ import {
   type LibraryHealth,
   type QueueContext,
 } from "@wave/core";
-import { LegendList } from "@legendapp/list/react-native";
+import { AnimatedLegendList } from "@legendapp/list/reanimated";
 import type { AlbumRow, SongRow as LibrarySong } from "@wave/client";
 import { artworkUri } from "@wave/client/artworkUri";
 import { memo, useEffect, useMemo } from "react";
@@ -32,15 +32,18 @@ import {
 } from "@/library/libraryHealth";
 import { openAlbum, prefetchAlbum } from "@/library/routes";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import { heldListScroll, HeldScrollView } from "@/motion/HeldScrollLock";
+import { heldAnimatedListScroll, HeldScrollView } from "@/motion/HeldScrollLock";
+import { MotionRow, MotionRows } from "@/motion/MotionRow";
 import { type MenuOptions, openAlbumActions, openTrackActions } from "@/playback/ActionsMenu";
 import { playSongs } from "@/playback/actions";
 import { showError } from "@/overlay/alert";
-import { SongPreview } from "@/songs/SongList";
+import { SongList } from "@/songs/SongList";
 import { librarySongEntry, type SongListEntry } from "@/songs/songListSources";
 import { useStagedRows } from "@/songs/stagedRows";
+import { useRowMotion } from "@/songs/useRowMotion";
 
 import { useListBottomRoom } from "./BottomAction";
+import { HealthListBody } from "./HealthListBody";
 import { useHealthContext } from "./LibraryHealthPage";
 import { SettingsEditorScreen } from "./SettingsPage";
 
@@ -64,20 +67,20 @@ export function LibraryHealthList({
   const bottomRoom = useListBottomRoom();
   return (
     <SettingsEditorScreen title={list === "left" ? h.left : h.problems[list]}>
-      {health === null ? null : list === "cover" ? (
-        <CoverList health={health} />
-      ) : (
-        <HeldScrollView
-          className="flex-1"
-          contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomRoom }}
-        >
-          {list === "left" ? (
+      <HealthListBody read={health !== null}>
+        {health === null ? null : list === "cover" ? (
+          <CoverList health={health} />
+        ) : list === "left" ? (
+          <HeldScrollView
+            className="flex-1"
+            contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomRoom }}
+          >
             <LeftList health={health} />
-          ) : (
-            <SongList health={health} problem={list} />
-          )}
-        </HeldScrollView>
-      )}
+          </HeldScrollView>
+        ) : (
+          <ProblemSongs health={health} problem={list} />
+        )}
+      </HealthListBody>
     </SettingsEditorScreen>
   );
 }
@@ -138,7 +141,8 @@ interface CoverRow {
 const coverRowHeight = (fontScale: number): number =>
   twoLineRowHeight(fontScale) + StyleSheet.hairlineWidth;
 const coverRowKey = ({ album }: CoverRow): string => String(album.id);
-const renderCoverRow = ({ item }: { item: CoverRow }) => <CoverAlbumRow {...item} />;
+/** Albums leave and come back one at a time, in one fixed order. */
+const ROW_MOTION = {};
 
 /**
  * No Cover: the albums whose songs have no cover, with how many each has. A virtualized list: a
@@ -166,14 +170,18 @@ function CoverList({ health }: { health: LibraryHealth }) {
   const bottomRoom = useListBottomRoom();
   const ids = health.counts.cover.ids;
   const list = useLegendListRef();
+  const { wrap, slide } = useRowMotion(rows, coverRowKey, ROW_MOTION);
   return (
-    <LegendList
+    <AnimatedLegendList
       ref={list}
       className="flex-1"
-      renderScrollComponent={heldListScroll}
+      renderScrollComponent={heldAnimatedListScroll}
       data={shown}
       keyExtractor={coverRowKey}
-      renderItem={renderCoverRow}
+      renderItem={({ item }: { item: CoverRow }) =>
+        wrap(<CoverAlbumRow {...item} />, coverRowKey(item))
+      }
+      itemLayoutAnimation={slide}
       estimatedItemSize={rowHeight}
       getFixedItemSize={() => rowHeight}
       recycleItems
@@ -234,7 +242,7 @@ const openHealthAlbumMenu = (album: AlbumRow): void =>
   });
 
 /** No Genre, No Lyrics, No Year or Track: the songs, each with its usual menu. */
-function SongList({
+function ProblemSongs({
   health,
   problem,
 }: {
@@ -259,18 +267,24 @@ function SongList({
   };
   const menu = (song: LibrarySong, options?: MenuOptions) =>
     openHealthSongMenu(problem, song, options);
+  const bottomRoom = useListBottomRoom();
   return (
-    <>
-      <ListHead problem={problem} health={health} ids={ids} line={h.listLine.songs(ids.length)} />
-      <SongPreview
-        data={rows ?? NO_SONGS}
-        keyExtractor={songKey}
-        song={songEntry}
-        context={context}
-        onPlay={play}
-        onMenu={menu}
-      />
-    </>
+    <SongList
+      animated
+      stagedRows
+      className="flex-1"
+      data={rows ?? NO_SONGS}
+      keyExtractor={songKey}
+      song={songEntry}
+      context={context}
+      onPlay={play}
+      onMenu={menu}
+      motion={ROW_MOTION}
+      contentContainerStyle={{ paddingHorizontal: grid.margin, paddingBottom: bottomRoom }}
+      ListHeaderComponent={
+        <ListHead problem={problem} health={health} ids={ids} line={h.listLine.songs(ids.length)} />
+      }
+    />
   );
 }
 
@@ -326,7 +340,7 @@ function LeftList({ health }: { health: LibraryHealth }) {
     [all],
   );
   return (
-    <>
+    <MotionRows>
       <Text variant="body" tone="secondary" style={{ paddingBottom: CELL }}>
         {h.leftCount(left.length)}
       </Text>
@@ -334,7 +348,7 @@ function LeftList({ health }: { health: LibraryHealth }) {
         const file = files.get(id);
         if (file === undefined) return null;
         return (
-          <View key={id}>
+          <MotionRow key={id}>
             <Hairline />
             <View className="flex-row items-center py-2" style={{ minHeight: grid.row, gap: CELL }}>
               <View className="flex-1" accessible>
@@ -351,10 +365,12 @@ function LeftList({ health }: { health: LibraryHealth }) {
                 onPress={() => undoLeaveAsIs(id)}
               />
             </View>
-          </View>
+          </MotionRow>
         );
       })}
-      <Hairline />
-    </>
+      <MotionRow>
+        <Hairline />
+      </MotionRow>
+    </MotionRows>
   );
 }

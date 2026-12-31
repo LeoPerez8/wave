@@ -69,6 +69,8 @@ export const MOTION_MS = {
   dayToHistory: 620,
   /** A Recap's card growing into its first poster, and back. */
   cardToPoster: 700,
+  /** Now Playing's cover, song, artist and album flying to the album's page. */
+  playerToAlbum: 720,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */
   searchGlyph: 520,
   /** A genre family's bar splitting into its genres' bars, and closing again. */
@@ -82,6 +84,14 @@ export const MOTION_MS = {
   inviteRise: 560,
   /** An accepted party request going down to its place in the queue. */
   requestAccepted: 760,
+  /** The next song rising from the first row of Up Next to the Queue's header. */
+  nextSong: 720,
+  /** A removed song's cover going to wait in the toast, and back to its row. */
+  coverToToast: 640,
+  /** A held lyric line becoming the title of its note, and back to its place. */
+  verseToNote: 620,
+  /** The trail round a held skip button running to the mark a jump lit. */
+  skipComet: 240,
   /** A Look's card growing into the whole app, and the app going back into it. */
   lookOpening: 680,
 } as const;

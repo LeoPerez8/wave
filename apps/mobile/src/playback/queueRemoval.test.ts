@@ -8,6 +8,7 @@ import { loadWithStubs, stubImports, stubModule } from "../perf/renderHarness.ts
 
 const harness = {
   state: EMPTY_QUEUE,
+  covers: "",
   dispatch(command: QueueCommand): void {
     harness.state = reduceQueue(harness.state, command).state;
   },
@@ -28,6 +29,14 @@ const [{ removeQueueEntries }, { currentToast, runToastAction }] = await loadWit
       queueState: "{ get: () => globalThis.__queueRemovalTest.state }",
     },
   }),
+  "@/nowPlaying/removedCovers": stubModule(`
+    import { showUndoToast } from "@/overlay/undoToast";
+    export const coversOf = (entries) => entries.map(({ trackId }) => trackId).join(" ");
+    export const showRemoved = (text, _keys, covers, undo) => {
+      globalThis.__queueRemovalTest.covers = covers;
+      void showUndoToast(text, undo);
+    };
+  `),
   "@/overlay/alert": stubModule(`export const showError = async () => {};`),
   "@/localisation/localisation": stubModule(
     `import { catalogueOf } from ${core};
@@ -61,6 +70,7 @@ test("a song removed from Up Next says so, and Undo puts it back", async () => {
   assert.equal(songs(harness.state), "a c d");
   assert.equal(currentToast.get()?.text, "Removida da fila");
   assert.equal(currentToast.get()?.action?.label, "Desfazer");
+  assert.equal(harness.covers, "b", "its cover was read before it left");
   await undo();
   assert.equal(songs(harness.state), "a b c d");
 });

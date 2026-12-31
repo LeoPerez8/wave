@@ -20,6 +20,7 @@ import { Press } from "@/motion/Press";
 import type { PlaybackState } from "@/playback/Player";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { headerLines, NextSongEnd } from "./nextSong";
 import { TurnedPart } from "./playerMorph";
 import { usePlayingAdder } from "./playingAdder";
 
@@ -83,7 +84,7 @@ export function TrackHeader({
     if (turns)
       return (
         <TurnedPart part={name} style={place.style}>
-          {changing}
+          <NextSongEnd part={name}>{changing}</NextSongEnd>
         </TurnedPart>
       );
     return flight === undefined ? (
@@ -115,7 +116,7 @@ export function TrackHeader({
             <Artwork uri={item.artworkUri ?? undefined} size={grid.row} radius={RADIUS.row} />
           </View>,
         )}
-        <View className="flex-1">
+        <View ref={turns ? headerLines : undefined} className="flex-1">
           {part(
             "title",
             { size: BODY_SIZE, style: LINE },

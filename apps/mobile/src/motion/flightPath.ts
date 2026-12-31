@@ -11,6 +11,8 @@ export interface FlightLeg {
   readonly opacity: { readonly from: number; readonly to: number };
   /** How far the path arcs up at its middle, in dp. */
   readonly lift: number;
+  /** How far it swings to the right there, in dp. */
+  readonly swing?: number | undefined;
   /** The part of the flight this copy moves in, of 0 to 1. */
   readonly window: readonly [number, number];
   readonly ease: "inOut" | "out";
@@ -43,24 +45,54 @@ export const coveredAt = (
   return share(enters, inside) - share(leaves, outside);
 };
 
-/** Where a copy laid out at the window's origin stands, [at] of the way along its path to [to]. */
-export const flightFrame = (at: number, leg: FlightLeg, to: OverlayRect) => {
+/**
+ * Where a copy goes home to, back at [progress] from the turn it made at [turned]: from where it
+ * [tookOff] to where its source is [now], which is still moving.
+ */
+export const homeFrom = (
+  progress: number,
+  turned: number,
+  tookOff: OverlayRect,
+  now: OverlayRect,
+): OverlayRect => {
   "worklet";
-  const { from, base, text } = leg;
+  const at = Math.min(1, progress / Math.max(turned, 1e-6));
+  return {
+    left: mix(now.left, tookOff.left, at),
+    top: mix(now.top, tookOff.top, at),
+    right: mix(now.right, tookOff.right, at),
+    bottom: mix(now.bottom, tookOff.bottom, at),
+  };
+};
+
+/**
+ * Where a copy laid out at the window's origin stands, [at] of the way along its path to [to].
+ * [from] is its source as it was at takeoff, when that had moved or shrunk from the leg's own.
+ */
+export const flightFrame = (
+  at: number,
+  leg: FlightLeg,
+  to: OverlayRect & { readonly opacity?: number | undefined },
+  from: OverlayRect = leg.from,
+) => {
+  "worklet";
+  const { base, text } = leg;
+  // How large the source is by now, for what is a size there: its letters and its corner.
+  const grown = (from.bottom - from.top) / (leg.from.bottom - leg.from.top);
   const left = mix(from.left, to.left, at);
   const middle = mix(from.top + from.bottom, to.top + to.bottom, at) / 2;
   const scaleX = text
-    ? mix(text.from, text.to, at) / Math.max(text.from, text.to)
+    ? mix(text.from * grown, text.to, at) / Math.max(text.from, text.to)
     : mix(from.right - from.left, to.right - to.left, at) / base.width;
   const scaleY = text ? scaleX : mix(from.bottom - from.top, to.bottom - to.top, at) / base.height;
   return {
     // A view scales about its centre.
-    translateX: left + ((scaleX - 1) * base.width) / 2,
+    translateX: left + ((scaleX - 1) * base.width) / 2 + (leg.swing ?? 0) * Math.sin(Math.PI * at),
     translateY: middle - base.height / 2 - leg.lift * Math.sin(Math.PI * at),
     scaleX,
     scaleY,
     // The corner as seen stays between the two ends' own, whatever the scale.
-    borderRadius: mix(leg.radius.from, leg.radius.to, at) / Math.sqrt(scaleX * scaleY),
-    opacity: mix(leg.opacity.from, leg.opacity.to, at),
+    borderRadius: mix(leg.radius.from * grown, leg.radius.to, at) / Math.sqrt(scaleX * scaleY),
+    opacity: mix(leg.opacity.from, to.opacity ?? leg.opacity.to, at),
   };
 };

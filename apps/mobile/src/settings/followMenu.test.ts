@@ -37,6 +37,9 @@ const [{ FollowArtistRow }] = await loadWithStubs<[typeof import("./FollowLevelI
           setArtistFollow: "async (_, level)=>globalThis.followMenu.actions.push(level)",
           unfollowWithUndo: 'async ()=>globalThis.followMenu.actions.push("unfollow")',
         },
+        "@/motion/MotionPresence": {
+          MotionPresence: "({ shown, children }) => (shown ? children : null)",
+        },
         "@/motion/MotionSwap": { MotionSwap: "({children})=>children" },
         "./followCountry": { useFollowCountryName: "()=>globalThis.followMenu.country" },
         "@/overlay/overlay": {
