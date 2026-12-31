@@ -100,7 +100,7 @@ test(`mounting ${ROWS} swipeable rows draws only a fill behind each until one is
     assert.equal(
       rowViews(renderer!)[7]!.props.className,
       undefined,
-      "the touched row's edges, faint until it arms, replace its fill",
+      "the touched row's edges replace its fill",
     );
   } finally {
     await act(() => renderer?.unmount());
@@ -127,6 +127,32 @@ test("a row keeps its own native view across the touch that uncovers it", async 
     await act(() => rowViews(renderer!)[0]!.props.onTouchStart?.({ nativeEvent: {} }));
     assert.equal(rowViews(renderer!)[0]!.props.onTouchStart, undefined, "the touch uncovered it");
     assert.equal(rowViews(renderer!)[0]!.props.collapsable, false, "after the touch");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a finger's swipe is drawn in full from its first frame, before its ring is (#3358)", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        SwipeableRow,
+        { swipe } as unknown as RowProps,
+        createElement("text", null, "x"),
+      ),
+    );
+  });
+  try {
+    await act(() => rowViews(renderer!)[0]!.props.onTouchStart?.({ nativeEvent: {} }));
+    const { __wavePan: pan } = globalThis as unknown as {
+      __wavePan: { onUpdate: (event: { translationX: number }) => void };
+    };
+    pan.onUpdate({ translationX: 0.2 });
+    const shown = renderer!.root
+      .findAll((node) => node.type === "view" && node.props.className === "absolute inset-0")
+      .map((node) => node.props.style.opacity);
+    assert.deepEqual(shown, [1, 0], "the side uncovered, and not the other");
   } finally {
     await act(() => renderer?.unmount());
   }

@@ -182,7 +182,7 @@ function ClearUncovered({
 
 /**
  * What a row's swipe uncovers on both edges, each showing while the row moves
- * off it, faint until armed. Mounted on the row's first touch or demo (#1423);
+ * off it, faint until armed when [faint]. Mounted on the row's first touch or demo (#1423);
  * until then the row's own view is filled (`SwipeableRow`). A clear row's are
  * there from its mount, as nothing can stand in behind a row with no background.
  */
@@ -190,23 +190,27 @@ function Edges({
   swipe,
   clear,
   dragging,
+  faint,
   offsetX,
   width,
 }: SwipeTravel & {
   swipe: RowSwipe;
   clear: boolean;
   dragging: boolean;
+  faint: boolean;
 }) {
   const travel = useMemo(
     () => (dragging ? { offsetX, width } : undefined),
     [dragging, offsetX, width],
   );
-  // Under a finger the ring says how far there is to go; without one the whole side is faint.
+  // Under a finger the ring says how far there is to go; in a demo, with none, the whole side is
+  // faint. The render that brings the ring comes after the row has begun to move, so a swipe that
+  // waited for it to be drawn in full jumped from half to full (#3358).
   const strength = (moved: number) => {
     "worklet";
     return moved <= 0
       ? 0
-      : dragging || rowSwipeArmed({ translationX: moved, width: width.get() })
+      : !faint || rowSwipeArmed({ translationX: moved, width: width.get() })
         ? 1
         : 0.5;
   };
@@ -455,7 +459,14 @@ export function SwipeableRow({
       collapsable={false}
     >
       {!filled && (
-        <Edges swipe={swipe} clear={clear} dragging={dragging} offsetX={offsetX} width={width} />
+        <Edges
+          swipe={swipe}
+          clear={clear}
+          dragging={dragging}
+          faint={demo !== firstDemo && !dragging}
+          offsetX={offsetX}
+          width={width}
+        />
       )}
       <GestureDetector gesture={pan}>
         <Animated.View className={clear ? undefined : "bg-background"} style={contentStyle}>

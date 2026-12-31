@@ -317,7 +317,9 @@ export function SongList<T>({
     [rows.state, extraData, fontScale, walking?.styles],
   );
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
-  const List = (animated ? AnimatedLegendList : LegendList) as typeof LegendList;
+  // Its rows slide only in that list, so one with a motion is given it too (#3358).
+  const slides = animated || motion !== undefined || itemLayoutAnimation !== undefined;
+  const List = (slides ? AnimatedLegendList : LegendList) as typeof LegendList;
   // An album download replaces a stream with a Library track. Keep its physical cell
   // while selection, playback and menus immediately use the new track's key.
   const albumCellKey = useCallback(
@@ -335,7 +337,7 @@ export function SongList<T>({
   const listView = (
     <List
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
-      renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
+      renderScrollComponent={slides ? heldAnimatedListScroll : heldListScroll}
       {...list}
       {...clearance}
       ref={listRef}
@@ -377,7 +379,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
-      {...(animated ? { itemLayoutAnimation: itemLayoutAnimation ?? slide } : {})}
+      {...(slides ? { itemLayoutAnimation: itemLayoutAnimation ?? slide } : {})}
       estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);

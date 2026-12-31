@@ -44,6 +44,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type LayoutAnimationFunction,
 } from "react-native-reanimated";
 
 import { CELL, grid } from "@/catalog/grid";
@@ -636,6 +637,17 @@ export function DownloadsList({ header }: { header: ReactElement }) {
   );
 
   const reduced = useReducedMotion();
+  // The transition stays on the list: taking it off or putting it on mounts every row again (#3358).
+  const slides = !reduced && drag === null && summary === null && failedRows.length > 0;
+  const sliding = useSharedValue(slides);
+  useLayoutEffect(() => sliding.set(slides), [sliding, slides]);
+  const moveRow = useCallback<LayoutAnimationFunction>(
+    (frame) => {
+      "worklet";
+      return sliding.get() ? rowTransition(frame) : { initialValues: {}, animations: {} };
+    },
+    [sliding],
+  );
   const listHeader = (
     <View>
       {header}
@@ -660,11 +672,7 @@ export function DownloadsList({ header }: { header: ReactElement }) {
       onLayout={(event) => onLayout(event.nativeEvent.layout.height)}
     >
       <AnimatedLegendList
-        itemLayoutAnimation={
-          !reduced && drag === null && summary === null && failedRows.length > 0
-            ? rowTransition
-            : undefined
-        }
+        itemLayoutAnimation={moveRow}
         ref={listRef}
         refScrollView={scrollRef}
         className="flex-1"

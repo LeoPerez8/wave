@@ -412,6 +412,15 @@ test("an album's, an artist's and a playlist's song lists stage their rows (#153
     assert.match(sources[file] ?? "", /<SongList[^>]*\n\s+stagedRows\n/, file);
 });
 
+test("no list puts its rows' slide on or takes it off while it shows (#3358)", () => {
+  // Legend List holds the rows in another component then, so every one mounts again: a list whose
+  // rows slide at times gives one transition that stays still at the others.
+  const toggled = Object.entries(sources)
+    .filter(([, text]) => /itemLayoutAnimation=\{[^}]*\bundefined\b/.test(text))
+    .map(([path]) => path);
+  assert.deepEqual(toggled, []);
+});
+
 test("no list follows its navigator's state to scroll to the top on a re-tap (#2399)", () => {
   // expo-router's `useScrollToTop` reads the stack's state as it renders: each push onto the
   // stack rendered the list under the new screen again. `useTabScrollToTop` reads it on the tap.
