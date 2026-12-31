@@ -137,6 +137,27 @@ test("Close half way turns the cover round, and Share again sends it on", async 
   assert.equal(copies(), 0);
 });
 
+test("a destination tapped before Close neither draws the card nor keeps the sheet open", async () => {
+  await open();
+  await wait(640);
+  await run(songShare.leaveSongShare);
+  await run(() => named("image")[0]?.props.onLoad());
+  await wait(160);
+  assert.equal(await songShare.landSongShare(), false);
+  assert.equal(copies(), 1, "the cover is still on its way home");
+  await wait(480);
+  assert.equal(named("sheet").length, 0);
+});
+
+test("a destination tapped on the way to the card lands the cover before it's drawn", async () => {
+  Object.assign(globalThis, { requestAnimationFrame: (done: () => void) => done() });
+  await open();
+  await wait(320);
+  await act(async () => assert.equal(await songShare.landSongShare(), true));
+  assert.equal(copies(), 0);
+  assert.equal(named("sheet").length, 1);
+});
+
 test("the sheet only fades when the player isn't in front, and when it moved on to another song", async () => {
   carry.setPlayerInFront(false);
   await open();

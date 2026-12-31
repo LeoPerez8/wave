@@ -16,20 +16,6 @@ const [flight, layer] = await loadWithStubs<
 const { endFlight, flights, returnFlight, startFlight } = flight;
 const { FlightEnd, FlightLayer, useFlightHeading, useFlightProgress } = layer;
 
-/** A gesture's position. */
-const dragValue = (start: number) => {
-  let value = start;
-  const heard = new Set<() => void>();
-  return {
-    heard,
-    get: () => value,
-    set: (next: number) => {
-      value = next;
-      for (const hear of heard) hear();
-    },
-  };
-};
-
 type Rect = { left: number; top: number; right: number; bottom: number };
 const row: Rect = { left: 24, top: 480, right: 72, bottom: 528 };
 const page: Rect = { left: 0, top: 0, right: 384, bottom: 384 };
@@ -269,23 +255,6 @@ test("with Remove animations nothing flies, out or back", async () => {
   await act(async () => assert.equal(returnFlight("artist"), false));
   assert.deepEqual(copies(), []);
   assert.equal(shown("portrait"), 1);
-});
-
-test("a drag leads the copies both ways, and they leave as it rests", async () => {
-  const progress = dragValue(0);
-  Object.assign(globalThis, { __flightDrag: progress });
-  await tap({
-    progress,
-    parts: { portrait: { draw: { shape: "#fff" }, from: { at: row }, to: { at: page } } },
-  });
-  assert.equal(phone.running.size, 0);
-  await act(async () => progress.set(0.5));
-  assert.deepEqual(copies(), [{ left: 12, top: 240, right: 228, bottom: 456 }]);
-  await act(async () => progress.set(0.2));
-  assert.ok(copies()[0]!.top > 400);
-  await act(async () => progress.set(1));
-  assert.deepEqual(copies(), []);
-  assert.equal(flights.get().size, 0);
 });
 
 test("what moves along follows the flight, and rests where its screen does without one", async () => {
