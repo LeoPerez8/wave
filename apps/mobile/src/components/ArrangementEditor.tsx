@@ -199,7 +199,7 @@ function ShownRow<Id>({
   children,
 }: ShownRowProps<Id>) {
   const { strings } = useLocalisation();
-  const { style, underline, handle } = useReorderRow({ index, reorder });
+  const { style, underline, handle } = useReorderRow({ id, index, reorder });
 
   const onAccessibilityAction = (event: AccessibilityActionEvent) => {
     const action = event.nativeEvent.actionName;

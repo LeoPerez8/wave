@@ -46,6 +46,7 @@ const landing = (rowHeight: number, distance: number) => {
   let to = 0;
   const List = () => {
     const drag = useRowDrag({
+      list: { current: null },
       keys: ["a", "b", "c", "d", "e"],
       rowHeight,
       bottomInset: 0,
@@ -90,6 +91,7 @@ test("a drag ends where it began when another order draws its row anew (#3358)",
   let now!: Drag;
   const List = ({ keys, order }: { keys: readonly string[]; order: number }) => {
     const drag = useRowDrag({
+      list: { current: null },
       keys,
       rowHeight: 56,
       bottomInset: 0,
