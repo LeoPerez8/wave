@@ -496,6 +496,54 @@ test("the rows move up a place as the next song plays, but not where the list wa
   }
 });
 
+test("playing a song further on, back or in History changes the rows at once, with the list at its start (#3358)", async () => {
+  const cases = [
+    { name: "a tap four songs down", from: 1, to: 5, still: true, scrolls: true },
+    { name: "the same with no History yet", from: 0, to: 4, still: true, scrolls: true },
+    { name: "Previous", from: 5, to: 4, still: true, scrolls: false },
+    { name: "a tap in History", from: 5, to: 1, still: true, scrolls: false },
+    { name: "Next, or the song's end", from: 1, to: 2, still: false, scrolls: true },
+  ];
+  for (const { name, from, to, still, scrolls } of cases) {
+    const renderer = await drawQueue(queueAt(from));
+    try {
+      const height = (scope().list!.getFixedItemSize as (row: object) => number)({
+        kind: "upNext",
+      });
+      const exits = renderer.root
+        .findAll((node) => String(node.type) === "view" && typeof node.props.exiting === "function")
+        .map((node) => node.props.exiting);
+      assert.ok(exits.length > 0);
+      const fades = () => exits.some((leave) => "opacity" in leave({}).animations);
+      const move = (by: number) =>
+        "originY" in
+        (scope().list!.itemLayoutAnimation as (frame: object) => { animations: object })({
+          currentOriginY: 300,
+          targetOriginY: 300 + by,
+          currentGlobalOriginY: 300,
+          targetGlobalOriginY: 300 + by,
+          currentHeight: height,
+          targetHeight: height,
+          windowHeight: 800,
+        }).animations;
+      const start = scope().list!.initialScrollOffset as number;
+      scope().scroll!.set(start);
+      scope().scrolledTo = undefined;
+      await act(() => show(queueAt(to)));
+      const now = scope().list!.initialScrollOffset as number;
+      assert.equal(scope().scrolledTo, scrolls ? now : undefined, name);
+      assert.equal(fades(), !still, `${name}: no old row stands over a new one`);
+      if (still) assert.equal(move(3 * height), false, `${name}: no heading slides over the rows`);
+      // What the listener changes next moves again, one of the same size too.
+      const keys = queueAt(to).entries.map(({ key }) => key);
+      await act(() => show(queueAt(to, [...keys.slice(0, -2), keys.at(-1)!, keys.at(-2)!])));
+      assert.deepEqual([fades(), move(height)], [true, true], name);
+    } finally {
+      await act(() => renderer.unmount());
+    }
+  }
+});
+
 test("Up Next shows from its start: the list keeps no visible-content anchor (#1488)", async () => {
   // Legend List's default anchor (Android's maintainVisibleContentPosition) kept the end of a
   // long Up Next in place when the Queue first showed, so the list jumped to its last rows and

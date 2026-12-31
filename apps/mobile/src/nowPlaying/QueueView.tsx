@@ -1329,32 +1329,38 @@ const UpNextRows = memo(function UpNextRows({
   // Sticky positions come from scroll transforms, so itemLayoutAnimation can't
   // carry a heading when the last request or the Added by you group leaves.
   const anchoredShift = useSharedValue(0);
+  /**
+   * Whether the last change played another song than the next. Songs then go between Up Next and
+   * History, as other rows, and the start of Up Next moves past them. The scroll there is a command
+   * of its own, which can reach the screen after the rows: a row fading or moving meanwhile stood
+   * over the same song or under the heading (#3358). So rows and headings change at once.
+   */
+  const songJumped = useSharedValue(false);
   const previousBars = useRef({ start, second, openAt, visible, statusHeight, playingKey });
   useLayoutEffect(() => {
     const before = previousBars.current;
     previousBars.current = { start, second, openAt, visible, statusHeight, playingKey };
     anchoredShift.set(0);
-    if (
-      !visible ||
-      !before.visible ||
-      openAt !== before.openAt ||
-      playingKey !== before.playingKey
-    ) {
+    const passed = playingKey !== before.playingKey;
+    const grown = openAt - before.openAt;
+    // The first song to go to History brings its heading along.
+    const heading = grown - rowHeight;
+    const nextPlays = passed && (heading === 0 || heading === SECTION_HEAD);
+    songJumped.set(passed && !nextPlays);
+    if (!visible || !before.visible || openAt !== before.openAt || passed) {
       travel.set(0);
-      // The first song to go to History brings its heading along.
-      const heading = openAt - before.openAt - rowHeight;
-      if (
-        motion &&
-        before.visible &&
-        playingKey !== before.playingKey &&
-        (heading === 0 || heading === SECTION_HEAD)
-      )
+      // The songs after the new one stand where they stood, so this scroll may come before the rows.
+      if (motion && before.visible && passed && grown > 0)
         scheduleOnUI(() => {
           // Scrolled anywhere else, the rows on screen hold still (`upNextScroll`).
           if (Math.abs(scroll.get() - before.openAt) >= 1) return;
           scrollTo(scrollRef, 0, openAt, false);
           scroll.set(openAt);
           stickyScroll.set(openAt);
+          if (!nextPlays) {
+            glide.set(0);
+            return;
+          }
           anchoredShift.set(-heading);
           // Where each row stood before the scroll, from where it goes up a place.
           glide.set(glide.get() + rowHeight);
@@ -1409,7 +1415,8 @@ const UpNextRows = memo(function UpNextRows({
     statusHeight,
     playingKey,
     anchoredShift,
-    entries.length, // A subsequent removal of the same size must still move.
+    songJumped,
+    entries, // Any later change must still move, one of the same size too.
     scrollRef,
     stickyScroll,
     windowHeight,
@@ -1481,9 +1488,9 @@ const UpNextRows = memo(function UpNextRows({
   const leaveRow = useCallback(
     (frame: ExitAnimationsValues) => {
       "worklet";
-      return turning.get() ? STAYS : leaveContent(frame);
+      return turning.get() || songJumped.get() ? STAYS : leaveContent(frame);
     },
-    [turning],
+    [turning, songJumped],
   );
   // Keep a position component on the list even while hidden or dragging.
   // Removing it remounts all cells, including the gesture under the finger.
@@ -1493,11 +1500,12 @@ const UpNextRows = memo(function UpNextRows({
       // Reshuffled, the rows change out of sight (`useCoveredOrder`): none moves.
       return motion &&
         !turning.get() &&
+        !songJumped.get() &&
         frame.currentOriginY - frame.targetOriginY !== anchoredShift.get()
         ? rowTransition(frame)
         : STAYS;
     },
-    [motion, anchoredShift, turning],
+    [motion, anchoredShift, turning, songJumped],
   );
   const [batchAt, setBatchAt] = useState<number | null>(null);
   // Remember where the placeholders began even if append and completion
