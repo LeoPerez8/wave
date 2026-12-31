@@ -40,7 +40,7 @@ import { useRenderCost } from "@/lib/renderCost";
 import { SELECT_TO_HERE, withSelectToHere } from "@/selection/selectToHere";
 import type { useDragSelect } from "@/selection/useDragSelect";
 import { useStagedCount } from "@/lib/stagedCount";
-import { listMounts, MOTION_MS, ytTrackId } from "@wave/core";
+import { listMounts, MOTION_MS, ytTrackId, type IndexEntry } from "@wave/core";
 
 import { RowChecksContext } from "./rowChecks";
 import { RowInsetContext } from "./rowInset";
@@ -213,6 +213,7 @@ export function SongList<T>({
     slide,
     turned,
     inSight,
+    whenSettled,
     sorted,
   } = useRowMotion(ordered, keyExtractor, motion, finger);
   const given = useStagedRows(data, stagedRows, windowHeight, fontScale, openingRows);
@@ -280,6 +281,11 @@ export function SongList<T>({
       onTapHeader(event);
     },
     [onDragHeader, onTapHeader],
+  );
+  const jump = spine?.onJump;
+  const onJump = useCallback(
+    (entry: IndexEntry, landed?: () => void) => jump?.(entry, landed, whenSettled),
+    [jump, whenSettled],
   );
   const inset = spine?.show ? spine.rowInset : 0;
   const placed = useCallback(
@@ -447,7 +453,7 @@ export function SongList<T>({
           </GestureDetector>
         )}
       </RowInsetContext>
-      <ListSpine spine={spine} />
+      <ListSpine spine={spine && { ...spine, onJump }} />
       {lifted != null && (
         <Animated.View
           pointerEvents="none"

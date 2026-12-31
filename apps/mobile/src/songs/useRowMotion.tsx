@@ -68,6 +68,7 @@ export function useRowMotion<T>(
     leave,
     inSight,
     listKey: turned,
+    whenSettled,
   } = useOrderFade(given, orders, {
     moves: !reduced,
     stays: chosen ? undefined : anchor,
@@ -135,6 +136,7 @@ export function useRowMotion<T>(
     /** The same, from its own key. */
     turned,
     inSight,
+    whenSettled,
     sorted: chosen,
   };
 }

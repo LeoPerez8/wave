@@ -10,10 +10,13 @@ import {
   stubImports,
   stubModule,
 } from "../perf/renderHarness.ts";
+import type { Spine } from "../library/useSpine.ts";
+import { goWithRows, type WhenSettled } from "../library/listJump.ts";
 import type { SongListEntry } from "./songListSources.ts";
 
 // A tap on a mounted song list as its order changes acts once: Android and JS take the touches
 // from the rows at different moments, and a row's press ran with the list's own answer (#3358).
+// A jump of its index then left it empty: neither order's rows were to be seen where it went.
 
 /** What waits for the UI thread, and for the next frame. */
 const ui: (() => void)[] = [];
@@ -30,6 +33,7 @@ const urls = [
   "useRowMotion.tsx",
   "useTurnTaps.ts",
 ];
+const scope = globalThis as unknown as { __waveTimingDone?: (finished: boolean) => void };
 const none = "() => new Set()";
 const react = JSON.stringify(import.meta.resolve("react"));
 const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>(
@@ -46,6 +50,7 @@ const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>(
         },
         "react-native-gesture-handler": { GestureDetector: "({ children }) => children" },
         "@/library/SpineHead": { SpineRow: "({ children }) => children" },
+        "@/catalog/ListSpine": { ListSpine: '"spine"' },
         "./stagedRows": { useStagedRows: "(data) => data" },
         "./useRowDirections": { useRowDirections: "() => ({})" },
         "@/library/favorites": { useFavoriteIds: none, useFavoriteWithoutFileVideos: none },
@@ -104,6 +109,19 @@ const entry = (title: string) =>
 
 const listOf = async () => {
   const played: string[] = [];
+  /** The rows the list was moved to. */
+  const jumps: number[] = [];
+  const jumping = {
+    current: {
+      scrollToIndex: ({ index }: { index: number }) => void jumps.push(index),
+      getNativeScrollRef: () => null,
+    },
+  };
+  const spine = {
+    show: true,
+    onJump: (entry: { index: number }, landed?: () => void, whenSettled?: WhenSettled) =>
+      goWithRows(jumping, entry.index, undefined, landed, whenSettled),
+  } as unknown as Spine;
   const list = (data: string[], sort: string) =>
     createElement(SongList<string>, {
       data,
@@ -111,6 +129,7 @@ const listOf = async () => {
       song: entry,
       context: { kind: "library" } as never,
       motion: { sort },
+      spine,
       onPlay: (title) => void played.push(title),
       onMenu: () => {},
     });
@@ -136,6 +155,17 @@ const listOf = async () => {
   };
   return {
     played,
+    jumps,
+    jump: (index: number) =>
+      act(async () =>
+        tree.root.find(({ type }) => String(type) === "spine").props["spine"].onJump({ index }),
+      ),
+    /** The new order's fade ends. */
+    fade: () =>
+      act(async () => {
+        scope.__waveTimingDone!(true);
+        await new Promise((done) => setTimeout(done, 60));
+      }),
     sort: () => act(async () => tree.update(list(songs.toReversed(), "artist"))),
     order: () => [0, 1, 2].map((index) => titleIn(cell(index))),
     /** The press of the row at [index], or its cell, where Android aims once rows take no touch. */
@@ -199,5 +229,21 @@ test("a tap on a row at rest plays its song once", async () => {
   await list.down(list.row(1), 1);
   await list.up(list.row(1), 1);
   assert.deepEqual(list.played, ["Breakwater"]);
+  await list.end();
+});
+
+test("a jump of the index as the order turns waits for its rows to be seen", async () => {
+  const list = await listOf();
+  await list.jump(0);
+  assert.deepEqual(list.jumps, [0], "at rest it goes at once");
+  await list.sort();
+  await list.jump(1);
+  await list.frames(3);
+  assert.deepEqual(list.order(), ["Current", "Breakwater", "Anchor"]);
+  await list.jump(2);
+  await list.frames(4);
+  assert.deepEqual(list.jumps, [0], "the old rows stay behind, and the new ones are unseen");
+  await list.fade();
+  assert.deepEqual(list.jumps, [0, 2], "once, to the last place asked for");
   await list.end();
 });

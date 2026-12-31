@@ -112,6 +112,8 @@ export function useOrderFade<Rows>(
   /** The turn under way, and what begins the one waiting for its end. */
   const running = useRef<number | null>(null);
   const next = useRef<(() => void) | null>(null);
+  /** What waits for the rows to be whole, with no turn under way. */
+  const after = useRef<(() => void) | null>(null);
   const settle = useCallback(
     (turn: number) => {
       if (turn !== running.current) return;
@@ -126,9 +128,22 @@ export function useOrderFade<Rows>(
       const begin = next.current;
       next.current = null;
       begin?.();
+      if (running.current !== null) return;
+      const run = after.current;
+      after.current = null;
+      run?.();
     },
     [turning, coming, seen, givesWay],
   );
+  /**
+   * Runs [run] now, or once the turn under way and any after it are over: the last given only. The
+   * rows that leave stand where the list was, and the new ones are unseen, so a list that jumps
+   * during a turn shows nothing (#3358).
+   */
+  const whenSettled = useCallback((run: () => void) => {
+    if (running.current === null) run();
+    else after.current = run;
+  }, []);
   const read = useCallback(
     (turn: number) => {
       if (turn === running.current) givesWay.set(false);
@@ -271,5 +286,6 @@ export function useOrderFade<Rows>(
     leave,
     inSight,
     listKey,
+    whenSettled,
   };
 }

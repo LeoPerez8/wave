@@ -251,6 +251,28 @@ test("the row a list keeps in its place is the same row in the next order", asyn
   assert.deepEqual(["a", "b", "c"].map(now.listKey), ["a~", "b", "c"]);
 });
 
+test("what waits for a settled order runs once every turn is over, the last given only", async () => {
+  const ran: string[] = [];
+  const wait = (name: string) => now.whenSettled(() => void ran.push(name));
+  await show("abc", 0);
+  wait("at rest");
+  assert.deepEqual(ran, ["at rest"]);
+  await show("cab", 1);
+  wait("overtaken");
+  await uiThread();
+  wait("last");
+  await frame(DRAWN);
+  await play(0.6);
+  await frame();
+  await turn("bca", 2);
+  await play(1);
+  await uiThread();
+  assert.deepEqual([now.rows, ran], ["bca", ["at rest"]], "another turn began");
+  await frame(DRAWN);
+  await play(1);
+  assert.deepEqual(ran, ["at rest", "last"]);
+});
+
 test("rows take no touch from before the change until the new order is half in", async () => {
   const turning = () => now.inSight.turning.get();
   await show("abc", 0);
