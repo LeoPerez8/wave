@@ -352,21 +352,21 @@ export const mixStreamedPlaysPage = (db: LibraryDatabase, after: number, limit: 
   const rows = decodedValues(
     db,
     sql`
-    SELECT p.*, (SELECT streamed_song FROM play_events
-        WHERE video_id = p."videoId" AND streamed_song IS NOT NULL
-        ORDER BY started_at DESC LIMIT 1) AS song
-    FROM (SELECT t.song_id AS cursor, ${stream("video_id", latest)} AS "videoId",
+    SELECT t.song_id AS cursor, ${stream("video_id", latest)} AS "videoId",
       ${stream("recording_key", latest)} AS "recordingKey", ${track} AS "trackId",
       ${stream("count(*)")} AS plays, ${stream("count(*)", sql`AND counted`)} AS "countedPlays",
       ${stream("coalesce(sum(listened_ms), 0)", sql`AND counted`)} AS "countedListenedMs",
       ${stream("coalesce(max(started_at), 0)", sql`AND counted`)} AS "latestPlayAt",
       ${stream("min(started_at)")} AS "firstPlayedAt",
-      ${creditsJson(sql`t.song_id`, track, sql`s.credit_source`)} AS credits
+      ${creditsJson(sql`t.song_id`, track, sql`s.credit_source`)} AS credits,
+      (SELECT streamed_song FROM play_events
+        WHERE video_id = ${stream("video_id", latest)} AND streamed_song IS NOT NULL
+        ORDER BY started_at DESC LIMIT 1) AS song
     FROM song_totals AS t JOIN songs AS s ON s.id = t.song_id
     WHERE t.song_id > ${after}
       AND EXISTS (SELECT 1 FROM play_events WHERE song_id = t.song_id AND video_id IS NOT NULL
         AND NOT removed)
-    ORDER BY t.song_id ${limited(limit)}) AS p ORDER BY p.cursor`,
+    ORDER BY t.song_id ${limited(limit)}`,
     streamedPlaysRow,
   );
   // Only a video whose plays kept no song (another phone's) is made from a snapshot: asking for
