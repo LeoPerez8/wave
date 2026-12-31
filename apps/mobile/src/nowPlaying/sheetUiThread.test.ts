@@ -220,6 +220,20 @@ test("a tap on the mini player while the sheet leaves turns it around, and the o
   assert.equal(sheet.isNowPlayingShown(), false);
 });
 
+test("what left the closing player hears it open again half way, and not what it does after", () => {
+  sheet.openNowPlaying();
+  settle(lastSpring());
+  let openings = 0;
+  const stop = sheet.onNowPlayingOpening(() => openings++);
+  sheet.tapCloseNowPlayingOnUi();
+  assert.equal(openings, 0);
+  sheet.tapOpenNowPlayingOnUi();
+  assert.equal(openings, 1);
+  settle(lastSpring());
+  assert.equal(openings, 1);
+  stop();
+});
+
 for (const [path, close] of [
   ["native back", sheet.backOnUi],
   ["chevron", sheet.tapCloseNowPlayingOnUi],

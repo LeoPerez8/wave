@@ -1,0 +1,203 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, mock, test } from "node:test";
+import { createElement, Fragment } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+
+import { flightStubs, phone, viewAt } from "../perf/flightPhoneStub.ts";
+import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+
+type Rect = { left: number; top: number; right: number; bottom: number };
+const REST: Record<string, Rect> = {
+  cover: { left: 24, top: 120, right: 360, bottom: 456 },
+  title: { left: 24, top: 496, right: 190, bottom: 522 },
+  album: { left: 24, top: 560, right: 106, bottom: 582 },
+};
+const PAGE: Record<string, Rect> = {
+  cover: { left: 24, top: 96, right: 127, bottom: 199 },
+  title: { left: 68, top: 301, right: 360, bottom: 321 },
+  album: { left: 142, top: 112, right: 251, bottom: 135 },
+};
+/** The closing player, as the UI thread has it: how far everything has gone down. */
+const player = { down: 0, off: [] as boolean[], opening: new Set<() => void>() };
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __albumDeparture: player });
+
+const [departure, carry, flight, layer, page, album] = await loadWithStubs<
+  [
+    typeof import("./albumDeparture.tsx"),
+    typeof import("./playerCarry.tsx"),
+    typeof import("../motion/flight.ts"),
+    typeof import("../motion/FlightLayer.tsx"),
+    typeof import("../motion/pageFlight.ts"),
+    typeof import("./albumFlight.ts"),
+  ]
+>(
+  [
+    import.meta.resolve("./albumDeparture.tsx"),
+    import.meta.resolve("./playerCarry.tsx"),
+    import.meta.resolve("../motion/flight.ts"),
+    import.meta.resolve("../motion/FlightLayer.tsx"),
+    import.meta.resolve("../motion/pageFlight.ts"),
+    import.meta.resolve("./albumFlight.ts"),
+  ],
+  {
+    ...flightStubs,
+    "expo-router": stubModule("export const useLocalSearchParams = () => ({});"),
+    "./playerMorph": stubModule(`
+      const player = globalThis.__albumDeparture;
+      export const carryCoverOff = (off) => player.off.push(off);
+      export const partNow = (_, rest) => () =>
+        ({ ...rest, top: rest.top + player.down, bottom: rest.bottom + player.down });
+    `),
+    "./sheet": stubModule(`
+      export const onNowPlayingOpening = (listener) => {
+        const { opening } = globalThis.__albumDeparture;
+        opening.add(listener);
+        return () => opening.delete(listener);
+      };
+    `),
+  },
+);
+const { flights, endFlight } = flight;
+
+let tree: ReactTestRenderer;
+const screen = (song: string, key?: string) =>
+  createElement(
+    Fragment,
+    null,
+    createElement(layer.FlightLayer),
+    createElement(departure.AlbumDeparture),
+    ...(["cover", "title", "album"] as const).map((part) =>
+      createElement(carry.Carried, {
+        part,
+        song,
+        draw: part === "cover" ? { image: "file:///cover" } : { text: part },
+        size: 16,
+        style: { testID: `player-${part}` } as object,
+      }),
+    ),
+    key === undefined
+      ? null
+      : createElement(
+          Fragment,
+          null,
+          ...(["cover", "title", "album"] as const).map((part) =>
+            createElement(layer.FlightEnd, {
+              flight: key,
+              part,
+              size: 15,
+              style: { testID: `page-${part}` } as object,
+            }),
+          ),
+        ),
+  );
+const draw = (song: string, key?: string) => act(async () => tree.update(screen(song, key)));
+const pass = (ms: number) =>
+  act(async () => {
+    for (const step of Array.from(phone.running.values())) step(ms);
+  });
+const decoded = () =>
+  act(async () => {
+    for (const image of tree.root.findAll((node) => (node.type as unknown) === "image"))
+      image.props.onLoad?.();
+  });
+/** Taps the album's name, and gives the flight its page's push names. */
+const tap = async (song = "entry-1") => {
+  await act(async () => departure.flyToAlbum(song, "7"));
+  const query = page.withFlight("", album.PLAYING_ALBUM);
+  return new URLSearchParams(query).get("flight") ?? undefined;
+};
+const aloft = () => flights.get().size;
+
+beforeEach(async () => {
+  mock.timers.enable({ apis: ["setTimeout"] });
+  Object.assign(phone, { scale: 1, reach: 0 });
+  phone.running.clear();
+  Object.assign(player, { down: 0, off: [] });
+  await act(async () => {
+    tree = create(screen("entry-1"), {
+      createNodeMock: ({ props }) => {
+        const id = [(props as { style?: unknown }).style]
+          .flat(4)
+          .map((one) => (one as { testID?: string } | undefined)?.testID)
+          .find(Boolean);
+        const [where, part = ""] = (id ?? "").split("-");
+        return viewAt(() => (where === "player" ? REST[part] : PAGE[part]));
+      },
+    });
+  });
+  carry.setPlayerInFront(true);
+  player.off = [];
+});
+afterEach(async () => {
+  await act(async () => {
+    tree.unmount();
+    for (const key of flights.get().keys()) endFlight(key);
+  });
+  mock.timers.reset();
+});
+
+test("the cover, song and album leave from where the closing player has them", async () => {
+  const key = (await tap())!;
+  assert.equal(album.albumFlight.get().trackId, "7");
+  // The page takes a moment, and the player is already on its way down.
+  player.down = 90;
+  await draw("entry-1", key);
+  await decoded();
+  const { cover, title } = flights.get().get(key)!.parts;
+  assert.equal(cover!.tookOff!.get().top, REST["cover"]!.top + 90);
+  assert.equal(title!.tookOff!.get().top, REST["title"]!.top + 90);
+  assert.equal(player.off.at(-1), true, "the mini player keeps its own cover");
+  await pass(720);
+  assert.equal(aloft(), 0, "landed, there is nothing left to send home");
+  assert.equal(player.off.at(-1), false);
+});
+
+test("Now Playing opened again half way takes them back", async () => {
+  const key = (await tap())!;
+  await draw("entry-1", key);
+  await decoded();
+  await pass(300);
+  assert.equal(album.albumFlightAloft(), true);
+  await act(async () => {
+    for (const listener of player.opening) listener();
+  });
+  assert.equal(album.albumFlightAloft(), false);
+  assert.ok(Math.abs(flights.get().get(key)!.turned.get() - 300 / 720) < 1e-9);
+  await pass(300);
+  assert.equal(aloft(), 0);
+});
+
+test("Back half way takes the page away and sends them down to the player", async () => {
+  const key = (await tap())!;
+  await draw("entry-1", key);
+  await decoded();
+  await pass(300);
+  await draw("entry-1");
+  assert.equal(flights.get().get(key)?.towards, "from");
+  await pass(300);
+  assert.equal(aloft(), 0);
+});
+
+test("a page scrolled or covered on the way has them there at once; one leaving doesn't", async () => {
+  const key = (await tap())!;
+  await draw("entry-1", key);
+  await decoded();
+  await pass(300);
+  await act(async () => flight.settleFlight(key));
+  assert.equal(aloft(), 0);
+  assert.equal(player.off.at(-1), false);
+});
+
+test("nothing flies while the player isn't in front, for another song, or with Remove animations", async () => {
+  assert.equal(await tap("entry-2"), undefined);
+  carry.setPlayerInFront(false);
+  assert.equal(await tap(), undefined);
+  carry.setPlayerInFront(true);
+  phone.scale = 0;
+  assert.equal(await tap(), undefined);
+  assert.equal(aloft(), 0);
+});
+
+test("the album's name stays out of the flights to Lyrics and Share Song", () => {
+  assert.deepEqual(Object.keys(carry.playerParts()), ["cover", "title"]);
+});

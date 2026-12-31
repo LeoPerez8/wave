@@ -50,6 +50,7 @@ const [library] = await loadWithStubs<[typeof import("../library/routes.ts")]>(
   [libraryUrl],
   stubImports([libraryUrl], /^(@wave\/core|react)$/, {
     "@/lib/timingRouter": { router: routerStub },
+    "@/motion/pageFlight": { withFlight: "(query) => query" },
     "@/nowPlaying/sheet": { revealNowPlayingLink: revealStub },
     "@wave/client/externalStore": {
       makeExternalStore:
@@ -62,6 +63,7 @@ const [yt] = await loadWithStubs<[typeof import("../ytmusic/routes.ts")]>(
   [ytUrl],
   stubImports([ytUrl], /^(@wave\/core|react)$/, {
     "@/lib/timingRouter": { router: routerStub },
+    "@/motion/pageFlight": { withFlight: "(query) => query" },
     "@/library/routes": {
       ...routesStub,
       pushOrUncover: `(href, underneath) => globalThis.__covered.events.push(underneath ? "uncovers" : "push " + href)`,
