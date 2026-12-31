@@ -3,8 +3,26 @@ package expo.modules.wavenative.launch
 import kotlin.math.PI
 import kotlin.math.cos
 
-/** The logo on the splash: its centre in the window, and one splash dp, both in px. */
-internal data class SplashLogo(val centreX: Float, val centreY: Float, val dp: Float)
+/** The logo on the splash: its centre in the window, and one dp of its own (of 288 across), in px. */
+internal data class SplashLogo(val centreX: Float, val centreY: Float, val dp: Float) {
+  companion object {
+    /** The splash icon's side, in its own dp (Core's `LAUNCH_LOGO.size`). */
+    const val ICON_DP = 288f
+    /** Android's icon view is 192 dp, or 160 on a background of its own; one this large isn't its. */
+    private const val LARGEST_VIEW_DP = 240f
+
+    /**
+     * From the splash's icon view, in px. From Android 12 to 16 the splash draws the icon as an
+     * adaptive icon's layer, [drawn] times as large as the view and masked by it, so the view's
+     * size alone reads as a smaller logo. Null for a view that isn't Android's, whose scale isn't
+     * known.
+     */
+    fun of(left: Int, top: Int, width: Int, height: Int, density: Float, drawn: Float): SplashLogo? {
+      if (width <= 0 || width != height || width > LARGEST_VIEW_DP * density) return null
+      return SplashLogo(left + width / 2f, top + height / 2f, width * drawn / ICON_DP)
+    }
+  }
+}
 
 /** The mini player's pill in the window, in px. */
 internal data class PillBox(val left: Float, val top: Float, val width: Float, val height: Float)

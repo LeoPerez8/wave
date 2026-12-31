@@ -2,6 +2,7 @@ package expo.modules.wavenative.launch
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,6 +24,31 @@ class OpeningWaveTest {
     assertEquals(416f + 0.07f * OpeningWave.LOGO_SCALE, still.y(top = false, along = -0.76f), 0.01f)
     // Half a sweep later the crest is half a wave to the left, so a trough is there.
     assertEquals(416f - 0.07f * OpeningWave.LOGO_SCALE, at(0f, sweep = 0.5f).y(top = true, along = -0.6f), 0.01f)
+  }
+
+  /**
+   * At 3 px a dp: Android draws the 288 dp icon half as large again as the view it gives it, 192 dp
+   * wide, or 160 dp on a background of its own.
+   */
+  @Test
+  fun theLogoIsAsLargeAsTheSplashDrawsIt() {
+    val plain = SplashLogo.of(left = 252, top = 912, width = 576, height = 576, density = 3f, drawn = 1.5f)!!
+    assertEquals(540f, plain.centreX, 0f)
+    assertEquals(1200f, plain.centreY, 0f)
+    assertEquals(3f, plain.dp, 0.001f)
+    // End to end, round caps and all: the 80 dp Core lets the logo reach, not two thirds of it.
+    val lines = OpeningWave.lines(0f, plain, pill, 0f)
+    assertEquals(444f, 2 * lines.half + lines.stroke, 1f)
+    val onGround = SplashLogo.of(left = 300, top = 960, width = 480, height = 480, density = 3f, drawn = 1.5f)!!
+    assertEquals(2.5f, onGround.dp, 0.001f)
+  }
+
+  @Test
+  fun anIconViewAndroidDoesNotMakeIsNoLogoToStartFrom() {
+    assertNull(SplashLogo.of(0, 0, width = 0, height = 0, density = 3f, drawn = 1.5f))
+    assertNull(SplashLogo.of(0, 0, width = 576, height = 300, density = 3f, drawn = 1.5f))
+    // The whole icon in its view: not drawn larger than it, so its scale isn't known.
+    assertNull(SplashLogo.of(0, 0, width = 864, height = 864, density = 3f, drawn = 1.5f))
   }
 
   @Test

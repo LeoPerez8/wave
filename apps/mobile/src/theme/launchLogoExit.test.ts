@@ -44,6 +44,6 @@ describe("OpeningWave.kt", () => {
     assert.equal(constant("CREST_BOTTOM"), LOGO_WAVES.crestX.bottom);
     const scale = launchLogoWaves().top.stroke / LOGO_WAVES.stroke;
     assert.ok(Math.abs(constant("LOGO_SCALE") - scale) < 0.01, `the logo's scale is ${scale}`);
-    assert.equal(constants("OpeningWaveMotion.kt")("ICON_DP"), LAUNCH_LOGO.size);
+    assert.equal(constant("ICON_DP"), LAUNCH_LOGO.size);
   });
 });
