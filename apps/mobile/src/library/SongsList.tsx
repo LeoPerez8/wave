@@ -268,8 +268,20 @@ function PagedSongList({
     </View>
   );
 
+  const findFailed = hasFindQuery(find.query) && findTexts === null && findTextsState === "error";
+
   return (
-    <FindFrame find={find} of="songs">
+    <FindFrame
+      find={find}
+      of="songs"
+      note={
+        <LibraryReadNote
+          queryKey="songFindTexts"
+          state={findFailed ? "error" : "ready"}
+          list="songMatches"
+        />
+      }
+    >
       <SongList
         {...listProps}
         {...findableSongListProps(find, spine, bottomInset, sort)}
@@ -291,9 +303,6 @@ function PagedSongList({
         ListHeaderComponent={
           <SpineHead spine={spine}>
             <FindHead find={find} header={header} of="songs" />
-            {hasFindQuery(find.query) && findTexts === null && findTextsState === "error" && (
-              <LibraryReadNote queryKey="songFindTexts" state="error" list="songMatches" />
-            )}
           </SpineHead>
         }
       />

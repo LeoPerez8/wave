@@ -345,7 +345,24 @@ export function GenreSongList({
   const source = useCallback((id: number) => songsListEntry(id, pages.rowOf(id)), [pages]);
 
   return (
-    <FindFrame find={find} of="genre">
+    <FindFrame
+      find={find}
+      of="genre"
+      note={
+        <LibraryReadNote
+          queryKey={textsQuery.key}
+          state={findFailed ? "error" : "ready"}
+          list="songMatches"
+          onRetry={() => {
+            if (findTextsState === "error") retryLibraryQuery(textsQuery.key);
+            if (whole === null) {
+              setOrderFailed(null);
+              readWhole();
+            }
+          }}
+        />
+      }
+    >
       <SongList
         {...listProps}
         {...findableSongListProps(find, spine, bottomInset, `${sort.key}:${sort.descending}`)}
@@ -375,20 +392,6 @@ export function GenreSongList({
                 />
               }
             />
-            {findFailed && (
-              <LibraryReadNote
-                queryKey={textsQuery.key}
-                state="error"
-                list="songMatches"
-                onRetry={() => {
-                  if (findTextsState === "error") retryLibraryQuery(textsQuery.key);
-                  if (whole === null) {
-                    setOrderFailed(null);
-                    readWhole();
-                  }
-                }}
-              />
-            )}
           </SpineHead>
         }
       />
