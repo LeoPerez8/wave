@@ -47,8 +47,8 @@ export interface TabSwitchStep<T extends string> {
   /** The tab to switch to now, or null to send nothing. */
   readonly send: T | null;
   /**
-   * A tapped tab arriving, and the one it replaced: what the entry motion
-   * slides from. Null for anything else (a launch, Back, a link, a tap).
+   * A tapped tab arriving, and the one it replaced: for
+   * Search's glyph, which flies as its tab opens or closes. Null for anything else (a launch, Back, a link, a tap).
    */
   readonly enter: { readonly from: T; readonly to: T } | null;
   /**

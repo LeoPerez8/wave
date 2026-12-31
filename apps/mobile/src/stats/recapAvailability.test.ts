@@ -43,28 +43,22 @@ test("a Recap discovered during a visit is shown on the first render after resta
     client.detach();
   };
   const first = session();
-  const visit = startHomeRecap({ available: first.get(), dismissed: [], visible: true });
+  const visit = startHomeRecap({ available: first.get(), dismissed: [] });
   await refresh(first);
   assert.equal(
     homeRecapVisibility(visit, { visible: true, available: first.get(), dismissed: [] }).period,
     null,
   );
   const restarted = session();
-  assert.deepEqual(
-    startHomeRecap({ available: restarted.get(), dismissed: [], visible: true }).period,
-    {
-      kind: "year",
-      year: 2025,
-    },
-  );
-  assert.equal(
-    startHomeRecap({ available: restarted.get(), dismissed: ["2025"], visible: true }).period,
-    null,
-  );
+  assert.deepEqual(startHomeRecap({ available: restarted.get(), dismissed: [] }).period, {
+    kind: "year",
+    year: 2025,
+  });
+  assert.equal(startHomeRecap({ available: restarted.get(), dismissed: ["2025"] }).period, null);
   answer = [];
   await refresh(restarted);
   assert.equal(
-    startHomeRecap({ available: session().get(), dismissed: [], visible: true }).period,
+    startHomeRecap({ available: session().get(), dismissed: [] }).period,
     null,
     "an empty refresh replaces previously discovered availability for the next launch",
   );

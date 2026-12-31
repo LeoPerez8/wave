@@ -9,7 +9,6 @@ import {
   longListBurstPace,
   startHomeRecap,
   parseRecapId,
-  type HomeRecap,
   type LibraryQueryTraits,
   type RecapPeriod,
   type RecapGenre,
@@ -18,10 +17,10 @@ import {
 } from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { useCallback, useEffect, useState } from "react";
 
 import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
+import { settledOrAway } from "@/lib/backgroundWork";
 import type { LibraryStoreError } from "@/library/LibraryStore";
 import {
   libraryQuery,
@@ -36,7 +35,7 @@ import { playHistoryVersion } from "@/playback/PlayHistory";
 import { useScreenSight } from "@/lib/screenSight";
 
 import { getDismissedRecaps } from "./dismissedRecaps";
-import { knownRecaps, useRecapAvailability } from "./recapAvailabilityLive";
+import { knownRecaps, onKnownRecaps, useRecapAvailability } from "./recapAvailabilityLive";
 import { preparedRecap } from "./preparedRecap";
 import { Stats, type ArtistStats, type LoadedRecap, type Ranked, type StatsSong } from "./Stats";
 
@@ -211,44 +210,35 @@ export const useTopArtists = (
 /** Every period with a Recap, newest first, or undefined while it first loads. */
 export const useRecaps = useRecapAvailability;
 
-/** Home adopts new availability only when it becomes visible, keeping this visit's layout. */
+/**
+ * The Recap Home's card announces. A new one is taken only while Home is out of sight, once the
+ * switch or push that hid it has settled, so Home shows with it from its first frame and never
+ * moves for it while in sight (#3358).
+ */
 export const useRecapToAnnounce = (): RecapPeriod | null => {
   const sight = useScreenSight();
-  const readVisible = useCallback(
-    () => sight.visible() && AppState.currentState === "active",
-    [sight],
+  const [announced, setAnnounced] = useState(() =>
+    startHomeRecap({ available: knownRecaps(), dismissed: getDismissedRecaps() }),
   );
-  // Whether Home is in sight changes on every visit; only the period it
-  // announces is drawn, so only that is state (#1439).
-  const [first] = useState(() =>
-    startHomeRecap({
-      available: knownRecaps(),
-      dismissed: getDismissedRecaps(),
-      visible: readVisible(),
-    }),
-  );
-  const announcement = useRef<HomeRecap>(first);
-  const [period, setPeriod] = useState(first.period);
   useEffect(() => {
     const update = () => {
-      const input = {
-        visible: readVisible(),
-        available: knownRecaps(),
-        dismissed: getDismissedRecaps(),
-      };
-      const next = homeRecapVisibility(announcement.current, input);
-      announcement.current = next;
-      setPeriod(next.period);
+      const visible = sight.visible();
+      if (visible || !settledOrAway.settled()) return;
+      // The same Recap keeps the same state, so Home isn't drawn for it (#1439).
+      setAnnounced((shown) =>
+        homeRecapVisibility(shown, {
+          visible,
+          available: knownRecaps(),
+          dismissed: getDismissedRecaps(),
+        }),
+      );
     };
-    const stop = sight.subscribe(update);
-    const activity = AppState.addEventListener("change", update);
-    update();
+    const stops = [sight.subscribe(update), settledOrAway.subscribe(update), onKnownRecaps(update)];
     return () => {
-      stop();
-      activity.remove();
+      for (const stop of stops) stop();
     };
-  }, [sight, readVisible]);
-  return period;
+  }, [sight]);
+  return announced.period;
 };
 
 /**

@@ -361,9 +361,9 @@ export const timingJsBlock = session.jsBlock;
 /**
  * The transition's motion started at [atMs], the UI frame's time it started on (a worklet's
  * frame timestamp): its UI frames are counted apart from then, as its motion's ("its motion
- * missed", #1536). For a motion that waits for the screen's first frame (a tab's slide).
+ * missed", #1536). For a motion that waits for the screen's first frame (a held row's menu).
  */
-export const timingMotionStarted = (id: number, atMs: number): void => {
+const timingMotionStarted = (id: number, atMs: number): void => {
   try {
     WaveAppLog?.markTimingFrames?.(id, atMs);
   } catch {

@@ -20,7 +20,7 @@ const at = (month: number, day = 1, h = 0, minute = 0) =>
 const announcementOnOpening = (
   available: readonly RecapPeriod[] | undefined,
   dismissed: readonly string[],
-) => startHomeRecap({ available, dismissed, visible: true }).period;
+) => startHomeRecap({ available, dismissed }).period;
 
 test("bounded listening pages preserve all Core availability without a whole-history statement", async () => {
   const fixture = await createFastAgainFixture();
@@ -176,7 +176,7 @@ test("shared availability and announcements follow actual threshold, dismissed, 
     const id = Effect.runSync(replay.store.recordPlay(history));
     replay.at(at(10));
     const client = replay.attach(true);
-    let home = startHomeRecap({ available: replay.get(), dismissed: [], visible: true });
+    let home = startHomeRecap({ available: replay.get(), dismissed: [] });
     assert.equal(home.period, null, "the pending check reserves no card");
     await replay.drain();
     assert.deepEqual(replay.get(), []);

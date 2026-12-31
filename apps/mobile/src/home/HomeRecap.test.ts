@@ -127,3 +127,16 @@ test("tap and screen reader activation send the card off and open the stories, o
   assert.equal(opened.length, 4);
   act(() => renderer.unmount());
 });
+
+// The slot of an empty Home measured 0: kept, it opened from there and pushed Home down (#3358).
+test("a Recap arriving gets a slot of its own, which has no height to open from", () => {
+  let renderer!: ReactTestRenderer;
+  const slot = () => renderer.root.find((node) => (node.type as unknown) === "slot");
+  act(() => {
+    renderer = create(createElement(HomeRecap, { period: null }));
+  });
+  const empty = slot();
+  act(() => renderer.update(createElement(HomeRecap, { period })));
+  assert.notEqual(slot(), empty);
+  act(() => renderer.unmount());
+});

@@ -13,7 +13,6 @@ import {
   type ComponentProps,
 } from "react";
 import { View } from "react-native";
-import Animated from "react-native-reanimated";
 
 import { BACKDROP, ChromeProvider } from "@/chrome/chrome";
 import { TabBar } from "@/chrome/TabBar";
@@ -43,29 +42,28 @@ const TABS = Object.entries(TAB_PATH) as [TabBarTab, (typeof TAB_PATH)[TabBarTab
  * The tabs the owner arranged (Home, then any of Library, the Library's
  * sections and Search) under the floating glass chrome. The screens sit in
  * the backdrop the glass shows through; the tab bar and mini player float
- * over it as siblings, so the glass never has to draw itself. A tapped switch
- * slides the new screen in from the tapped tab's side; the chrome stays put.
- * Rapid taps settle on the last tab tapped (`useTabSwitches`). Visited tabs
+ * over it as siblings, so the glass never has to draw itself. A tapped tab
+ * shows at once (`useTabEntry`); the chrome stays put. Rapid taps settle on the last tab tapped (`useTabSwitches`). Visited tabs
  * stay mounted while hidden, the latest ones on the bar (`useKeptTabs`), so
  * coming back finds their nested route and scroll position as they were.
  *
  * Memoized, and the route is followed by `FollowTab` below it: expo-router
  * renders a layout's route on every navigation, so a tab switch would render
  * the layout and everything it hands its children. The layout renders only
- * when the kept tabs, the bar or the entry motion change (#1486).
+ * when the kept tabs or the bar change (#1486).
  */
 export default memo(function TabsLayout() {
   useRenderCount("TabsLayout");
   useRenderCost("TabsLayout");
   const bar = useTabBar();
-  const entry = useTabEntry();
-  const switches = useTabSwitches(entry.enter, TAB_SCREENS.uiSwitch, !!nativeTabs);
+  const enter = useTabEntry();
+  const switches = useTabSwitches(enter, TAB_SCREENS.uiSwitch, !!nativeTabs);
   const [kept, setKept] = useState<readonly TabBarTab[]>(NONE_KEPT);
   const [attached, setAttached] = useState<readonly TabBarTab[]>(NONE_KEPT);
   return (
     <>
       <FollowTab bar={bar} shown={switches.shown} onKept={setKept} onAttached={setAttached} />
-      <TabsShown kept={kept} attached={attached} entryStyle={entry.style} onTabTap={switches.tap} />
+      <TabsShown kept={kept} attached={attached} onTabTap={switches.tap} />
     </>
   );
 });
@@ -122,8 +120,6 @@ type TabsShownProps = {
   kept: readonly TabBarTab[];
   /** The kept tabs the UI thread switches (`useAttachedTabs`). */
   attached: readonly TabBarTab[];
-  /** The tab screens' entry motion (`useTabEntry`). */
-  entryStyle: ReturnType<typeof useTabEntry>["style"];
   onTabTap: ComponentProps<typeof TabBar>["onTabTap"];
 };
 
@@ -133,12 +129,7 @@ type TabsShownProps = {
  * did (#1439). The navigator's route reads are remembered at the root
  * (`useRememberedPathReads`, #1486, #1606).
  */
-const TabsShown = memo(function TabsShown({
-  kept,
-  attached,
-  entryStyle,
-  onTabTap,
-}: TabsShownProps) {
+const TabsShown = memo(function TabsShown({ kept, attached, onTabTap }: TabsShownProps) {
   useRenderCount("TabsShown");
   const background = useThemeColor("background");
   const renderTabs = useMemo(() => renderTabScreens(kept, TAB_SCREENS, attached), [kept, attached]);
@@ -147,9 +138,7 @@ const TabsShown = memo(function TabsShown({
     <ChromeProvider tabBar>
       <Tabs style={{ flex: 1, backgroundColor: background }}>
         <View nativeID={BACKDROP.tabs} collapsable={false} className="flex-1">
-          <Animated.View style={[{ flex: 1 }, entryStyle]}>
-            <TabSlot detachInactiveScreens={TAB_SCREENS.detach} renderFn={renderTabs} />
-          </Animated.View>
+          <TabSlot detachInactiveScreens={TAB_SCREENS.detach} renderFn={renderTabs} />
         </View>
         {/* Declares every tab; the visible triggers, those on the bar, live in TabBar. */}
         <TabList style={{ display: "none" }}>
