@@ -76,13 +76,15 @@ import { useRenderCost } from "@/lib/renderCost";
 import { usePositions } from "@/lib/usePositions";
 import { useFlightRows } from "@/catalog/albumOpening";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
+import { leastPlaylistHead } from "@/catalog/playlistHeadHeight";
 import { QuietFooter } from "@/catalog/QuietFooter";
 import { QuietState } from "@/catalog/QuietState";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { useLocalisation } from "@/localisation/localisation";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { useChromeInset } from "@/chrome/chrome";
-import { useCurrentPath } from "@/library/routes";
+import { useOverlayHeaderHeight } from "@/components/ScreenHeader";
+import { currentPath } from "@/library/routes";
 import { playPlaylist } from "@/playback/actions";
 import { openTrackActions, openUnsearchedActions, type MenuOptions } from "@/playback/ActionsMenu";
 import type { ActionItems, TrackItem } from "@/playback/actionTargets";
@@ -102,7 +104,13 @@ import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 import { explainUnavailable, openUnavailableEntryActions } from "./UnavailableEntry";
 import type { PlaylistEntryRow, SongRow } from "@wave/client";
 import { useDragSelectPreview } from "./dragSelectPreview.ts";
-import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
+import {
+  entryText,
+  FIND_FIELD_HEIGHT,
+  FindFrame,
+  FindHead,
+  useFindInLegendList,
+} from "./FindInPlaylist";
 import { PlaylistPill } from "./PlaylistPill";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
 import { useSpineEntries } from "./useSpine";
@@ -256,7 +264,7 @@ function Grip({ height, children }: { height: number; children: ReactNode }) {
  * The playlist's first song-list item: a route into the song-only add search.
  * Its plus sits on an empty song cover, so the tile keeps the songs' rhythm.
  */
-function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }) {
+function AddSongsTile({ playlistId }: { playlistId: number }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const secondary = useThemeColor("secondary");
@@ -264,7 +272,7 @@ function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }
     <Press
       accessibilityRole="button"
       accessibilityLabel={strings.playlists.addSongs}
-      onPress={() => router.push(playlistAddSongsPath(from, playlistId))}
+      onPress={() => router.push(playlistAddSongsPath(currentPath(), playlistId))}
     >
       <View
         className="flex-row items-center"
@@ -498,7 +506,6 @@ export function PlaylistItems({
 }: PlaylistSongs) {
   const { strings } = useLocalisation();
   useRenderCost("PlaylistItems");
-  const path = useCurrentPath();
   const read = items ?? NO_ITEMS;
   const members = shownMembers ?? NO_MEMBERS;
   const bottomInset = useChromeInset();
@@ -738,9 +745,20 @@ export function PlaylistItems({
   // Under the screen, it waits for the flight that opens the page: the first frame is what shows.
   const flight = usePageFlight();
   const landed = useFlightLanded(flight);
-  // The head's cover and its lines take the window's width at least.
-  const footReady = landed || windowWidth + shown.length * rowHeight < windowHeight;
-  const { rows: openingRows, release } = useFlightRows(flight, windowWidth);
+  // The least the page draws over its songs.
+  const above =
+    useOverlayHeaderHeight() +
+    (find.pinned ? FIND_FIELD_HEIGHT : 0) +
+    leastPlaylistHead(windowWidth) +
+    (abilities.addSongs && playlistId !== null ? rowHeight : 0);
+  const footReady = landed || above + shown.length * rowHeight < windowHeight;
+  const { rows: openingRows, release } = useFlightRows(
+    flight,
+    above,
+    // Under the songs, the quiet state and the suggestions.
+    shown.length + 2,
+    () => rowHeight,
+  );
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
     recommendationsTop.set(recommending && lead > 0 ? suggestionsTop : Number.POSITIVE_INFINITY);
@@ -1155,24 +1173,11 @@ export function PlaylistItems({
           of="playlist"
         />
         {abilities.addSongs && playlistId !== null && found === null && (
-          <MotionSlot>
-            {!selecting && <AddSongsTile playlistId={playlistId} from={path} />}
-          </MotionSlot>
+          <MotionSlot>{!selecting && <AddSongsTile playlistId={playlistId} />}</MotionSlot>
         )}
       </CompactTitleHead>
     ),
-    [
-      onHeadLayout,
-      find,
-      head,
-      quiet,
-      skeletons,
-      abilities.addSongs,
-      found,
-      selecting,
-      playlistId,
-      path,
-    ],
+    [onHeadLayout, find, head, quiet, skeletons, abilities.addSongs, found, selecting, playlistId],
   );
   const nativeItems = nativeRows ? keptRows(shown) : undefined;
   if (PlaylistDetailViewport && nativeItems !== undefined && playlistId !== null) {

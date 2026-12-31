@@ -39,7 +39,7 @@ import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
 import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, FOOTNOTE_LINE, grid, twoLineRowHeight } from "@/catalog/grid";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
 import { CompactTitleHead, useCompactTitleList } from "@/components/CompactTitle";
@@ -89,7 +89,13 @@ import {
 } from "./ArtistTabs";
 import { ArtistTabSwipe } from "./ArtistTabSwipe";
 import { useFavoriteWithoutFileVideos } from "./favorites";
-import { entryText, FindField, NoMatch, useFindInLegendList } from "./FindInPlaylist";
+import {
+  entryText,
+  FIND_FIELD_HEIGHT,
+  FindField,
+  NoMatch,
+  useFindInLegendList,
+} from "./FindInPlaylist";
 import { LibraryAlbumCard } from "./LibraryAlbumCard";
 import { discographyCardDetail, ytDiscographyKind } from "./discographyCardDetail";
 import { openAlbum, openArtistSongs } from "./routes";
@@ -186,6 +192,14 @@ const shelfRowHeight = (fontScale: number): number =>
   CELL * 1.5 +
   Math.ceil(((22 + 18) * Math.max(1, fontScale)) / CELL) * CELL +
   SHELF_GAP;
+
+/** The head's tab bar: its tabs' touch target and the gap under them. */
+const ARTIST_TAB_BAR = CELL * 6.5;
+/** The least the slots that measure themselves on Home take: their link's target, then their lines. */
+const LEAST_SLOT: { readonly [type: string]: number | undefined } = {
+  librarySummary: CELL * 2 + CELL * 6 + FOOTNOTE_LINE,
+  find: CELL * 6 + CELL * 3 + FIND_FIELD_HEIGHT,
+};
 
 const cellKey = (cell: AlbumCell): string =>
   cell.kind === "library" ? `album-${cell.album.id}` : `yt-${cell.album.browseId}`;
@@ -381,7 +395,6 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const findInArtist = useFindInLegendList(list, tabPlay, entryText, true, true);
   const { found } = findInArtist;
   const { scroll, scrollRef, listProps } = useListScroll(findInArtist.initialOffset);
-  const { rows: openingRows, release } = useFlightRows(usePageFlight(), heroPhoto(width).height);
   // The head stays while Find narrows: the list opens at its top, and the name is the title.
   useCompactTitleList({ list, find: null, scroll });
   const view = useMemo(
@@ -701,6 +714,17 @@ export function ArtistTabsList<S extends ArtistPageSong>({
             )
           : undefined,
     [shelfHeight, similarRow, fontScale],
+  );
+  const { rows: openingRows, release } = useFlightRows(
+    usePageFlight(),
+    heroPhoto(width).height + ARTIST_TAB_BAR,
+    items.length,
+    (index) => {
+      const item = items[index]!;
+      return item.type === "song"
+        ? twoLineRowHeight(fontScale)
+        : (slotSize(item) ?? LEAST_SLOT[item.type] ?? 0);
+    },
   );
 
   return (

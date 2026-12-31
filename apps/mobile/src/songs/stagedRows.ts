@@ -25,6 +25,18 @@ export interface OpeningRows {
   readonly drawn?: (() => void) | undefined;
 }
 
+/** How many of [count] rows, each at least [heightOf] its place tall, fill [room] dp: one at least. */
+export const rowsFilling = (
+  room: number,
+  count: number,
+  heightOf: (index: number) => number,
+): number => {
+  let rows = Math.min(1, count);
+  for (let filled = rows && heightOf(0); rows < count && filled < room; rows++)
+    filled += heightOf(rows);
+  return rows;
+};
+
 /** [opening]'s rows, a few a frame, and once it no longer holds them the rest in one. */
 const openingMounts = ({ first, most, holds }: OpeningRows, count: number): number[] => {
   const shown = Math.min(count, most);

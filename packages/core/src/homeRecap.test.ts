@@ -18,12 +18,9 @@ test("mobile Home ignores months, including December released after the year in 
   const stored = storedKnownRecaps([previous, december, year, september]);
   const available = parseKnownRecaps(stored, new Date(2027, 0, 1).getTime());
   assert.deepEqual(available, [previous, december, year, september]);
-  assert.equal(
-    startHomeRecap({ available: [september, december], dismissed: [], visible: true }).period,
-    null,
-  );
-  assert.deepEqual(startHomeRecap({ available, dismissed: [], visible: true }).period, year);
-  assert.equal(startHomeRecap({ available, dismissed: ["2026"], visible: true }).period, null);
+  assert.equal(startHomeRecap({ available: [september, december], dismissed: [] }).period, null);
+  assert.deepEqual(startHomeRecap({ available, dismissed: [] }).period, year);
+  assert.equal(startHomeRecap({ available, dismissed: ["2026"] }).period, null);
 });
 
 test("a cached year from an earlier release waits for local midnight on December 17", () => {
@@ -43,57 +40,46 @@ test("stored availability preserves yearly and monthly Recaps and distinguishes 
   }
 });
 
-test("a Recap found during a Home visit waits until Home is shown again", () => {
-  const first = startHomeRecap({ available: undefined, dismissed: [], visible: true });
+test("a Recap found during a Home visit waits until Home is out of sight, and is there on return", () => {
+  const first = startHomeRecap({ available: undefined, dismissed: [] });
   assert.equal(first.period, null);
-  const answered = homeRecapVisibility(first, {
-    visible: true,
-    available: [year],
-    dismissed: [],
-  });
+  const input = { available: [year], dismissed: [] };
+  const answered = homeRecapVisibility(first, { ...input, visible: true });
   assert.equal(answered.period, null);
-  const hidden = homeRecapVisibility(answered, {
-    visible: false,
-    available: [year],
-    dismissed: [],
-  });
-  assert.equal(hidden.period, null);
-  const returned = homeRecapVisibility(hidden, {
-    visible: true,
-    available: [year],
-    dismissed: [],
-  });
-  assert.deepEqual(returned.period, year);
+  const hidden = homeRecapVisibility(answered, { ...input, visible: false });
+  assert.deepEqual(hidden.period, year, "in place before Home shows again");
+  assert.equal(homeRecapVisibility(hidden, { ...input, visible: true }), hidden);
 });
 
-test("a known Recap shows on opening and stays put until the next visit", () => {
-  const first = startHomeRecap({ available: [year], dismissed: [], visible: true });
+test("a Recap learned too late for the return doesn't come in over a Home on screen", () => {
+  const hidden = homeRecapVisibility(startHomeRecap({ available: undefined, dismissed: [] }), {
+    visible: false,
+    available: undefined,
+    dismissed: [],
+  });
+  assert.equal(
+    homeRecapVisibility(hidden, { visible: true, available: [year], dismissed: [] }).period,
+    null,
+  );
+});
+
+test("a known Recap shows on opening and stays put while Home is in sight", () => {
+  const first = startHomeRecap({ available: [year], dismissed: [] });
   assert.deepEqual(first.period, year);
   const nextYear: RecapPeriod = { kind: "year", year: 2027 };
-  const updated = homeRecapVisibility(first, {
-    visible: true,
-    available: [nextYear, year],
-    dismissed: [],
-  });
+  const input = { available: [nextYear, year], dismissed: [] };
+  const updated = homeRecapVisibility(first, { ...input, visible: true });
   assert.deepEqual(updated.period, year);
-  const hidden = homeRecapVisibility(updated, {
-    visible: false,
-    available: [nextYear, year],
-    dismissed: [],
-  });
-  assert.deepEqual(
-    homeRecapVisibility(hidden, { visible: true, available: [nextYear, year], dismissed: [] })
-      .period,
-    nextYear,
-  );
+  assert.deepEqual(homeRecapVisibility(updated, { ...input, visible: false }).period, nextYear);
 });
 
 test("a pending or empty answer has no card, including on a later visit", () => {
-  assert.equal(startHomeRecap({ available: [], dismissed: [], visible: true }).period, null);
-  const hidden = homeRecapVisibility(
-    startHomeRecap({ available: undefined, dismissed: [], visible: true }),
-    { visible: false, available: undefined, dismissed: [] },
-  );
+  assert.equal(startHomeRecap({ available: [], dismissed: [] }).period, null);
+  const hidden = homeRecapVisibility(startHomeRecap({ available: undefined, dismissed: [] }), {
+    visible: false,
+    available: undefined,
+    dismissed: [],
+  });
   assert.equal(
     homeRecapVisibility(hidden, { visible: true, available: undefined, dismissed: [] }).period,
     null,
@@ -101,28 +87,23 @@ test("a pending or empty answer has no card, including on a later visit", () => 
 });
 
 test("only dismissing the year removes it on return and after restart", () => {
-  const hidden = homeRecapVisibility(
-    startHomeRecap({ available: [year], dismissed: [], visible: true }),
-    { visible: false, available: [year], dismissed: [] },
-  );
+  const hidden = homeRecapVisibility(startHomeRecap({ available: [year], dismissed: [] }), {
+    visible: false,
+    available: [year],
+    dismissed: [],
+  });
   assert.equal(
-    homeRecapVisibility(hidden, { visible: true, available: [year], dismissed: ["2026"] }).period,
+    homeRecapVisibility(hidden, { visible: false, available: [year], dismissed: ["2026"] }).period,
     null,
   );
-  assert.equal(
-    startHomeRecap({ available: [year], dismissed: ["2026"], visible: true }).period,
-    null,
-  );
-  assert.deepEqual(
-    startHomeRecap({ available: [year], dismissed: [], visible: true }).period,
-    year,
-  );
+  assert.equal(startHomeRecap({ available: [year], dismissed: ["2026"] }).period, null);
+  assert.deepEqual(startHomeRecap({ available: [year], dismissed: [] }).period, year);
 });
 
 // Home draws the announced period: a return that announces the same Recap
 // hands back the same one, so Home isn't drawn again for it (#1439).
 test("a return to Home announcing the same Recap keeps the period it had", () => {
-  const first = startHomeRecap({ available: [year], dismissed: [], visible: true });
+  const first = startHomeRecap({ available: [year], dismissed: [] });
   const input = { available: [{ ...year }], dismissed: [] };
   const hidden = homeRecapVisibility(first, { ...input, visible: false });
   const returned = homeRecapVisibility(hidden, { ...input, visible: true });

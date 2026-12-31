@@ -15,6 +15,7 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 /** What a list under test gave Legend List last, and the selection its drag-select steps. */
 interface Seen {
+  flight?: [string, number, number, (index: number) => number];
   extraData?: { readonly rows: object; readonly extraData: object | undefined };
   selection?: ListSelection<unknown>;
 }
@@ -101,12 +102,14 @@ const stubs = {
      export const useLocalisation = () => localisation, currentLocalisation = () => localisation;`,
   ),
   "@/catalog/grid": stubModule(
-    "export const CELL = 4, BODY_LINE = 22, grid = { row: 56, margin: 16, gutter: 8, stateCell: 32 }, twoLineRowHeight = () => 48;",
+    "export const CELL = 4, BODY_LINE = 22, FOOTNOTE_LINE = 18, grid = { row: 56, margin: 16, gutter: 8, stateCell: 32 }, twoLineRowHeight = () => 48;",
   ),
   "@/catalog/rowDrag": stubModule(
     "const none = { drag: null }; export const useDraggedRow = () => {}, useRowDrag = () => none;",
   ),
-  "@/catalog/albumOpening": stubModule("export const useFlightRows = () => ({});"),
+  "@/catalog/albumOpening": stubModule(
+    "const { seen } = globalThis.dragSelectExtraDataTest; export const useFlightRows = (...given) => ((seen.flight = given), {});",
+  ),
   "@/catalog/artistHero": stubModule("export const heroPhoto = () => ({ height: 0 });"),
   "@/motion/rowArrivals": stubModule(
     "const none = { decorateRow: (row) => row, arrivalOf: () => undefined }; export const useRowArrivals = () => none;",
@@ -133,7 +136,7 @@ const stubs = {
   "./FindInPlaylist": stubModule(
     `import { useMemo } from ${react};
      export const FindFrame = "frame", FindHead = "head", FindField = "field", NoMatch = "none";
-     export const entryText = () => null;
+     export const entryText = () => null, FIND_FIELD_HEIGHT = 64;
      export const useFindInList = (shown) =>
        useMemo(() => ({ shown, found: null, query: "", clear: () => {}, openingOffset: 0 }), [shown]);
      export const useFindInLegendList = (_, shown) => useFindInList(shown);`,
@@ -269,6 +272,30 @@ test("the artist page's covers still hear of each check", async () => {
   } finally {
     await act(() => tree?.unmount());
   }
+});
+
+test("an artist's Home gives each slot over its songs the room it takes as it opens (#3358)", async () => {
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(
+      createElement(ArtistTabsList<ArtistPageSong>, {
+        known: { ...KNOWN, popularKnown: true, libraryAlbums: true },
+        head: () => null,
+        context: CONTEXT,
+        entry,
+        yourAlbums: NONE,
+        integrated: false,
+        shows: NONE,
+        target,
+      }),
+    );
+  });
+  const [, , count, heightOf] = seen.flight!;
+  const heights = Array.from({ length: count }, (_, index) => heightOf(index));
+  await act(() => tree?.unmount());
+  // In Library, then Songs with Find: a slot counted as nothing would mount rows too many.
+  assert.ok(heights[0]! > 40 && heights[2]! > 64, String(heights));
+  assert.deepEqual(heights.slice(3), [48, 48, 48]);
 });
 
 const rowItem = (row: string) => (row === "head" ? null : row);

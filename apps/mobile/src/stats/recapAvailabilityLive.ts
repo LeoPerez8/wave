@@ -25,6 +25,14 @@ export const knownRecaps = (): readonly RecapPeriod[] | undefined => {
   return eligible && releasedRecaps(eligible, Date.now());
 };
 
+const knownListeners = new Set<() => void>();
+
+/** Calls [changed] when the player's lasting observer brings another answer to `knownRecaps`. */
+export const onKnownRecaps = (changed: () => void): (() => void) => {
+  knownListeners.add(changed);
+  return () => knownListeners.delete(changed);
+};
+
 const getRecapAvailability = (): Promise<RecapAvailability> => {
   shared ??= appRuntime
     .runPromise(
@@ -63,7 +71,9 @@ export const startRecapAvailability = async (): Promise<void> => {
   observeRecapAvailability(
     cache,
     { get: settledOrAway.settled, subscribe: settledOrAway.subscribe },
-    () => {},
+    () => {
+      for (const changed of knownListeners) changed();
+    },
   );
 };
 

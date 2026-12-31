@@ -127,8 +127,8 @@ const [{ default: TabsLayout }, { useRememberedPathReads }] = await loadWithStub
     `export const TabBar = () => { ${t}.chromeRenders++; return null; };`,
   ),
   "@/chrome/tabEntry": stubModule(
-    `const entry = { style: {}, enter: () => {} };
-       export const useTabEntry = () => entry;`,
+    `const enter = () => {};
+       export const useTabEntry = () => enter;`,
   ),
   // As the app keeps them: every tab visited, the same list while it holds the same tabs.
   "@/chrome/tabScreens": stubModule(

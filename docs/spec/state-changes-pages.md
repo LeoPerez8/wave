@@ -89,10 +89,9 @@ rows and the player.
   Scrolling, a search or the other view puts every part where it was going, because the list has
   moved under it.
 - **Search's glyph flies into the field** and draws its underline, then the placeholder shows. Another
-  tab sends it back. Search is the only tab that doesn't slide in, since its field has to stand still
-  to receive the glyph. The keyboard never waits for it, and words typed meanwhile show at once. The
-  button keeps its own glyph: an empty button would read as Search being gone. A phone measured weak
-  shows Search at once, as it does every tab.
+  tab sends it back. The field stands still to receive it, as every tab shows in its place. The keyboard never waits for it, and words typed meanwhile show at once. The
+  button keeps its own glyph: an empty button would read as Search being gone. On a phone
+  measured weak the glyph stays put.
 - Albums, Artists and Genres fade in whole when their order or view changes, because nearly every row
   is somewhere else. Find and Favorites slide the rows that stay and fade in the ones that come. Albums
   pairs its covers by row, so a narrowed grid mostly fades.
