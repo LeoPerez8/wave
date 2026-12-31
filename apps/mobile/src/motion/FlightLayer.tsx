@@ -16,11 +16,9 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   interpolateColor,
   makeMutable,
-  useAnimatedReaction,
   useAnimatedStyle,
   type SharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
 
 import { Text } from "@/components/Text";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
@@ -29,7 +27,6 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import {
   canCarry,
   dropWaiting,
-  endFlight,
   endLook,
   flightDrawn,
   flights,
@@ -315,17 +312,6 @@ function Ink({
   );
 }
 
-/** Ends a flight a drag leads once its position rests at either end. */
-function EndsAtRest({ flight, progress }: { flight: string; progress: SharedValue<number> }) {
-  useAnimatedReaction(
-    () => progress.get() > 0 && progress.get() < 1,
-    (between, before) => {
-      if (before === true && !between) scheduleOnRN(endFlight, flight);
-    },
-  );
-  return null;
-}
-
 /** Draws the copies above everything, and nothing while none flies. Mounted once, at the root. */
 export function FlightLayer() {
   const all = useSyncExternalStore(flights.subscribe, flights.get);
@@ -340,9 +326,6 @@ export function FlightLayer() {
     >
       {aloft.map(([key, { plan, born, parts, progress, shown, turned }]) => (
         <Fragment key={`${key}:${born}`}>
-          {plan.progress === undefined ? null : (
-            <EndsAtRest flight={key} progress={plan.progress} />
-          )}
           {Object.entries(parts).map(([name, part]) =>
             canCarry(part) ? (
               <Copy
