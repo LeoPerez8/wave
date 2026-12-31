@@ -1,61 +1,121 @@
 import assert from "node:assert/strict";
 import { beforeEach, mock, test } from "node:test";
 
-import { makeQueueHold } from "./queueHold.ts";
+import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+
+const lines: string[] = [];
+Object.assign(globalThis, { __lines: lines });
+const [{ makeQueueHold }] = await loadWithStubs<[typeof import("./queueHold.ts")]>(
+  [import.meta.resolve("./queueHold.ts")],
+  {
+    "@/log/appLog": stubModule(
+      `export const appLog = (_level, _tag, line) => void globalThis.__lines.push(line);`,
+    ),
+  },
+);
 
 beforeEach(() => {
+  lines.length = 0;
   mock.timers.reset();
   mock.timers.enable({ apis: ["setTimeout"] });
 });
 
-const queue = () => {
-  const hold = makeQueueHold();
-  const at = { stops: 0 };
-  hold.stopsBy(() => void at.stops++);
-  return { hold, at, held: () => hold.held.get() };
+const settled = async () => {
+  for (let turn = 0; turn < 10; turn++) await Promise.resolve();
 };
 
-test("the list is held from the tap to the end of its turn, and stopped at each", () => {
-  const { hold, at, held } = queue();
+/** A hold whose picture is taken and faded when the test says. */
+const queue = () => {
+  const hold = makeQueueHold();
+  const did: string[] = [];
+  let faded = () => {};
+  hold.holds(() => void did.push("stop"), {
+    cover: async () => {
+      did.push("cover");
+      return true;
+    },
+    fade: () => {
+      did.push("fade");
+      return new Promise((done) => {
+        faded = done;
+      });
+    },
+    drop: () => void did.push("drop"),
+  });
+  return {
+    hold,
+    did,
+    held: () => hold.held.get(),
+    fades: async () => {
+      faded();
+      await settled();
+    },
+  };
+};
+
+test("the list is held from the tap until the picture has faded off the new order", async () => {
+  const { hold, did, held, fades } = queue();
   hold.ask(true);
-  assert.deepEqual([held(), at.stops], [true, 1]);
-  hold.turn.take();
-  assert.equal(at.stops, 2, "the finger can have flung it before Android knew");
+  assert.deepEqual(did, ["stop", "cover"], "at the tap itself");
+  await settled();
+  await hold.turn.take();
+  assert.deepEqual(did, ["stop", "cover", "stop", "cover"], "it can have been flung meanwhile");
   hold.ask(null);
-  mock.timers.tick(10_000);
+  mock.timers.tick(4_000);
   assert.equal(held(), true);
-  hold.turn.give();
+  void hold.turn.give();
+  assert.equal(did.at(-1), "fade");
+  assert.equal(held(), true);
+  await fades();
   assert.equal(held(), false);
+  assert.match(
+    lines.join(),
+    /^queue order: picture \d+ ms, rows \d+ ms, faded \d+ ms after the tap$/,
+  );
 });
 
 test("a tap that brings no order gives the list back, when it says so or after a while", () => {
-  const { hold, held } = queue();
+  const { hold, did, held } = queue();
   hold.ask(true);
   hold.ask(null);
-  assert.equal(held(), false);
+  assert.deepEqual([held(), did.at(-1)], [false, "fade"]);
   hold.ask(false);
   mock.timers.tick(1_999);
+  assert.deepEqual([held(), did.at(-1)], [true, "cover"]);
+  mock.timers.tick(1);
+  assert.deepEqual([held(), did.at(-1)], [false, "fade"]);
+});
+
+test("a turn whose order never comes to the screen gives the list back", async () => {
+  const { hold, did, held } = queue();
+  await hold.turn.take();
+  mock.timers.tick(4_999);
   assert.equal(held(), true);
   mock.timers.tick(1);
-  assert.equal(held(), false);
+  assert.deepEqual([held(), did.at(-1)], [false, "fade"]);
 });
 
-test("a tap during a turn keeps the list held into its own", () => {
-  const { hold, held } = queue();
+test("a tap during a turn keeps the list held into its own", async () => {
+  const { hold, held, fades } = queue();
   hold.ask(true);
-  hold.turn.take();
+  await hold.turn.take();
+  void hold.turn.give();
   hold.ask(false);
-  hold.turn.give();
+  await fades();
   assert.equal(held(), true);
-  hold.turn.take();
-  hold.turn.give();
+  await hold.turn.take();
+  void hold.turn.give();
+  await fades();
   assert.equal(held(), false);
 });
 
-test("the turn's end gives the list back though the tap is still being worked on", () => {
-  const { hold, held } = queue();
-  hold.ask(true);
-  hold.turn.take();
-  hold.turn.give();
+test("a turn that begins while another's picture fades isn't ended by it", async () => {
+  const { hold, held, fades } = queue();
+  await hold.turn.take();
+  void hold.turn.give();
+  await hold.turn.take();
+  await fades();
+  assert.equal(held(), true);
+  hold.drop();
   assert.equal(held(), false);
 });

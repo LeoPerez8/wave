@@ -98,7 +98,8 @@ import { FLOATING_PILL_ROOM, FloatingPillLook } from "@/components/FloatingPill"
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { MotionGlyph } from "@/motion/MotionGlyph";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
-import { useOrderFade } from "@/motion/useOrderFade";
+import { useCoveredOrder } from "@/motion/useCoveredOrder";
+import { listPicture } from "@/motion/listPicture";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { OrderRow } from "@/motion/OrderRow";
 import { measureRectNow } from "@/motion/measureRect";
@@ -736,17 +737,20 @@ const idsOfMissing = (songs: ReturnType<typeof useMissingSongs>): ReadonlySet<st
   return ids;
 };
 
-/** A row's key in the list: a song's is another in another order ([orderKey], `useOrderFade`). */
-const queueKey = (row: QueueRow, orderKey: (key: string) => string): string =>
+/** A row's key in the list. */
+const queueKey = (row: QueueRow): string =>
   row.kind === "history"
-    ? `history:${orderKey(row.entry.key)}`
+    ? `history:${row.entry.key}`
     : row.kind === "upNext"
-      ? orderKey(row.entry.key)
+      ? row.entry.key
       : // Legend List works out where the second heading pushes this one out only as its key or
         // index changes, and a drag into the section moves that place with neither.
         row.kind === "added"
         ? `added:${row.count}`
         : row.kind;
+
+/** What a row does that neither moves nor fades. */
+const STAYS = { initialValues: {}, animations: {} };
 
 const rowType = (row: QueueRow): QueueRow["kind"] => row.kind;
 
@@ -903,7 +907,6 @@ export const UpNextList = memo(function UpNextList({
   ...pane
 }: UpNextListProps) {
   const reduceMotion = useReducedMotion();
-  const jump = useSharedValue(0);
   const [hold] = useState(makeQueueHold);
   // Before the new order: the shuffle's tap itself holds the list.
   useLayoutEffect(() => {
@@ -911,36 +914,28 @@ export const UpNextList = memo(function UpNextList({
     const stop = askedShuffle.subscribe(() => hold.ask(askedShuffle.get()));
     return () => {
       stop();
-      hold.ask(null);
+      hold.drop();
     };
   }, [visible, hold]);
-  const { rows, orders, turning, whole, enter, leave, inSight, listKey } = useOrderFade(
+  const { rows, orders, turning } = useCoveredOrder(
     useStoreSelector(queueState, listQueue, sameListQueue),
     useUpNextReshuffles(),
-    { moves: visible && !reduceMotion, jump, hold: hold.turn },
+    { moves: visible && !reduceMotion, turn: hold.turn },
   );
   return (
     <UpNextRows
       {...pane}
       queue={rows}
       reshuffles={orders}
-      jump={jump}
       hold={hold}
-      whole={whole}
       turning={turning}
-      enterOrder={enter}
-      leaveOrder={leave}
-      inSight={inSight}
-      orderKey={listKey}
       active={active}
       visible={visible}
     />
   );
 });
 
-type OrderTurn = ReturnType<typeof useOrderFade>;
-
-/** `UpNextList` with the queue it shows, which a reshuffle changes in one go (`useOrderFade`). */
+/** `UpNextList` with the queue it shows, which a reshuffle changes in one go (`useCoveredOrder`). */
 const UpNextRows = memo(function UpNextRows({
   active,
   visible,
@@ -949,27 +944,13 @@ const UpNextRows = memo(function UpNextRows({
   paneTop,
   queue,
   reshuffles,
-  jump,
   hold,
-  whole: listShows,
   turning,
-  enterOrder,
-  leaveOrder,
-  inSight,
-  orderKey,
 }: Required<UpNextListProps> & {
   queue: QueueState;
   reshuffles: number;
-  /** How far the list is from Up Next's start, where a reshuffle scrolls it. */
-  jump: SharedValue<number>;
   hold: QueueHold;
-  /** How much of the list as one view shows. */
-  whole: SharedValue<number>;
   turning: SharedValue<boolean>;
-  enterOrder: OrderTurn["enter"];
-  leaveOrder: OrderTurn["leave"];
-  inSight: OrderTurn["inSight"];
-  orderKey: OrderTurn["listKey"];
 }) {
   const { language, strings } = useLocalisation();
   useRenderCount("UpNextList");
@@ -1191,13 +1172,16 @@ const UpNextRows = memo(function UpNextRows({
       },
     });
 
+  const listView = useRef<ComponentRef<typeof View>>(null);
   useLayoutEffect(
     () =>
-      hold.stopsBy(() =>
-        scheduleOnUI(() => {
-          // A scroll to where it stands ends a fling.
-          scrollTo(scrollRef, 0, scroll.get(), false);
-        }),
+      hold.holds(
+        () =>
+          scheduleOnUI(() => {
+            // A scroll to where it stands ends a fling.
+            scrollTo(scrollRef, 0, scroll.get(), false);
+          }),
+        listPicture(() => listView.current),
       ),
     [hold, scrollRef, scroll],
   );
@@ -1316,7 +1300,6 @@ const UpNextRows = memo(function UpNextRows({
   });
   const turned = use(PagesTurned);
   useNextSong({ active: motion, settled: () => turned.get() === 1, places, songRow });
-  const listView = useRef<ComponentRef<typeof View>>(null);
   const removed = useRemovedCovers({
     entries,
     active: motion,
@@ -1481,10 +1464,6 @@ const UpNextRows = memo(function UpNextRows({
     },
   );
   useAnimatedReaction(
-    () => openStart.get() - scroll.get(),
-    (now) => jump.set(now),
-  );
-  useAnimatedReaction(
     () => backToCurrentSong(scroll.get(), openStart.get(), height.get(), shownFrom.get()),
     (now, before) => {
       if (now !== before) scheduleOnRN(setPill, now);
@@ -1502,22 +1481,21 @@ const UpNextRows = memo(function UpNextRows({
   const leaveRow = useCallback(
     (frame: ExitAnimationsValues) => {
       "worklet";
-      return turning.get() ? leaveOrder(frame) : leaveContent(frame);
+      return turning.get() ? STAYS : leaveContent(frame);
     },
-    [turning, leaveOrder],
+    [turning],
   );
-  const listKey = useCallback((row: QueueRow) => queueKey(row, orderKey), [orderKey]);
   // Keep a position component on the list even while hidden or dragging.
   // Removing it remounts all cells, including the gesture under the finger.
   const moveRow = useCallback<LayoutAnimationFunction>(
     (frame) => {
       "worklet";
-      // Reshuffled, each row in sight is another one (`useOrderFade`): none moves.
+      // Reshuffled, the rows change out of sight (`useCoveredOrder`): none moves.
       return motion &&
         !turning.get() &&
         frame.currentOriginY - frame.targetOriginY !== anchoredShift.get()
         ? rowTransition(frame)
-        : { initialValues: {}, animations: {} };
+        : STAYS;
     },
     [motion, anchoredShift, turning],
   );
@@ -1582,20 +1560,7 @@ const UpNextRows = memo(function UpNextRows({
             },
         item.entry.key,
       );
-      const turned = orderKey(item.entry.key) !== item.entry.key;
-      if (played)
-        return (
-          <OrderRow
-            inSight={inSight}
-            song={item.entry.key}
-            turned={turned}
-            comes={false}
-            entering={motion ? enterOrder : undefined}
-            exiting={motion ? leaveOrder : undefined}
-          >
-            <HistoryRow shown={row} actions={actions} selecting={selecting} />
-          </OrderRow>
-        );
+      if (played) return <HistoryRow shown={row} actions={actions} selecting={selecting} />;
       const justAdded =
         newKeys !== null && item.entry.contextIndex === null && Number(item.entry.key) >= newKeys;
       const arrival = justAdded
@@ -1611,11 +1576,11 @@ const UpNextRows = memo(function UpNextRows({
         // A cell out of sight goes to another song, and what leaves stays drawn for a frame: only a
         // song that goes with its cell fades out.
         <OrderRow
-          inSight={inSight}
+          inSight={undefined}
           song={item.entry.key}
-          turned={turned}
+          turned={false}
           comes={arrival !== undefined}
-          entering={arrival ?? (motion ? enterOrder : undefined)}
+          entering={arrival}
           exiting={motion ? leaveRow : undefined}
           style={gliding}
         >
@@ -1658,11 +1623,7 @@ const UpNextRows = memo(function UpNextRows({
       requestsArriving,
       openingShift,
       gliding,
-      orderKey,
-      enterOrder,
-      leaveOrder,
       leaveRow,
-      inSight,
       revealPicks,
       newKeys,
       batchAt,
@@ -1789,7 +1750,7 @@ const UpNextRows = memo(function UpNextRows({
       }}
     >
       {active && <QueueVisible />}
-      <HeldQueueList held={hold.held} whole={listShows}>
+      <HeldQueueList held={hold.held}>
         <BarGroundContext value={barGround}>
           <AnimatedLegendList
             ref={listRef}
@@ -1800,7 +1761,7 @@ const UpNextRows = memo(function UpNextRows({
             className="flex-1"
             data={data}
             itemLayoutAnimation={moveRow}
-            keyExtractor={listKey}
+            keyExtractor={queueKey}
             getItemType={rowType}
             getFixedItemSize={fixedSize}
             renderItem={renderItem}
@@ -1814,7 +1775,7 @@ const UpNextRows = memo(function UpNextRows({
             // showed, so the list jumped to its last rows and drew every row twice (#1488).
             // Placement keeps the start of Up Next in sight instead (`upNextScroll`).
             maintainVisibleContentPosition={false}
-            alwaysRender={drag === null ? undefined : { keys: [orderKey(drag.key)] }}
+            alwaysRender={drag === null ? undefined : { keys: [drag.key] }}
             scrollEnabled={drag === null}
             onScrollBeginDrag={endFlights}
             scrollEventThrottle={16}

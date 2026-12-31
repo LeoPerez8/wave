@@ -57,8 +57,8 @@ interface Scope {
   /** The moves drops asked for. */
   moves?: UpNextMove[];
   list?: Record<string, unknown>;
-  /** What follows the shared values (`useAnimatedReaction`), when a test runs it itself. */
-  reactions?: (() => void)[];
+  /** What was asked of the list's picture, in order, and what answers it. */
+  picture?: { did: string[]; taken?: (covered: boolean) => void; faded?: () => void };
   /** Up Next's adder cells (`useQueueAdders`); none by default. */
   adders?: { reserved: boolean; byKey: ReadonlyMap<string, EntryAdder> };
   /** Up Next's listeners for adders read after it drew. */
@@ -124,7 +124,7 @@ const [
       export const useReducedMotion = () => scope.reduced ?? false;
       export const LayoutAnimationConfig = ({ children }) => children;
       export const cancelAnimation = () => {}, withRepeat = value => value;
-      export const useAnimatedReaction = (read, react) => { scope.reactions?.push(() => react(read(), null)); };
+      export const useAnimatedReaction = () => {};
       export const useFrameCallback = (frame) => { scope.frame = frame; return { setActive() {} }; };
       // An animation ends at once, so a drop lands.
       export const withTiming = (value, _config, done) => { done?.(true); return value; };
@@ -260,6 +260,15 @@ const [
     `),
   "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
+  "@/log/appLog": stubModule(`export const appLog = () => {};`),
+  "@/motion/listPicture": stubModule(`
+    const picture = (${shared}.picture ??= { did: [] });
+    export const listPicture = () => ({
+      cover: () => { picture.did.push("cover"); return new Promise(done => { picture.taken = done; }); },
+      fade: () => { picture.did.push("fade"); return new Promise(done => { picture.faded = done; }); },
+      drop: () => void picture.did.push("drop"),
+    });
+  `),
   "@/motion/HeldScrollLock": stubModule(`import { createElement } from ${react};
      export const heldAnimatedListScroll = (props) => createElement("scroll", props);`),
   "@/perf/perf": stubModule(`
@@ -1645,70 +1654,67 @@ const queueCells = (renderer: ReactTestRenderer) =>
     .findAll((node) => String(node.type) === "view" && node.props.pointerEvents !== undefined)
     .flatMap((view) => {
       const [row] = view.findAll((node) => typeof node.props.shown === "object");
-      return row && !view.props.needsOffscreenAlphaCompositing
+      return row && view.props.className !== "flex-1"
         ? [{ touched: view.props.pointerEvents === "auto", row }]
         : [];
     });
 
-test("a song of the new order takes no touch over the one still in sight (#3358)", async () => {
-  const renderer = await drawQueue(queueAt(1));
-  try {
-    const touched = () => [...new Set(queueCells(renderer).map((cell) => cell.touched))];
-    assert.deepEqual(touched(), [true]);
-    const done = globalThis as unknown as { __waveTimingDone?: unknown };
-    done.__waveTimingDone = undefined;
-    scope().reshuffles = 1;
-    await act(() => show(queueAt(1, ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"])));
-    await drawAll();
-    assert.deepEqual(touched(), [false], "History's and Up Next's");
-    // The phone has drawn them, and the stub's fade ends at once.
-    await act(() => new Promise((settled) => setTimeout(settled, 60)));
-    assert.deepEqual(touched(), [true]);
-  } finally {
-    scope().reshuffles = 0;
-    await act(() => renderer.unmount());
-  }
-});
-
-/** The view that holds the whole list, and whether the list can be touched and scrolled. */
-const wholeList = (renderer: ReactTestRenderer) => {
-  const [view] = renderer.root.findAll((node) => node.props.needsOffscreenAlphaCompositing);
-  const scroll = view!.find((node) => String(node.type) === "scroll");
-  return {
-    view: view!,
-    free: [view!.props.pointerEvents === "auto", scroll.props.scrollEnabled],
-  };
+/** Whether the list can be touched and scrolled. */
+const free = (renderer: ReactTestRenderer) => {
+  const [scroll] = renderer.root.findAll((node) => String(node.type) === "scroll");
+  let view = scroll!.parent!;
+  while (view.props["pointerEvents"] === undefined) view = view.parent!;
+  return [view.props["pointerEvents"] === "auto", scroll!.props["scrollEnabled"]];
 };
+/** Up Next's songs as drawn, by row key. */
+const drawnSongs = () =>
+  (scope().list!.data as { kind: string; entry?: { key: string } }[]).flatMap((row) =>
+    row.kind === "upNext" ? [row.entry!.key] : [],
+  );
+const REVERSED = ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"];
+const pictured = (covered: boolean) => act(async () => scope().picture!.taken!(covered));
+const faded = () => act(async () => scope().picture!.faded!());
 
-test("the tap on shuffle stops the list and holds it until the new order shows (#3358)", async () => {
+test("a shuffle changes the list under a picture of it, taken at the tap (#3358)", async () => {
   const renderer = await drawQueue(queueAt(1));
   const press = (key: string) => (scope().props![key]!["onPress"] as (key: string) => void)(key);
+  const { did } = scope().picture!;
+  did.length = 0;
   try {
-    assert.deepEqual(wholeList(renderer).free, [true, true]);
+    assert.deepEqual(free(renderer), [true, true]);
     scope().scroll!.set(320);
     scope().scrolledTo = undefined;
     scope().listRenders = 0;
     scope().played = [];
     await act(() => askedShuffle.set(true));
-    assert.deepEqual(wholeList(renderer).free, [false, false]);
+    assert.deepEqual(did, ["cover"]);
+    assert.deepEqual(free(renderer), [false, false]);
     assert.equal(scope().scrolledTo, 320, "a fling ends where it is");
     assert.equal(scope().listRenders, 0, "with nothing of the list drawn again");
     press("k3");
     assert.deepEqual(scope().played, [], "a tap that Android sent before it knew");
+
     scope().reshuffles = 1;
-    await act(() => show(queueAt(1, ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"])));
+    await act(() => show(queueAt(1, REVERSED)));
     await act(() => askedShuffle.set(null));
-    assert.deepEqual(wholeList(renderer).free, [false, false], "asked for, but yet to show");
+    assert.equal(drawnSongs()[0], "k2", "the old order until the picture stands");
+    await pictured(true);
+    assert.equal(drawnSongs()[0], "k9");
+    assert.equal(did.includes("fade"), false, "whole until the new rows are on their way");
+    const exits = renderer.root
+      .findAll(
+        (node) => String(node.type) === "view" && typeof node.props["exiting"] === "function",
+      )
+      .map((node) => node.props["exiting"]({}).animations);
+    assert.ok(exits.length > 0);
+    for (const exit of exits) assert.deepEqual(exit, {}, "no row leaves on its own");
     await drawAll();
-    await act(() => new Promise((settled) => setTimeout(settled, 60)));
-    assert.deepEqual(wholeList(renderer).free, [true, true]);
+    assert.equal(did.at(-1), "fade");
+    assert.deepEqual(free(renderer), [false, false]);
+    await faded();
+    assert.deepEqual(free(renderer), [true, true]);
     press("k3");
     assert.deepEqual(scope().played, ["k3"]);
-    // A shuffle that changes nothing gives it back too.
-    await act(() => askedShuffle.set(false));
-    assert.deepEqual(wholeList(renderer).free, [false, false]);
-    await act(() => askedShuffle.set(null));
-    assert.deepEqual(wholeList(renderer).free, [true, true]);
   } finally {
     scope().reshuffles = 0;
     askedShuffle.set(null);
@@ -1716,26 +1722,44 @@ test("the tap on shuffle stops the list and holds it until the new order shows (
   }
 });
 
-test("a shuffle far down Up Next fades the list as one view, with no row of its own (#3358)", async () => {
-  scope().reactions = [];
+test("a shuffle whose picture couldn't be taken still shows its order (#3358)", async () => {
   const renderer = await drawQueue(queueAt(1));
   try {
-    const opacity = () =>
-      Object.assign({}, ...[wholeList(renderer).view.props.style].flat(9)).opacity as number;
-    assert.equal(opacity(), 1);
-    scope().scroll!.set(5_000);
-    await act(() => scope().reactions!.forEach((follow) => follow()));
     scope().reshuffles = 1;
-    await act(() => show(queueAt(1, ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"])));
-    assert.equal(opacity(), 0, "swapped out of sight");
-    const entrances = renderer.root
-      .findAll((node) => String(node.type) === "view" && typeof node.props.entering === "function")
-      .map((node) => node.props.entering({}).animations);
-    assert.ok(entrances.length > 0);
-    for (const entrance of entrances) assert.deepEqual(entrance, {});
+    await act(() => show(queueAt(1, REVERSED)));
+    assert.equal(drawnSongs()[0], "k2");
+    await pictured(false);
+    assert.equal(drawnSongs()[0], "k9");
+    await drawAll();
+    await faded();
+    assert.deepEqual(free(renderer), [true, true]);
   } finally {
     scope().reshuffles = 0;
-    scope().reactions = undefined!;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a Queue put away as it is shuffled drops the picture and is free (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const { did } = scope().picture!;
+  const hidden = createElement(UpNextList, {
+    bottomInset: 0,
+    ground: {} as never,
+    paneTop: 0,
+    visible: false,
+  });
+  try {
+    await act(() => askedShuffle.set(true));
+    await pictured(true);
+    await act(() => renderer.update(hidden));
+    assert.equal(did.at(-1), "drop");
+    assert.deepEqual(free(renderer), [true, true]);
+    scope().reshuffles = 1;
+    await act(() => show(queueAt(1, REVERSED)));
+    assert.equal(drawnSongs()[0], "k9", "at once, out of sight");
+  } finally {
+    scope().reshuffles = 0;
+    askedShuffle.set(null);
     await act(() => renderer.unmount());
   }
 });
@@ -1748,7 +1772,7 @@ test("a cell that goes to another song on a scroll keeps the row it has", async 
     const before = rows();
     await act(() => show(queueAt(1, ["k0", "k1", "k3", "k4", "k5", "k6", "k7", "k8", "k9"])));
     const after = rows();
-    assert.equal(after[1]!.props.shown.rowKey, "k3");
+    assert.equal(after[0]!.props.shown.rowKey, "k3");
     assert.deepEqual(
       after.map((row, index) => row === before[index]),
       after.map(() => true),

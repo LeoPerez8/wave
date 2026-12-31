@@ -8,7 +8,8 @@ import { AnimatedLegendList, laidOut, native } from "../perf/phoneLegendList.ts"
 
 // The Queue, shuffled far down Up Next, goes back to its start: the list hears of its new rows and
 // of the jump in one change, and Android says it has moved whenever it gets to it. Whatever the
-// timing, the rows where Android ends up are drawn (#3358).
+// timing, the rows where Android ends up are drawn (#3358). The Queue's songs keep their keys; a
+// song list's take another in each order, so that each old row fades out in a view of its own.
 
 const ROW = 56;
 const SCREEN = 650;
@@ -16,14 +17,14 @@ const COUNT = 3_856;
 const START = 2;
 const wait = (ms: number) => act(() => new Promise<void>((done) => setTimeout(done, ms)));
 
-const mount = async (event: "at once" | "late" | "never") => {
+const mount = async (event: "at once" | "late" | "never", keys: "same" | "other") => {
   const list = createRef<LegendListRef>();
   const at = { native: 0 };
   let order = 0;
   let tree!: ReactTestRenderer;
   const data = () =>
     Array.from({ length: COUNT + START + 1 }, (_, place) =>
-      place <= START ? `head ${place}` : `song ${((place * (order * 2 + 1)) % 7919) + place * 1e5}`,
+      place <= START ? `head ${place}` : `song ${(place * (order * 2 + 1)) % 3863}`,
     );
   let rows = data();
   const tell = () =>
@@ -49,7 +50,7 @@ const mount = async (event: "at once" | "late" | "never") => {
       ref: list,
       data: songs,
       keyExtractor: (song: string) =>
-        song.startsWith("head") || turn % 2 === 0 ? song : `${song}~`,
+        keys === "same" || song.startsWith("head") || turn % 2 === 0 ? song : `${song}~`,
       renderItem: ({ item }: { item: string }) => createElement("song", { name: item }),
       getFixedItemSize: () => ROW,
       getItemType: (item: string) => (item.startsWith("head") ? item : "song"),
@@ -112,11 +113,16 @@ const mount = async (event: "at once" | "late" | "never") => {
   };
 };
 
-for (const event of ["at once", "late", "never"] as const)
-  test(`an order taken far down the list draws its rows, Android telling its scroll ${event}`, async () => {
+for (const [event, keys] of [
+  ["at once", "same"],
+  ["late", "same"],
+  ["never", "same"],
+  ["late", "other"],
+] as const)
+  test(`an order taken far down a list with the ${keys} keys draws its rows, Android telling its scroll ${event}`, async () => {
     laidOut.row = ROW;
     laidOut.list = SCREEN;
-    const list = await mount(event);
+    const list = await mount(event, keys);
     try {
       await list.fling(9_000);
       await list.fling(90_000);
@@ -126,8 +132,9 @@ for (const event of ["at once", "late", "never"] as const)
         const before = list.inSight();
         await list.turn();
         const after = list.cells();
-        for (const [cell, { name }] of before)
-          assert.ok(!after.has(cell), `${name} fades out in a view of its own`);
+        if (keys === "other")
+          for (const [cell, { name }] of before)
+            assert.ok(!after.has(cell), `${name} fades out in a view of its own`);
         assert.deepEqual(list.missing(), [], `turn ${turn}, at once`);
         await list.fling(20_000);
         assert.deepEqual(list.missing(), [], `turn ${turn}, flung`);

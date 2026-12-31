@@ -21,6 +21,7 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.ViewGroup
 import androidx.core.view.WindowInsetsControllerCompat
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.ReactContext
@@ -926,6 +927,17 @@ class WaveNativeModule : Module() {
 
     /** The colours a reveal waits for are committed: it runs. */
     AsyncFunction("playThemeReveal") { ThemeReveal.play() }.runOnQueue(Queues.MAIN)
+
+    /** Puts a picture of a list over it, for the list to change underneath. */
+    AsyncFunction("coverList") { list: ViewGroup, promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
+      ListPicture.cover(activity, list) { promise.resolve(it) }
+    }.runOnQueue(Queues.MAIN)
+
+    /** The list's change is committed: the picture fades, and this answers once it's gone. */
+    AsyncFunction("uncoverList") { durationMs: Double, promise: Promise ->
+      ListPicture.uncover(durationMs) { promise.resolve(null) }
+    }.runOnQueue(Queues.MAIN)
 
     /** Saves Core's `launchTheme` for the next cold start and picks its splash (Android 13+). */
     AsyncFunction("setLaunchTheme") { theme: Map<String, Any?> ->
