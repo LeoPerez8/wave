@@ -15,6 +15,7 @@ import { CATALOG_SIZE, TITLE1_SIZE } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { Crossfade } from "@/motion/Crossfade";
 import { FlightEnd } from "@/motion/FlightLayer";
+import { headInSight } from "@/motion/measureRect";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { usePageFlight } from "@/motion/pageFlight";
 import { Press } from "@/motion/Press";
@@ -79,7 +80,7 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
       <Artwork uri={cover.url ?? undefined} size={size} radius={radius} />
     );
   const picture = (
-    <FlightEnd flight={flight} part="cover" radius={radius}>
+    <FlightEnd flight={flight} part="cover" radius={radius} place={headInSight}>
       {art}
       {model.coverOverlay}
     </FlightEnd>

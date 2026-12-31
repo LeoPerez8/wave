@@ -7,7 +7,12 @@ import { smartPlayContext, type QueueContext } from "@wave/core";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 import type { ListedSong } from "./mixedSongs.ts";
 
-const phone = { online: true, selecting: false, heard: new Set<() => void>() };
+const phone = {
+  online: true,
+  selecting: false,
+  heard: new Set<() => void>(),
+  blur: () => {},
+};
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, wavePhone: phone });
 
 const [{ usePlayableFirst }] = await loadWithStubs<[typeof import("./usePlayableFirst.ts")]>(
@@ -21,6 +26,14 @@ const [{ usePlayableFirst }] = await loadWithStubs<[typeof import("./usePlayable
         phone.heard.add(heard);
         return () => phone.heard.delete(heard);
       };
+    `),
+    "expo-router": stubModule(`
+      import { useEffect } from ${JSON.stringify(import.meta.resolve("react"))};
+      export const useFocusEffect = (focus) => useEffect(() => {
+        const blur = focus();
+        globalThis.wavePhone.blur = blur;
+        return blur;
+      }, [focus]);
     `),
     "@/selection/selection": stubModule(
       "export const useIsSelecting = () => globalThis.wavePhone.selecting;",
@@ -142,4 +155,16 @@ test("a list the owner ordered never moves", (t) => {
   const page = open(t, { kind: "playlist", id: "7" });
   page.pass(10_000);
   assert.deepEqual(page.shown(), [1, 2, 3, 4]);
+});
+
+test("a screen left mid-fling, whose end it never hears, takes its order anyway", (t) => {
+  const page = open(t);
+  page.list().onScrollBeginDrag();
+  page.list().onMomentumScrollBegin();
+  page.list().onScrollEndDrag();
+  page.connect(false);
+  page.pass(5000);
+  assert.deepEqual(page.shown(), [1, 2, 3, 4]);
+  act(() => phone.blur());
+  assert.deepEqual(page.shown(), [2, 4, 1, 3]);
 });

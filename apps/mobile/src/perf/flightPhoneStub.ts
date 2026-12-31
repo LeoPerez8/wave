@@ -8,6 +8,8 @@ import { nativeStubs, stillFlights, stubModule } from "./renderHarness.ts";
 export interface Phone {
   scale: number;
   reach: number;
+  /** How much the phone enlarges text; 1 when left out. */
+  fontScale?: number | undefined;
   running: Map<object, (ms: number) => void>;
 }
 export const phone: Phone = { scale: 1, reach: 0, running: new Map() };
@@ -27,7 +29,9 @@ export const flightStubs = {
   "react-native": stubModule(`
     export const View = "view", Text = "text";
     export const StyleSheet = { absoluteFill: {}, hairlineWidth: 0.5, create: styles => styles };
-    export const Dimensions = { get: () => ({ width: 384, height: 832, fontScale: 1 }) };
+    export const Dimensions = {
+      get: () => ({ width: 384, height: 832, fontScale: globalThis.__flightPhone.fontScale ?? 1 }),
+    };
     export const useWindowDimensions = () => ({ width: 384, height: 832, fontScale: 1 });
   `),
   "react-native-worklets": stubModule(`

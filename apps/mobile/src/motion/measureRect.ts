@@ -45,6 +45,15 @@ export const measureRectNow = (node: Measurable | null | undefined): OverlayRect
   return rect;
 };
 
+/**
+ * For a `FlightEnd`'s `place`: where an end is while its top shows. A page scrolled past its head
+ * has it above the window, and what flies home then leaves from where it landed.
+ */
+export const headInSight = (view: Measurable | null): OverlayRect | undefined => {
+  const rect = measureRectNow(view);
+  return rect !== undefined && rect.top >= 0 ? rect : undefined;
+};
+
 /** Whether any of [rect] shows in a window [width] by [height]; one not measured counts as shown. */
 export const inWindow = (rect: OverlayRect | undefined, width: number, height: number): boolean =>
   rect === undefined ||
