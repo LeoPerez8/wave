@@ -74,6 +74,7 @@ import { afterPaint } from "@/lib/afterPaint";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { useRenderCost } from "@/lib/renderCost";
 import { usePositions } from "@/lib/usePositions";
+import { useFlightRows } from "@/catalog/albumOpening";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { QuietFooter } from "@/catalog/QuietFooter";
 import { QuietState } from "@/catalog/QuietState";
@@ -106,6 +107,8 @@ import { PlaylistPill } from "./PlaylistPill";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
 import { useSpineEntries } from "./useSpine";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { useFlightLanded } from "@/motion/FlightLayer";
+import { usePageFlight } from "@/motion/pageFlight";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import { rowTransition } from "@/motion/rowTransition";
 import { useScreenSight } from "@/lib/screenSight";
@@ -596,7 +599,7 @@ export function PlaylistItems({
 
   // The rows start under the head (the Find field and the playlist's head).
   const [lead, setLead] = useState(0);
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height: windowHeight, width: windowWidth } = useWindowDimensions();
   const rowHeight = twoLineRowHeight(fontScale);
   // Filtered rows cannot be dragged. Keep the full order until dragging resumes.
   const draggable = abilities.reorder && !nativeRows;
@@ -731,6 +734,12 @@ export function PlaylistItems({
     if (!recommending) endRecommendationSelection();
   }, [recommending, endRecommendationSelection]);
   const suggestionsTop = lead + shown.length * rowHeight;
+  // Under the screen, it waits for the flight that opens the page: the first frame is what shows.
+  const flight = usePageFlight();
+  const landed = useFlightLanded(flight);
+  // The head's cover and its lines take the window's width at least.
+  const footReady = landed || windowWidth + shown.length * rowHeight < windowHeight;
+  const { rows: openingRows, release } = useFlightRows(flight, windowWidth);
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
     recommendationsTop.set(recommending && lead > 0 ? suggestionsTop : Number.POSITIVE_INFINITY);
@@ -1196,7 +1205,10 @@ export function PlaylistItems({
                   paddingBottom: bottomInset + (recommending ? FLOATING_PILL_ROOM : 0),
                 }}
               >
-                {recommending && (
+                {recommending && !footReady && (
+                  <View style={{ height: suggestionsSectionHeight(fontScale) }} />
+                )}
+                {recommending && footReady && (
                   <PlaylistRecommendations
                     playlistId={playlistId}
                     items={keptRows(read) ?? NO_ITEMS}
@@ -1254,6 +1266,8 @@ export function PlaylistItems({
           scrollEventThrottle={16}
           className="flex-1"
           stagedRows
+          openingRows={openingRows}
+          onScrollBeginDrag={release}
           motion={followed}
           data={data}
           keyExtractor={itemKey}

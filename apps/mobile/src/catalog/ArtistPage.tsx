@@ -15,6 +15,7 @@ import type { ArtistImageSource } from "@/catalog/ArtistImage";
 import { useHeroArrival } from "@/catalog/artistFlight";
 import { grid } from "@/catalog/grid";
 import { Crossfade } from "@/motion/Crossfade";
+import { useHeldInFlight } from "@/motion/FlightLayer";
 import { usePageFlight } from "@/motion/pageFlight";
 import { QuietFooter } from "@/catalog/QuietFooter";
 import { TrackSkeletons } from "@/catalog/Skeletons";
@@ -174,8 +175,10 @@ export function ArtistPage<S extends ArtistSong>({
 }) {
   const { strings } = useLocalisation();
   const shown = model.status === "shown" ? model : null;
-  const headerArrival = useHeroArrival(usePageFlight());
-  return (
+  const flight = usePageFlight();
+  const headerArrival = useHeroArrival(flight);
+  return useHeldInFlight(
+    flight,
     <CompactTitleFrame title={shown === null || shown.name === "" ? undefined : shown.name}>
       <View className="flex-1 bg-background">
         <PageTopGradient
@@ -209,6 +212,6 @@ export function ArtistPage<S extends ArtistSong>({
           )}
         </Crossfade>
       </View>
-    </CompactTitleFrame>
+    </CompactTitleFrame>,
   );
 }

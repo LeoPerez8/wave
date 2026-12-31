@@ -14,7 +14,7 @@ export const STAGED_ROWS_PER_FRAME = 4;
 /** Legend List's default draw distance below the window, in dp. */
 const DRAW_DISTANCE = 250;
 
-/** The rows a screen lets its list have while it opens (`catalog/albumOpening.ts`). */
+/** The rows a screen lets its list have while it opens (`useAlbumOpening`, `useFlightRows`). */
 export interface OpeningRows {
   /** In the first frame. */
   readonly first: number;
@@ -22,7 +22,7 @@ export interface OpeningRows {
   readonly most: number;
   readonly holds: boolean;
   /** Called once those are mounted. */
-  readonly drawn: () => void;
+  readonly drawn?: (() => void) | undefined;
 }
 
 /** [opening]'s rows, a few a frame, and once it no longer holds them the rest in one. */

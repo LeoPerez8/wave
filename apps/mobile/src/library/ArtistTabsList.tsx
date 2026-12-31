@@ -31,6 +31,8 @@ import { useWindowDimensions, View } from "react-native";
 
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
+import { useFlightRows } from "@/catalog/albumOpening";
+import { heroPhoto } from "@/catalog/artistHero";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
@@ -65,6 +67,7 @@ import { occurrenceKeys } from "@/songs/songRowState";
 import { SongList } from "@/songs/SongList";
 import type { SongListEntry } from "@/songs/songListSources";
 import { useLocalisation } from "@/localisation/localisation";
+import { usePageFlight } from "@/motion/pageFlight";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import { YtReleaseCard } from "@/ytmusic/YtArtistSection";
 import type { AlbumRow, ArtistRow, SongRow } from "@wave/client";
@@ -371,6 +374,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   const findInArtist = useFindInLegendList(list, tabPlay, entryText, true, true);
   const { found } = findInArtist;
   const { scroll, scrollRef, listProps } = useListScroll(findInArtist.initialOffset);
+  const { rows: openingRows, release } = useFlightRows(usePageFlight(), heroPhoto(width).height);
   // The head stays while Find narrows: the list opens at its top, and the name is the title.
   useCompactTitleList({ list, find: null, scroll });
   const view = useMemo(
@@ -695,6 +699,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           className="flex-1"
           viewabilityConfig={tab === "about" && stats != null ? STATS_VISIBILITY : undefined}
           stagedRows
+          openingRows={openingRows}
+          onScrollBeginDrag={release}
           motion={{ query: findInArtist.query }}
           data={items}
           keyExtractor={itemKey}

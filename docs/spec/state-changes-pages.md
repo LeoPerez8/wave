@@ -45,7 +45,10 @@ rows and the player.
     alone.
   - A copy keeps one picture and one crop all the way and dissolves into the page's own, so its
     landing can't be seen.
-  - A slow phone starts later or only fades. It never shows half a flight.
+  - A slow phone starts later or only fades. It never shows half a flight, and a frame it draws late
+    never makes one jump.
+  - The page's first frame is its head and the rows in sight. The other rows, and what is read
+    meanwhile, show once the flight has landed.
   - A flight that can't meet this is dropped for the standard transition.
 - **The portrait becomes the artist page.** The portrait tapped in a list grows into the page's top
   photo and the name grows into its place, while the page fades in over the list. Back takes them

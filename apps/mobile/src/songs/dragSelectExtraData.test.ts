@@ -106,6 +106,8 @@ const stubs = {
   "@/catalog/rowDrag": stubModule(
     "const none = { drag: null }; export const useDraggedRow = () => {}, useRowDrag = () => none;",
   ),
+  "@/catalog/albumOpening": stubModule("export const useFlightRows = () => ({});"),
+  "@/catalog/artistHero": stubModule("export const heroPhoto = () => ({ height: 0 });"),
   "@/motion/rowArrivals": stubModule(
     "const none = { decorateRow: (row) => row, arrivalOf: () => undefined }; export const useRowArrivals = () => none;",
   ),

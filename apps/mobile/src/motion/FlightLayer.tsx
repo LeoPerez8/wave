@@ -6,10 +6,12 @@ import {
   useEffect,
   useInsertionEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
   type ComponentRef,
+  type ReactElement,
   type ReactNode,
 } from "react";
 import { Dimensions, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
@@ -26,6 +28,7 @@ import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
+  afterFlights,
   canCarry,
   dropWaiting,
   endLook,
@@ -566,6 +569,37 @@ export const useFlightHeading = (key: string): "from" | "to" | "rest" | "" =>
     if (flight === undefined) return "";
     return flight.stage === "resting" ? "rest" : flight.towards;
   });
+
+/** Whether the page [flight] opened has it landed: from the start without one, and then for good. */
+export const useFlightLanded = (flight: string): boolean => {
+  const [landed, setLanded] = useState(() => !flights.get().has(flight));
+  useEffect(() => {
+    if (!landed) afterFlights(() => setLanded(true));
+  }, [landed]);
+  return landed;
+};
+
+const onItsWay = (key: string): boolean => {
+  const flight = flights.get().get(key);
+  return flight?.towards === "to" && (flight.stage === "loading" || flight.stage === "flying");
+};
+
+/**
+ * [page] as drawn before [flight] left, until it has landed: what a read brings meanwhile then comes
+ * at once. The same element, so React doesn't render the page at all.
+ */
+export const useHeldInFlight = (flight: string, page: ReactElement): ReactElement => {
+  "use no memo";
+  const held = useRef(page);
+  const [, again] = useReducer((count: number) => count + 1, 0);
+  // oxlint-disable-next-line react/refs -- What the last commit drew, read only while it flies.
+  const drawn = onItsWay(flight) ? held.current : page;
+  useLayoutEffect(() => {
+    held.current = drawn;
+    if (drawn !== page) afterFlights(again);
+  }, [drawn, page]);
+  return drawn;
+};
 
 /**
  * A place where a [part] of a flight lands, wrapped round what belongs there. It shows its

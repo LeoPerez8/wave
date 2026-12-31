@@ -4,6 +4,8 @@ import { DetailFrame } from "@/library/DetailFrame";
 import { PlaylistItems, type PlaylistSongs } from "@/library/PlaylistItems";
 import { PlaylistSongSortButton } from "@/library/playlistSongSort";
 import { useLocalisation } from "@/localisation/localisation";
+import { useHeldInFlight } from "@/motion/FlightLayer";
+import { usePageFlight } from "@/motion/pageFlight";
 
 /**
  * A playlist as its page draws it, whatever it was read from (docs/spec.md, Playlist page): every
@@ -33,7 +35,8 @@ const sortButton = ({ abilities, sortId }: PlaylistPageModel): ReactNode =>
  */
 export function PlaylistPage({ model }: { model: PlaylistPageModel }) {
   const { strings } = useLocalisation();
-  return (
+  return useHeldInFlight(
+    usePageFlight(),
     <DetailFrame
       detail={model.gone ? null : model}
       noun="playlist"
@@ -43,6 +46,6 @@ export function PlaylistPage({ model }: { model: PlaylistPageModel }) {
       goneMessage={strings.playlists.deleted}
     >
       {({ id, ...songs }) => <PlaylistItems key={id} {...songs} />}
-    </DetailFrame>
+    </DetailFrame>,
   );
 }

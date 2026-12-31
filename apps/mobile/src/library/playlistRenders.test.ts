@@ -76,6 +76,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
     {
       ...nativeStubs(),
       "@/lib/backgroundWork": stubModule("export const freeTurn = async () => {}"),
+      "@/catalog/albumOpening": stubModule("export const useFlightRows = () => ({});"),
+      "@/motion/FlightLayer": stubModule("export const useFlightLanded = () => true;"),
+      "@/motion/pageFlight": stubModule("export const usePageFlight = () => '';"),
       "./releaseAnswers": stubModule(
         "export const releaseAnswers=globalThis.playlistRenderTest.answers",
       ),

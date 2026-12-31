@@ -17,7 +17,7 @@ const [flight, layer] = await loadWithStubs<
   ...flightStubs,
 });
 const { afterFlights, endFlight, flights, returnFlight, startFlight } = flight;
-const { FlightEnd, FlightLayer, useFlightHeading, useFlightProgress } = layer;
+const { FlightEnd, FlightLayer, useFlightHeading, useFlightProgress, useHeldInFlight } = layer;
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 const row: Rect = { left: 24, top: 480, right: 72, bottom: 528 };
@@ -472,4 +472,37 @@ test("what a page left for later waits until nothing is on its way", async () =>
   assert.deepEqual(done, ["at rest"]);
   await pass(400);
   assert.deepEqual(done, ["at rest", "landed"]);
+});
+
+test("a page that draws its place anew keeps its flight", async () => {
+  await tap();
+  await show(createElement("view" as never, { key: "a" }, end("portrait")));
+  await imageLoads();
+  await pass(600);
+  await show(createElement("view" as never, { key: "b" }, end("portrait")));
+  assert.equal(flights.get().get("artist")?.stage, "resting");
+  assert.deepEqual(copies(), []);
+});
+
+test("what a page reads while its flight is on its way shows once it has landed", async () => {
+  let renders = 0;
+  const Songs = ({ count }: { count: number }) => {
+    renders++;
+    return String(count);
+  };
+  const Page = ({ count }: { count: number }) =>
+    useHeldInFlight(
+      "artist",
+      createElement(Fragment, null, end("portrait"), createElement(Songs, { count })),
+    );
+  const shows = () => tree.root.findByType(Songs).props.count;
+  await tap();
+  await show(createElement(Page, { count: 0 }));
+  await show(createElement(Page, { count: 9 }));
+  assert.deepEqual([shows(), renders], [0, 1]);
+  await imageLoads();
+  await pass(300);
+  assert.deepEqual([shows(), renders], [0, 1]);
+  await pass(400);
+  assert.deepEqual([shows(), renders], [9, 2]);
 });

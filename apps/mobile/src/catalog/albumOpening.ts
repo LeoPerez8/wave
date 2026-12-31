@@ -7,13 +7,24 @@ import { useOverlayHeaderHeight } from "@/components/ScreenHeader";
 import { useLatchedFor } from "@/lib/latched";
 import { useScreenSettled } from "@/lib/screenTiming";
 import { flights } from "@/motion/flight";
+import { useFlightLanded } from "@/motion/FlightLayer";
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
-import { STAGED_ROWS_PER_FRAME } from "@/songs/stagedRows";
+import { STAGED_ROWS_PER_FRAME, type OpeningRows } from "@/songs/stagedRows";
 
 import { songRowHeight } from "./grid";
 
 /** The least an album's head takes over its rows: its cover, Play and Shuffle, and their gaps. */
 const LEAST_HEAD = 175;
+
+/** The rows in sight under a page's head, at [leastHead] dp the least it takes. */
+const useRoomForRows = (leastHead: number): number => {
+  const { height, fontScale } = useWindowDimensions();
+  const top = useOverlayHeaderHeight();
+  return Math.max(
+    STAGED_ROWS_PER_FRAME,
+    Math.ceil((height - top - leastHead) / songRowHeight(true, fontScale)),
+  );
+};
 
 /**
  * What an album's page mounts while it opens (#3358): the rows a screen has room for, and nothing
@@ -31,15 +42,10 @@ export function useAlbumOpening<T>(
   keyOf: (item: T) => string,
   flight: string,
 ) {
-  const { height, fontScale } = useWindowDimensions();
-  const top = useOverlayHeaderHeight();
+  const most = useRoomForRows(LEAST_HEAD);
   const [scrolled, setScrolled] = useState(false);
   const rested = useLatchedFor("", useScreenSettled() || scrolled);
   const [flies] = useState(() => flights.get().has(flight));
-  const most = Math.max(
-    STAGED_ROWS_PER_FRAME,
-    Math.ceil((height - top - LEAST_HEAD) / songRowHeight(true, fontScale)),
-  );
   const [later] = useState<ReadonlySet<string>>(
     () => new Set(flies ? [] : items.slice(STAGED_ROWS_PER_FRAME, most).map(keyOf)),
   );
@@ -59,4 +65,22 @@ export function useAlbumOpening<T>(
   );
   const release = useCallback(() => setScrolled(true), []);
   return { rows, styleOf, release };
+}
+
+/**
+ * The rows of a page that [flight] opens: those in sight under its head, [leastHead] dp at least, in
+ * the first commit, and the rest once it has landed or a finger scrolls. Undefined without a flight,
+ * which leaves the list to come a few rows a frame.
+ */
+export function useFlightRows(flight: string, leastHead: number) {
+  const [flies] = useState(() => flights.get().has(flight));
+  const [scrolled, setScrolled] = useState(false);
+  const holds = !useFlightLanded(flight) && !scrolled;
+  const most = useRoomForRows(leastHead);
+  const rows = useMemo(
+    (): OpeningRows | undefined => (flies ? { first: most, most, holds } : undefined),
+    [flies, most, holds],
+  );
+  const release = useCallback(() => setScrolled(true), []);
+  return { rows, release };
 }
