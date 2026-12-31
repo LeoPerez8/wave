@@ -4,7 +4,9 @@ import { View } from "react-native";
 import Animated, {
   useAnimatedRef,
   useAnimatedScrollHandler,
+  Easing,
   useSharedValue,
+  withTiming,
   type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -12,8 +14,14 @@ import { scheduleOnRN } from "react-native-worklets";
 import { CELL, grid } from "@/catalog/grid";
 import { PageDots } from "@/components/PageDots";
 import { HeldAnimatedScrollView } from "@/motion/HeldScrollLock";
+import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { useStagedCount } from "@/lib/stagedCount";
-import { magicQueueCarouselRestarts, pagerMounts, type MagicQueueCarouselRow } from "@wave/core";
+import {
+  MOTION_MS,
+  magicQueueCarouselRestarts,
+  pagerMounts,
+  type MagicQueueCarouselRow,
+} from "@wave/core";
 
 import { HEADING_TARGET_MARGIN } from "./homeOpening";
 
@@ -126,23 +134,39 @@ function CarouselScrollView({
     position?.set(first);
   }, [position, first]);
   const count = pages.length;
+  /** A page chosen from outside: the row jumps there while its indicator eases. */
+  const jumping = useSharedValue(false);
+  const reduced = useReducedMotion();
   const onScroll = useAnimatedScrollHandler(
-    (event) => {
-      const page = event.contentOffset.x / pageWidth;
-      position?.set(page);
-      const now = Math.round(page);
-      if (now === at.get() || now < 0 || now >= count) return;
-      at.set(now);
-      scheduleOnRN(onIndex, now);
+    {
+      onBeginDrag: () => {
+        jumping.set(false);
+      },
+      onScroll: (event) => {
+        const page = event.contentOffset.x / pageWidth;
+        if (!jumping.get()) position?.set(page);
+        const now = Math.round(page);
+        if (now === at.get() || now < 0 || now >= count) return;
+        at.set(now);
+        scheduleOnRN(onIndex, now);
+      },
     },
     [pageWidth, count, onIndex, position],
   );
   useEffect(() => {
     if (at.get() === index) return;
-    position?.set(index);
+    jumping.set(true);
+    position?.set(
+      reduced
+        ? index
+        : withTiming(index, {
+            ...timingConfig(motionDuration(MOTION_MS.tabSwitch)),
+            easing: Easing.out(Easing.cubic),
+          }),
+    );
     at.set(index);
     row.current?.scrollTo({ x: index * pageWidth, animated: false });
-  }, [at, row, index, pageWidth, position]);
+  }, [at, row, index, pageWidth, position, jumping, reduced]);
   return (
     <HeldAnimatedScrollView
       ref={row}

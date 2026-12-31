@@ -217,6 +217,7 @@ export function MixedSongRows<R extends HomeFavoriteRow>({
       {...songProps}
       data={shown}
       immediate={immediate}
+      animateChanges="later"
       // The shared Home selection passes Select through this menu too.
       selection={
         selection === undefined || !selection.enabled

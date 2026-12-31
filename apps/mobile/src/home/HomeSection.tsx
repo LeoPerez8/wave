@@ -31,6 +31,7 @@ import {
   type HomeSectionId,
   type MagicQueueSeed,
   type YtAlbumSong,
+  MOTION_MS,
 } from "@wave/core";
 import { router } from "@/lib/timingRouter";
 import { useStagedCount } from "@/lib/stagedCount";
@@ -62,7 +63,10 @@ import { openPlaylist, openStatsSeeAll } from "@/library/routes";
 import { songCount } from "@/library/TrackList";
 import type { PlayableSongRow, PlaylistRow } from "@wave/client";
 import { MotionSlot } from "@/motion/MotionSlot";
-import { ShelfSlot } from "./ShelfSlot";
+import { Arrival } from "@/motion/Arrival";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { useArrival } from "@/motion/useArrival";
+import { LateShelf, ShelfSlot } from "./ShelfSlot";
 import { Crossfade } from "@/motion/Crossfade";
 import { menuLongPress } from "@/motion/menuLongPress";
 import { openPlaylistActions, openTrackActions } from "@/playback/ActionsMenu";
@@ -236,10 +240,14 @@ function QueueShelf({
   section: MagicQueueSection;
   selection: HomeSelection;
 }) {
-  return section.shown.kind === "hidden" ? null : (
-    <View style={{ marginTop: SECTION_GAP }}>
-      <MagicQueueRow section={section} selection={selection} />
-    </View>
+  return section.shown.kind === "hidden" ? (
+    <LateShelf />
+  ) : (
+    <LateShelf>
+      <View style={{ marginTop: SECTION_GAP }}>
+        <MagicQueueRow section={section} selection={selection} />
+      </View>
+    </LateShelf>
   );
 }
 
@@ -275,18 +283,20 @@ function DiscoverRowLabel({
       >
         {children}
       </Text>
-      {status !== undefined && (
-        <Text
-          accessibilityLiveRegion={reserveStatus ? "none" : "polite"}
-          importantForAccessibility={reserveStatus ? "no-hide-descendants" : "auto"}
-          style={reserveStatus ? { opacity: 0 } : undefined}
-          variant="footnote"
-          tone="secondary"
-          className="max-w-full"
-        >
-          {status}
-        </Text>
-      )}
+      <MotionSwap swapKey={reserveStatus ? undefined : status}>
+        {status !== undefined && (
+          <Text
+            accessibilityLiveRegion={reserveStatus ? "none" : "polite"}
+            importantForAccessibility={reserveStatus ? "no-hide-descendants" : "auto"}
+            style={reserveStatus ? { opacity: 0 } : undefined}
+            variant="footnote"
+            tone="secondary"
+            className="max-w-full"
+          >
+            {status}
+          </Text>
+        )}
+      </MotionSwap>
     </View>
   );
 }
@@ -430,8 +440,10 @@ function MixRow({
     <RecommendationsFailed onRetry={refresh} reserveOnly={showPlaylists} />
   );
   const longest = Math.max(mixCount, personal?.length ?? 0);
-  const frame = (content: ReactNode, dots?: ReactNode) =>
-    both ? (
+  const arrived = useArrival(id, artists || showPlaylists);
+  const frame = (cards: ReactNode, dots?: ReactNode) => {
+    const content = <Arrival arrived={arrived}>{cards}</Arrival>;
+    return both ? (
       <View>
         <View style={{ minHeight: shortcutHeight(fontScale, longest) }}>{content}</View>
         {failure}
@@ -448,12 +460,17 @@ function MixRow({
         {failure}
       </DiscoverRow>
     );
+  };
   const cards = [...releases, ...artistCards.cards];
   const grid =
     !onHome && artists ? (
       frame(<CrossfadeCoverRow>{artistCards.cards}</CrossfadeCoverRow>)
     ) : showPlaylists || artists ? (
-      <ShortcutPages title={label} shortcuts={showPlaylists ? (library.cards ?? []) : cards}>
+      <ShortcutPages
+        title={label}
+        shortcuts={showPlaylists ? (library.cards ?? []) : cards}
+        moves={showPlaylists}
+      >
         {frame}
       </ShortcutPages>
     ) : (
@@ -609,31 +626,37 @@ const MagicQueuePage = memo(function MagicQueuePage({
           })),
     [seeds, songs, size, selection],
   );
-  if (skeleton)
-    return (
-      <SkeletonGroup label={strings.discover.findingSongs}>
-        <HomeSongGrid columns={columns} width={width}>
-          {Array.from({ length: MAGIC_QUEUE_PICKS }, (_, place) => (
-            <SongCardSkeleton key={place} size={size} />
-          ))}
-        </HomeSongGrid>
-      </SkeletonGroup>
-    );
-  return (
-    <LiquidSwap identity={tiles.map((t) => t.key).join("|")} vertical undo={undo}>
-      <HomeSongGrid
-        columns={columns}
-        width={width}
-        minHeight={mounted < count ? height : undefined}
-      >
-        {tiles.slice(0, mounted).map(({ key, tile }, place) => (
-          // A place crossfades between its previous and next song.
-          <Crossfade key={place} swapKey={key}>
-            {tile}
-          </Crossfade>
+  const waiting = skeleton && (
+    <SkeletonGroup label={strings.discover.findingSongs}>
+      <HomeSongGrid columns={columns} width={width}>
+        {Array.from({ length: MAGIC_QUEUE_PICKS }, (_, place) => (
+          <SongCardSkeleton key={place} size={size} />
         ))}
       </HomeSongGrid>
-    </LiquidSwap>
+    </SkeletonGroup>
+  );
+  return (
+    <>
+      {waiting}
+      <Arrival>
+        {!skeleton && (
+          <LiquidSwap identity={tiles.map((t) => t.key).join("|")} vertical undo={undo}>
+            <HomeSongGrid
+              columns={columns}
+              width={width}
+              minHeight={mounted < count ? height : undefined}
+            >
+              {tiles.slice(0, mounted).map(({ key, tile }, place) => (
+                // A place crossfades between its previous and next song.
+                <Crossfade key={place} swapKey={key}>
+                  {tile}
+                </Crossfade>
+              ))}
+            </HomeSongGrid>
+          </LiquidSwap>
+        )}
+      </Arrival>
+    </>
   );
 });
 
@@ -1108,7 +1131,9 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
   if (!selected)
     return ranking === undefined || (!compact && home.favorites === undefined) ? (
       <HomeSectionSpace id="most-played" />
-    ) : null;
+    ) : (
+      <LateShelf />
+    );
   const heading =
     selected === "favorites" && segments.length === 1 ? strings.home.sections.favorites : title;
   const immediate = choice !== undefined;
@@ -1121,86 +1146,92 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
   const AlbumRows = compact ? AlbumShelf : MostPlayedAlbumRows;
   const ArtistRows = compact ? ArtistShelf : MostPlayedArtistRows;
   return (
-    <TitledSection
-      title={heading}
-      selecting={selection.selecting}
-      action={{
-        label: strings.home.seeAll,
-        onPress: () =>
-          selected === "favorites"
-            ? router.push("/library/favorites")
-            : openStatsSeeAll(selected, "all"),
-      }}
-    >
-      <View style={showTabs ? sectionTabMargins : undefined}>
-        <MotionSlot>
-          {showTabs && (
-            <UnderlinedTabs
-              label={title}
-              segments={segments}
-              selected={selected}
-              onSelect={choose}
-            />
-          )}
-        </MotionSlot>
-      </View>
-      <View style={compact ? undefined : { minHeight: rowCount * twoLineRowHeight(fontScale) }}>
-        {selected === "favorites" ? (
-          <MixedSongRows
-            rows={lists.favorites}
-            context={FAVORITES_CONTEXT}
-            selection={selection}
-            limit={MOST_PLAYED_PREVIEW}
-            immediate={immediate}
-          />
-        ) : selected === "songs" ? (
-          compact ? (
-            <MostPlayedRows
-              rows={lists.songs}
-              context={MOST_PLAYED_CONTEXT}
-              selection={selection}
-            />
-          ) : (
-            <MixedSongRows
-              rows={lists.songs}
-              context={MOST_PLAYED_CONTEXT}
-              plays={countedPlays}
-              selection={selection}
-              limit={MOST_PLAYED_PREVIEW}
-              immediate={immediate}
-            />
-          )
-        ) : selected === "albums" ? (
-          <AlbumRows
-            albums={albums}
-            detail={(album) => strings.stats.plays(album.countedPlays)}
-            selection={selection}
-          />
-        ) : (
-          <ArtistRows
-            artists={artists}
-            detail={(artist: (typeof artists)[number]) => strings.stats.plays(artist.countedPlays)}
-            selection={selection}
-            below={(artist) => {
-              const mix =
-                mixes?.kind === "mixes"
-                  ? mixes.mixes.find(
-                      (m) => artistPhotoName(m.seed.name) === artistPhotoName(artist.name),
-                    )
-                  : undefined;
-              if (!mix || selection.selecting) return null;
-              return (
-                <TextButton
-                  label={strings.home.recentlyPlayed.mixes.mix!}
-                  accessibilityLabel={strings.discover.mixTitle(mix.seed.name)}
-                  onPress={() => openDiscoverMix(mix.id)}
+    <LateShelf>
+      <TitledSection
+        title={heading}
+        selecting={selection.selecting}
+        action={{
+          label: strings.home.seeAll,
+          onPress: () =>
+            selected === "favorites"
+              ? router.push("/library/favorites")
+              : openStatsSeeAll(selected, "all"),
+        }}
+      >
+        <View style={showTabs ? sectionTabMargins : undefined}>
+          <MotionSlot>
+            {showTabs && (
+              <UnderlinedTabs
+                label={title}
+                segments={segments}
+                selected={selected}
+                onSelect={choose}
+              />
+            )}
+          </MotionSlot>
+        </View>
+        <View style={compact ? undefined : { minHeight: rowCount * twoLineRowHeight(fontScale) }}>
+          <Crossfade swapKey={selected} duration={MOTION_MS.tabSwitch}>
+            {selected === "favorites" ? (
+              <MixedSongRows
+                rows={lists.favorites}
+                context={FAVORITES_CONTEXT}
+                selection={selection}
+                limit={MOST_PLAYED_PREVIEW}
+                immediate={immediate}
+              />
+            ) : selected === "songs" ? (
+              compact ? (
+                <MostPlayedRows
+                  rows={lists.songs}
+                  context={MOST_PLAYED_CONTEXT}
+                  selection={selection}
                 />
-              );
-            }}
-          />
-        )}
-      </View>
-    </TitledSection>
+              ) : (
+                <MixedSongRows
+                  rows={lists.songs}
+                  context={MOST_PLAYED_CONTEXT}
+                  plays={countedPlays}
+                  selection={selection}
+                  limit={MOST_PLAYED_PREVIEW}
+                  immediate={immediate}
+                />
+              )
+            ) : selected === "albums" ? (
+              <AlbumRows
+                albums={albums}
+                detail={(album) => strings.stats.plays(album.countedPlays)}
+                selection={selection}
+              />
+            ) : (
+              <ArtistRows
+                artists={artists}
+                detail={(artist: (typeof artists)[number]) =>
+                  strings.stats.plays(artist.countedPlays)
+                }
+                selection={selection}
+                below={(artist) => {
+                  const mix =
+                    mixes?.kind === "mixes"
+                      ? mixes.mixes.find(
+                          (m) => artistPhotoName(m.seed.name) === artistPhotoName(artist.name),
+                        )
+                      : undefined;
+                  if (!mix || selection.selecting) return null;
+                  return (
+                    <TextButton
+                      label={strings.home.recentlyPlayed.mixes.mix!}
+                      accessibilityLabel={strings.discover.mixTitle(mix.seed.name)}
+                      onPress={() => openDiscoverMix(mix.id)}
+                    />
+                  );
+                }}
+              />
+            )}
+          </Crossfade>
+        </View>
+      </TitledSection>
+    </LateShelf>
   );
 }
 

@@ -252,9 +252,14 @@ export const useKnownRow = <S extends DetailScreen>(
   return known;
 };
 
-/** Stats, pushed from Home; a Library stack screen so the mini player stays. */
+/** Stats, on [period] or the one it opens on; a Library stack screen so the mini player stays. */
 const statsHref = "/library/stats" as const;
-export const openStats = (): void => router.push(statsHref);
+export const openStats = (period?: StatsPeriod): void => {
+  const query = period === undefined ? "" : `?period=${period}`;
+  router.push(`${statsHref}${withFlight(query, STATS_SUBJECT)}` as typeof statsHref);
+};
+/** What the flight from Home's week is called (`motion/pageFlight.ts`). */
+export const STATS_SUBJECT = "stats";
 
 /** Stats › Songs. Not `/songs`, which is the song ranking's See all. */
 const statsSongsHref = "/library/stats/song-lists" as const;
@@ -297,7 +302,11 @@ export const readStatsOfSong = (param: string): StatsOfSong => JSON.parse(param)
 
 /** Listening History, opened at the play [id] (Go to this moment). */
 export const openHistoryAt = (id: number): void =>
-  router.push({ pathname: "/settings/history", params: { at: String(id) } });
+  router.push(
+    `/settings/history${withFlight(`?at=${id}`, historySubject(id))}` as "/settings/history",
+  );
+/** What the flight from a day to its play [id] in Listening History is called. */
+export const historySubject = (id: number): string => `history:${id}`;
 
 /** Changes the visible History month without adding another History screen to Back's stack. */
 export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMonth): void =>
@@ -308,11 +317,20 @@ export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMont
 
 /** A genre family's page, for the period selected on Stats (read back with Core's `statsGenreRoute`). */
 export const openStatsGenre = (family: string, period: StatsPeriod): void =>
-  router.push(`/library/stats/genre/${encodeURIComponent(family)}?period=${period}`);
+  router.push(
+    `/library/stats/genre/${encodeURIComponent(family)}${withFlight(`?period=${period}`, statsGenreSubject(family))}`,
+  );
+/** What a flight to a genre family's page is called (`motion/pageFlight.ts`). */
+export const statsGenreSubject = (family: string): string => `stats-genre:${family}`;
 
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;
-export const openRecap = (period: RecapPeriod): void => router.push(recapHref(period));
+export const openRecap = (period: RecapPeriod): void =>
+  router.push(
+    `${recapHref(period)}${withFlight("", recapSubject(period))}` as ReturnType<typeof recapHref>,
+  );
+/** What the flight from a Recap's card is called. */
+export const recapSubject = (period: RecapPeriod): string => `recap:${recapId(period)}`;
 
 /** Parses a route's `[id]` param; NaN-safe (an unknown id shows the "gone" state). */
 export const parseId = (param: string | string[] | undefined): number => {

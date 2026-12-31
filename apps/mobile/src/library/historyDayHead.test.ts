@@ -35,6 +35,7 @@ const [{ HistoryDayHead, openHistoryMonths }] = await loadWithStubs<
     "@/overlay/overlay": {
       openOverlay: "(card) => void globalThis.historyDayHeadTest.cards.push(card)",
     },
+    "@/motion/MotionHighlight": { MotionHighlight: '"highlight"' },
     "@/motion/Press": { Press: '"press"' },
     "@/motion/measureRect": { measureRectNow: '() => "the title"' },
     "@/theme/useThemeColor": { useThemeColor: '() => "grey"' },

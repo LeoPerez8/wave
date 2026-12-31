@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { StagedSections } from "@/components/StagedSections";
 import { openStatsGenre } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
+import { Arrival } from "@/motion/Arrival";
 import { GenreMonths } from "@/stats/GenreMonths";
 import { useGenreMonths } from "@/stats/genreMonthsRead";
 import { GenrePodium } from "@/stats/GenrePodium";
@@ -36,31 +37,33 @@ export default function StatsGenresScreen() {
   return (
     <StatsPage title={strings.stats.genres} ready={genres !== undefined}>
       <PeriodTabs period={period} onChange={setPeriod} />
-      {genres !== undefined && (
-        <StagedSections name="GenresSections" estimate={SECTION_ESTIMATE}>
-          {genres.length === 0 ? (
-            <EmptyState
-              icon={IconChartBar}
-              title={strings.statsTaste.notEnough}
-              message={strings.stats.countedHint}
-            />
-          ) : (
-            <View style={{ marginTop: CELL * 2 }}>
-              <GenrePodium genres={genres} onOpen={openGenre} />
-            </View>
-          )}
-          {genres.length > 0 && (
-            <TitledSection title={text.all}>
-              <GenreShares genres={genres} onOpen={openGenre} />
-            </TitledSection>
-          )}
-          {months != null && (
-            <TitledSection title={text.months}>
-              <GenreMonths genres={months} />
-            </TitledSection>
-          )}
-        </StagedSections>
-      )}
+      <Arrival>
+        {genres !== undefined && (
+          <StagedSections name="GenresSections" estimate={SECTION_ESTIMATE}>
+            {genres.length === 0 ? (
+              <EmptyState
+                icon={IconChartBar}
+                title={strings.statsTaste.notEnough}
+                message={strings.stats.countedHint}
+              />
+            ) : (
+              <View style={{ marginTop: CELL * 2 }}>
+                <GenrePodium genres={genres} onOpen={openGenre} />
+              </View>
+            )}
+            {genres.length > 0 && (
+              <TitledSection title={text.all}>
+                <GenreShares genres={genres} onOpen={openGenre} />
+              </TitledSection>
+            )}
+            {months != null && (
+              <TitledSection title={text.months}>
+                <GenreMonths genres={months} />
+              </TitledSection>
+            )}
+          </StagedSections>
+        )}
+      </Arrival>
     </StatsPage>
   );
 }

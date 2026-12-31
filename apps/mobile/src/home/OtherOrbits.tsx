@@ -5,6 +5,7 @@ import { makeExternalStore, type ExternalStore } from "@wave/client/externalStor
 import IconCheck from "@tabler/icons-react-native/IconCheck";
 import {
   ICON,
+  MOTION_MS,
   UNDERLINE_WAVE,
   UNKNOWN_SONG_TITLE,
   currentEntry,
@@ -36,8 +37,16 @@ import {
   useSyncExternalStore,
 } from "react";
 import { type ScrollViewInstance, useWindowDimensions, View } from "react-native";
-import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { Crossfade } from "@/motion/Crossfade";
+import { MotionPresence } from "@/motion/MotionPresence";
+import { MotionRow } from "@/motion/MotionRow";
+import { enterContent, leaveContent, MotionSlot } from "@/motion/MotionSlot";
+import { MotionSwap } from "@/motion/MotionSwap";
+import { useGlide } from "@/motion/useGlide";
+import { tileTransition } from "@/motion/rowTransition";
+import { LateShelf } from "./ShelfSlot";
 import Animated, {
+  useAnimatedStyle,
   LayoutAnimationConfig,
   useSharedValue,
   withTiming,
@@ -150,6 +159,14 @@ function LiveUnderline() {
     />
   );
 }
+
+/** The wave under a name, fading in and out as that person starts and stops listening. */
+const LivePresence = ({ live }: { live: boolean }) => (
+  <MotionPresence shown={live} fades style={OVER_NAME}>
+    <LiveUnderline />
+  </MotionPresence>
+);
+const OVER_NAME = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 
 /** A restored or buffering queue entry alone is no evidence that the owner heard it. */
 const heardHere = (state: PlaybackState) =>
@@ -406,32 +423,33 @@ const OrbitSongs = memo(
           {orbit.summary.orbit.map((song, index) => {
             const tile = tiles?.[index] ?? null;
             return (
-              <SongCard
-                // A summary can name one recording twice.
-                key={`${index}:${song.recordingKey}`}
-                title={song.title}
-                artist={song.credit}
-                artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
-                size={size}
-                overlay
-                label={text.startFrom(song.title, song.credit, orbit.name)}
-                checked={selecting ? tile !== null && selection.isChecked(tile) : undefined}
-                onPress={() => {
-                  if (!selecting) startOrbitQueue(orbit, index);
-                  else if (tile !== null) selection.toggle(tile);
-                }}
-                onLongPress={
-                  selecting
-                    ? undefined
-                    : () =>
-                        openOrbitSongActions(
-                          orbitOwner(orbit),
-                          index,
-                          () => startOrbitQueue(orbit, index),
-                          selection.enabled ? select : undefined,
-                        )
-                }
-              />
+              // A summary can name one recording twice: each place fades to its next song.
+              <Crossfade key={index} swapKey={song.recordingKey}>
+                <SongCard
+                  title={song.title}
+                  artist={song.credit}
+                  artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
+                  size={size}
+                  overlay
+                  label={text.startFrom(song.title, song.credit, orbit.name)}
+                  checked={selecting ? tile !== null && selection.isChecked(tile) : undefined}
+                  onPress={() => {
+                    if (!selecting) startOrbitQueue(orbit, index);
+                    else if (tile !== null) selection.toggle(tile);
+                  }}
+                  onLongPress={
+                    selecting
+                      ? undefined
+                      : () =>
+                          openOrbitSongActions(
+                            orbitOwner(orbit),
+                            index,
+                            () => startOrbitQueue(orbit, index),
+                            selection.enabled ? select : undefined,
+                          )
+                  }
+                />
+              </Crossfade>
             );
           })}
         </HomeSongGrid>
@@ -620,54 +638,77 @@ function OrbitPicker({
           marginVertical: CELL,
         }}
       />
-      {matches.length === 0 && (
-        <Text variant="footnote" tone="secondary">
-          {text.empty}
-        </Text>
-      )}
-      {matches.map((person) => (
-        <Press
-          key={person.id ?? "mine"}
-          accessibilityRole="button"
-          accessibilityLabel={person.live ? text.liveName(person.name) : person.name}
-          accessibilityState={{ selected: person.id === selected }}
-          onPress={() => {
-            pick(person.id);
-            close();
-          }}
-          className="flex-row items-center"
-          style={{ gap: CELL * 1.5, minHeight: CELL * 7, paddingRight: CELL }}
-        >
-          <AccountPhoto name={person.name} photoUrl={person.photo} size={36} />
-          <View
-            style={{
-              position: "relative",
-              alignSelf: "center",
-              flexShrink: 1,
-              minWidth: 0,
-            }}
-          >
-            <Text
-              variant="subheadline"
-              weight={500}
-              tone={person.live ? "highlight" : "foreground"}
-              numberOfLines={1}
+      <MotionSlot>
+        {matches.length === 0 && (
+          <Text variant="footnote" tone="secondary">
+            {text.empty}
+          </Text>
+        )}
+      </MotionSlot>
+      <MotionSlot>
+        {matches.map((person) => (
+          <MotionRow key={person.id ?? "mine"}>
+            <Press
+              accessibilityRole="button"
+              accessibilityLabel={person.live ? text.liveName(person.name) : person.name}
+              accessibilityState={{ selected: person.id === selected }}
+              onPress={() => {
+                pick(person.id);
+                close();
+              }}
+              className="flex-row items-center"
+              style={{ gap: CELL * 1.5, minHeight: CELL * 7, paddingRight: CELL }}
             >
-              {person.name}
-            </Text>
-            {person.live && <LiveUnderline />}
-          </View>
-          {person.id === selected && (
-            <IconCheck
-              size={ICON.menu.size}
-              color={accent}
-              strokeWidth={ICON.menu.stroke}
-              style={{ marginLeft: "auto" }}
-            />
-          )}
-        </Press>
-      ))}
+              <AccountPhoto name={person.name} photoUrl={person.photo} size={36} />
+              <View
+                style={{
+                  position: "relative",
+                  alignSelf: "center",
+                  flexShrink: 1,
+                  minWidth: 0,
+                }}
+              >
+                <MotionSwap swapKey={String(person.live)}>
+                  <Text
+                    variant="subheadline"
+                    weight={500}
+                    tone={person.live ? "highlight" : "foreground"}
+                    numberOfLines={1}
+                  >
+                    {person.name}
+                  </Text>
+                </MotionSwap>
+                <LivePresence live={person.live} />
+              </View>
+              {person.id === selected && (
+                <IconCheck
+                  size={ICON.menu.size}
+                  color={accent}
+                  strokeWidth={ICON.menu.stroke}
+                  style={{ marginLeft: "auto" }}
+                />
+              )}
+            </Press>
+          </MotionRow>
+        ))}
+      </MotionSlot>
     </>
+  );
+}
+
+/** A strip photo's ring, with the photo inside it. */
+const RING_SIZE = CELL * 6;
+
+/** The ring round the selected person's photo, sliding to the next one's as the tiles do. */
+function SelectedRing({ left }: { left: number }) {
+  const x = useGlide(left, MOTION_MS.skipIn);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      className="absolute border-2 border-foreground"
+      style={[{ width: RING_SIZE, height: RING_SIZE, borderRadius: fullRadius(RING_SIZE) }, style]}
+    />
   );
 }
 
@@ -690,13 +731,17 @@ function PersonStrip({
   const tile = FACE_WIDTH * Math.max(1, fontScale);
   const step = tile + CELL;
   const text = useLocalisation().strings.home.otherOrbits;
+  const reduced = useReducedMotion();
+  // The person it opens on is simply there; one chosen later is scrolled to.
+  const revealed = useRef<number | null>(null);
   useEffect(() => {
-    if (width > 0 && index >= 0)
-      strip.current?.scrollTo({
-        x: Math.max(0, index * step - (width - tile) / 2),
-        animated: false,
-      });
-  }, [index, width, step, tile]);
+    if (width <= 0 || index < 0) return;
+    strip.current?.scrollTo({
+      x: Math.max(0, index * step - (width - tile) / 2),
+      animated: revealed.current !== null && !reduced,
+    });
+    revealed.current = index;
+  }, [index, width, step, tile, reduced]);
   return (
     <HeldScrollView
       ref={strip}
@@ -707,39 +752,47 @@ function PersonStrip({
       style={{ marginBottom: -CELL }}
       contentContainerStyle={{ gap: CELL }}
     >
-      {people.map((person) => {
-        const active = person.id === selected;
-        return (
-          <Press
-            key={person.id ?? "mine"}
-            accessibilityRole="button"
-            accessibilityLabel={person.live ? text.liveName(person.name) : person.name}
-            accessibilityState={{ selected: active, disabled }}
-            disabled={disabled}
-            onPress={() => pick(person.id)}
-            className="items-center"
-            style={{ width: tile, gap: CELL / 2, paddingBottom: CELL }}
-          >
-            <View
-              className={active ? "border-foreground" : "border-transparent"}
-              style={{ padding: 2, borderWidth: 2, borderRadius: fullRadius(48) }}
+      {index >= 0 && <SelectedRing left={index * step + (tile - RING_SIZE) / 2} />}
+      <LayoutAnimationConfig skipEntering>
+        {people.map((person) => {
+          const active = person.id === selected;
+          return (
+            <Animated.View
+              key={person.id ?? "mine"}
+              layout={reduced ? undefined : tileTransition}
+              entering={reduced ? undefined : enterContent}
+              exiting={reduced ? undefined : leaveContent}
             >
-              <AccountPhoto name={person.name} photoUrl={person.photo} size={40} />
-            </View>
-            <View style={{ maxWidth: "100%" }}>
-              <Text
-                variant="caption"
-                numberOfLines={1}
-                weight={active ? 600 : 500}
-                tone={person.live ? "highlight" : active ? "foreground" : "secondary"}
+              <Press
+                accessibilityRole="button"
+                accessibilityLabel={person.live ? text.liveName(person.name) : person.name}
+                accessibilityState={{ selected: active, disabled }}
+                disabled={disabled}
+                onPress={() => pick(person.id)}
+                className="items-center"
+                style={{ width: tile, gap: CELL / 2, paddingBottom: CELL }}
               >
-                {person.name}
-              </Text>
-              {person.live && <LiveUnderline />}
-            </View>
-          </Press>
-        );
-      })}
+                <View style={{ padding: 4 }}>
+                  <AccountPhoto name={person.name} photoUrl={person.photo} size={RING_SIZE - 8} />
+                </View>
+                <View style={{ maxWidth: "100%" }}>
+                  <MotionSwap swapKey={`${active} ${person.live}`} align="center">
+                    <Text
+                      variant="caption"
+                      numberOfLines={1}
+                      weight={active ? 600 : 500}
+                      tone={person.live ? "highlight" : active ? "foreground" : "secondary"}
+                    >
+                      {person.name}
+                    </Text>
+                  </MotionSwap>
+                  <LivePresence live={person.live} />
+                </View>
+              </Press>
+            </Animated.View>
+          );
+        })}
+      </LayoutAnimationConfig>
     </HeldScrollView>
   );
 }
@@ -975,7 +1028,7 @@ export function OtherOrbitsSection({
   const [picker] = useState(() => makeExternalStore<PickerState>({ people, selected: current }));
   useLayoutEffect(() => picker.set({ people, selected: current }), [picker, people, current]);
   const invitation = signedIn !== false && shown.invitation;
-  if (!hasOwn && !selected && !invitation) return null;
+  if (!hasOwn && !selected && !invitation) return <LateShelf />;
   const openPicker = () =>
     openOverlay({
       label: title,
@@ -990,38 +1043,40 @@ export function OtherOrbitsSection({
         ? { label: text.choosePeople, onPress: openOtherOrbitsEditor }
         : undefined;
   return (
-    <TitledSection title={title} action={action} selecting={selection.selecting}>
-      <View style={{ gap: CELL * 1.5 }}>
-        {others.length > 0 && (
-          <PersonStrip
+    <LateShelf>
+      <TitledSection title={title} action={action} selecting={selection.selecting}>
+        <View style={{ gap: CELL * 1.5 }}>
+          {others.length > 0 && (
+            <PersonStrip
+              people={people}
+              selected={current}
+              pick={pick}
+              disabled={selection.selecting}
+            />
+          )}
+          {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
+          <OrbitSwipe
+            key={visit}
             people={people}
-            selected={current}
+            current={current}
             pick={pick}
-            disabled={selection.selecting}
+            selecting={selection.selecting}
+            render={(id) => {
+              const person = others.find(({ orbit }) => orbit.accountId === id);
+              return person ? (
+                <OrbitSongs
+                  key={person.orbit.accountId}
+                  orbit={person.orbit}
+                  covers={covers}
+                  selection={selection}
+                />
+              ) : (
+                (ownGrid ?? <Invitation edit={shown.edit} />)
+              );
+            }}
           />
-        )}
-        {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
-        <OrbitSwipe
-          key={visit}
-          people={people}
-          current={current}
-          pick={pick}
-          selecting={selection.selecting}
-          render={(id) => {
-            const person = others.find(({ orbit }) => orbit.accountId === id);
-            return person ? (
-              <OrbitSongs
-                key={person.orbit.accountId}
-                orbit={person.orbit}
-                covers={covers}
-                selection={selection}
-              />
-            ) : (
-              (ownGrid ?? <Invitation edit={shown.edit} />)
-            );
-          }}
-        />
-      </View>
-    </TitledSection>
+        </View>
+      </TitledSection>
+    </LateShelf>
   );
 }

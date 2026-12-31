@@ -1,11 +1,18 @@
 import type { Ranked, StatsSong } from "@wave/client/db/statsQueries";
-import { habitPartName, habitRecordLines, type HabitPart, type HabitRecords } from "@wave/core";
+import {
+  MOTION_MS,
+  habitPartName,
+  habitRecordLines,
+  type HabitPart,
+  type HabitRecords,
+} from "@wave/core";
 import { useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { CELL, twoLineRowHeight } from "@/catalog/grid";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { Text } from "@/components/Text";
+import { Crossfade } from "@/motion/Crossfade";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { RankedSongs } from "./StatsViews";
@@ -64,7 +71,9 @@ export function HabitParts({ parts }: { parts: readonly HabitPart<Ranked<StatsSo
       />
       {/* Room for the longest list, so the page's end doesn't move between tabs. */}
       <View style={{ minHeight: most * twoLineRowHeight(fontScale) }}>
-        <RankedSongs key={id} ranking={songs} context={context} />
+        <Crossfade swapKey={id} duration={MOTION_MS.tabSwitch}>
+          <RankedSongs ranking={songs} context={context} />
+        </Crossfade>
       </View>
     </View>
   );
