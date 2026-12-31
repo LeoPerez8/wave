@@ -48,7 +48,8 @@ export function useRowArrivals<T>(
 ) {
   const reduced = useReducedMotion();
   const opacity = useSharedValue(1);
-  const gliding = useSharedValue(true);
+  /** Until when the rows glide: scrolling, which also moves cells, is outside that moment. */
+  const until = useSharedValue(0);
   const arriving = useMemo(() => ({ opacity }), [opacity]);
   const keys = useMemo(() => (arrives ? items.map(keyOf) : NO_KEYS), [arrives, items, keyOf]);
   const [batch, setBatch] = useState({ keys, scope, arrives, added: NONE });
@@ -69,7 +70,9 @@ export function useRowArrivals<T>(
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { added, scope };
-    gliding.set(arrives && before.scope === scope);
+    until.set(
+      arrives && before.scope === scope ? Date.now() + motionDuration(MOTION_MS.skipIn) : 0,
+    );
     if (before.added === added) return;
     if (reduced || added.size === 0) {
       opacity.set(1);
@@ -77,14 +80,14 @@ export function useRowArrivals<T>(
     }
     opacity.set(0);
     opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
-  }, [keys, added, scope, arrives, reduced, opacity, gliding]);
+  }, [keys, added, scope, arrives, reduced, opacity, until]);
   // Legend List owns the positions. Its animated container stays installed whatever the setting.
   const moveRow = useCallback<LayoutAnimationFunction>(
     (frame) => {
       "worklet";
-      return reduced || !gliding.get() ? STILL : rowTransition(frame);
+      return reduced || Date.now() >= until.get() ? STILL : rowTransition(frame);
     },
-    [reduced, gliding],
+    [reduced, until],
   );
   const arrivalOf = useCallback(
     (key: string) => (added.has(key) ? arriving : undefined),

@@ -77,7 +77,8 @@ left edge.
   doesn't wait for the menu to go down, because a tap acts at once.
 - **Player to its album.** From the album's name in the player, the cover shrinks into the album
   page's cover, the name becomes the title and the song drops into its row, while the player closes
-  into the mini player with the same cover. The page's other content arrives during the flight.
+  into the mini player with the same cover. The page comes with the rows the screen has room for,
+  and what is still being read shows once the flight has landed: nothing renders on the way (#3358).
   - A song further down the list has its name go to the edge and fade there. The page never scrolls
     to it.
   - Everything leaves from where the closing player has it when the page is ready, not from where it

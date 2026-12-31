@@ -150,7 +150,9 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
     export const useOpenedIntegrated = () => false;
   `),
   "@/library/ArtistChoice": nothing("followArtistLink"),
-  "@/lib/screenTiming": nothing("useScreenContent"),
+  "@/lib/screenTiming": stubModule(
+    "export const useScreenContent = () => null, useScreenSettled = () => true;",
+  ),
   "@/lib/useVisitState": stubModule(`export { useState as useVisitState } from ${react};`),
   "@/ytmusic/albumSection": stubModule(
     "export const useYtAlbumSection = () => ({ view: null, retry: null });",

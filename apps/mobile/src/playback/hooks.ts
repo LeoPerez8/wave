@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import type { SongRow } from "@wave/client";
 
 import { playPage } from "./actions";
+import { askedShuffle } from "./askedShuffle";
 import { playbackState, type PlaybackState } from "./Player";
 import { queueState, upNextReshuffles } from "./Queue";
 import { queuedYtSong, queueTracks } from "./queueTracks";
@@ -42,8 +43,14 @@ const shuffleOf = (queue: QueueState): boolean => queue.shuffle;
 const repeatOf = (queue: QueueState): QueueState["repeat"] => queue.repeat;
 const contextOf = (queue: QueueState): QueueState["context"] => queue.context;
 
-/** Whether the queue shuffles; other queue changes don't re-render (#1423). */
-export const useQueueShuffle = (): boolean => useStoreSelector(queueState, shuffleOf);
+/**
+ * Whether the queue shuffles, or is about to as the owner has just asked; other queue changes
+ * don't re-render (#1423).
+ */
+export const useQueueShuffle = (): boolean => {
+  const shuffles = useStoreSelector(queueState, shuffleOf);
+  return useSyncExternalStore(askedShuffle.subscribe, askedShuffle.get) ?? shuffles;
+};
 /** The queue's repeat mode; other queue changes don't re-render. */
 export const useQueueRepeat = (): QueueState["repeat"] => useStoreSelector(queueState, repeatOf);
 /** What the queue was started from; other queue changes don't re-render. */

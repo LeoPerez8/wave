@@ -4,7 +4,7 @@ import { createElement, createRef } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { LegendListRef } from "@legendapp/list/react-native";
 
-import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
+import { heights, laidOut, LegendList } from "../perf/phoneLegendList.ts";
 
 // Wave patches Legend List (`patches/@legendapp__list@3.3.5.patch`): forgetting the rows' sizes
 // used to set the content's height to 0 and then to its new height, each its own native commit.
@@ -12,66 +12,6 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 // keeps the scroll steady against also stood 10,000,000 dp down, so a new density moved it by
 // millions of pixels, and the list with it, to its end or its top. A transform in place of that
 // distance moved a list built ahead to its end: Android counts one only once a view is attached.
-
-const heights: number[] = [];
-/** What Android laid a list and its rows out at; hidden, it measures them all as 0x0. */
-const laidOut = { list: 800, row: 800, rowWidth: 400, hidden: false };
-Object.assign(globalThis, {
-  IS_REACT_ACT_ENVIRONMENT: true,
-  nativeFabricUIManager: {},
-  __heights: heights,
-  __laidOut: laidOut,
-  requestAnimationFrame: (run: () => void) => setTimeout(run, 0),
-  cancelAnimationFrame: clearTimeout,
-});
-
-/** The phone's build; node resolves the package to its web one. */
-const phoneBuild = new URL("react-native.mjs", import.meta.resolve("@legendapp/list/react-native"));
-const react = JSON.stringify(import.meta.resolve("react"));
-const [{ LegendList }] = await loadWithStubs<[typeof import("@legendapp/list/react-native")]>(
-  [phoneBuild.href],
-  {
-    "react-native": stubModule(`
-      import { createElement, useImperativeHandle } from ${react};
-      class Value {
-        constructor(value) { this.value = value; }
-        setValue(value) { this.value = value; globalThis.__heights.push(value); }
-        interpolate() { return this; }
-      }
-      const View = ({ ref, ...props }) => {
-        useImperativeHandle(ref, () => ({
-          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: globalThis.__laidOut.row }),
-          measure: done => {
-            const { hidden, row, rowWidth } = globalThis.__laidOut;
-            hidden ? done(0, 0, 0, 0) : done(0, 0, rowWidth, row);
-          },
-        }), []);
-        return createElement("view", props);
-      };
-      const ScrollView = ({ ref, ...props }) => {
-        useImperativeHandle(ref, () => ({
-          getBoundingClientRect: () => ({ x: 0, y: 0, width: 400, height: globalThis.__laidOut.list }),
-          measure: done => done(0, 0, 400, globalThis.__laidOut.list),
-          scrollTo() {},
-        }), []);
-        return createElement("scroll", props);
-      };
-      export { View, ScrollView };
-      export const Text = "text", RefreshControl = "refresh";
-      export const Animated = {
-        Value, View, ScrollView, event: () => () => {}, createAnimatedComponent: component => component,
-      };
-      export const Dimensions = { get: () => ({ width: 400, height: 800 }) };
-      export const I18nManager = { isRTL: false };
-      export const PixelRatio = { get: () => 3, roundToNearestPixel: size => size };
-      export const Platform = { OS: "android", select: choices => choices.android ?? choices.default };
-      export const StyleSheet = {
-        create: styles => styles, flatten: style => Object.assign({}, ...[style].flat(9).filter(Boolean)),
-      };
-      export const unstable_batchedUpdates = run => run();
-    `),
-  },
-);
 
 test("forgetting its rows' sizes never makes a list empty on its way to the new height", () => {
   const data = Array.from({ length: 100 }, (_, index) => `song ${index}`);

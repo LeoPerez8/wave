@@ -318,14 +318,13 @@ const UPDATING_OPACITY = 0.45;
 
 /**
  * The list's fade: the old one dims while the new one is worked out, which then brightens in its
- * place, and a first answer fades in. A page that opens on its songs wraps no row until then.
+ * place, and a first answer fades in. Every row is wrapped from the start: wrapping them as the list
+ * began to dim mounted each one again (#3358).
  */
 const useListFade = (shown: number) => {
   const reduced = useReducedMotion();
   const opacity = useSharedValue(shown);
   const style = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-  const [fades, setFades] = useState(shown !== 1);
-  if (shown !== 1 && !fades) setFades(true);
   useEffect(() => {
     opacity.set(
       reduced ? shown : withTiming(shown, timingConfig(motionDuration(MOTION_MS.skipIn))),
@@ -335,7 +334,7 @@ const useListFade = (shown: number) => {
     (content: ReactElement) => <Animated.View style={style}>{content}</Animated.View>,
     [style],
   );
-  return { style, row: fades ? row : undefined };
+  return { style, row };
 };
 
 /** Library songs of [playlist] missing from the phone: greyed, a tap downloads them. */

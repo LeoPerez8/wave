@@ -6,10 +6,10 @@ import { useFlightAway } from "@/motion/FlightLayer";
 import { measureRectNow, type Measurable } from "@/motion/measureRect";
 import { startPageFlight } from "@/motion/pageFlight";
 
-import { albumFlight, PLAYING_ALBUM, useAlbumFlight } from "./albumFlight";
+import { afterAlbumFlight, albumFlight, PLAYING_ALBUM, useAlbumFlight } from "./albumFlight";
 import { playerPart, type CarriedName } from "./playerCarry";
 import { carryCoverOff, partNow } from "./playerMorph";
-import { onNowPlayingOpening } from "./sheet";
+import { holdNowPlayingHide, onNowPlayingOpening } from "./sheet";
 
 /** Each part's share of the way, and how far it steps aside for the cover, as the study has them. */
 const WAYS: Readonly<
@@ -68,5 +68,7 @@ export function AlbumDeparture() {
   }, [away]);
   // The player opened again half way takes back what it gave.
   useEffect(() => onNowPlayingOpening(() => void returnFlight(albumFlight.get().key)), []);
+  // The sheet is down well before the flight lands: the player's last render waits for it.
+  useEffect(() => holdNowPlayingHide(afterAlbumFlight), []);
   return null;
 }

@@ -40,6 +40,7 @@ export const LIBRARY_SEEDS = [
     "currentLibraryFinder",
     "currentLibraryFinderInSlices",
     "useLoadedLibraryFinder",
+    "useBuiltLibraryFinder",
     "useLibraryFinder",
     "useLoadedInLibrary",
     "useInLibraryBetweenFrames",
@@ -494,7 +495,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften: FOLLOWED_FINDER,
     reason:
       "The album opening policy enables the shared finder only after local content and screen settlement, with a loaded online release. Its local rows and offline note draw independently. albumOpening.test.ts checks real-store work and row placement.",
-    capabilities: ["ytmusic/libraryFinder.ts#useLoadedLibraryFinder"],
+    capabilities: ["ytmusic/libraryFinder.ts#useBuiltLibraryFinder"],
   },
   "ytmusic/artistPage.ts#useLibraryReleases": {
     howOften: FOLLOWED_FINDER,
@@ -550,6 +551,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     reason:
       "One shared finder implementation; following/building callers are inventoried separately.",
     capabilities: ["library/hooks.ts#songs"],
+  },
+  "ytmusic/libraryFinder.ts#useBuiltLibraryFinder": {
+    howOften:
+      "Follows the shared songs query only while active; one finder per rows identity, never per row.",
+    reason:
+      "#3358: an album's page waits for the finder to be built between frames instead of building it in a render as it opens. Covered by libraryFinder.test.ts.",
+    capabilities: ["ytmusic/libraryFinder.ts#useLoadedLibraryFinder"],
   },
   "ytmusic/libraryFinder.ts#useInLibraryBetweenFrames": {
     howOften: FOLLOWED_FINDER,
@@ -702,10 +710,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften: FOLLOWED_FINDER,
     reason:
       "Only nonempty online album songs after screen settlement activate this finder. Library album openings with no online answer start no cold follower.",
-    capabilities: [
-      "ytmusic/libraryFinder.ts#useLoadedInLibrary",
-      "ytmusic/libraryFinder.ts#useLoadedLibraryFinder",
-    ],
+    capabilities: ["ytmusic/libraryFinder.ts#useBuiltLibraryFinder"],
   },
   "ytmusic/YtSongList.tsx#useYtPlaylistDownloadButton": {
     howOften: FOLLOWED_FINDER,
@@ -723,7 +728,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften: FOLLOWED_FINDER,
     reason:
       "Only a loaded YT Music album page after screen settlement follows the finder, to play the Library's file of each song it has; offline/loading pages render without acquiring it.",
-    capabilities: ["ytmusic/libraryFinder.ts#useLibraryFinder"],
+    capabilities: ["ytmusic/libraryFinder.ts#useBuiltLibraryFinder"],
   },
   "ytmusic/ytPlaylistPage.tsx#useYtPlaylistPage": {
     howOften: FOLLOWED_FINDER,
@@ -995,7 +1000,7 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
   "ytmusic/YtSongList.tsx#useYtListPage": {
     kind: "opening",
     reason:
-      "Remote album/playlist reads and retries wait for screen settlement; artistOpeningRequest checks Android at execution. Offline is rendered synchronously and unmount aborts the waiting effect.",
+      "Remote album/playlist reads and retries wait for screen settlement, except an album the player flies to: it is asked for on the way and its answer renders once landed (#3358). artistOpeningRequest checks Android at execution. Offline is rendered synchronously and unmount aborts the waiting effect.",
     deferred: {
       settlement: "screen",
       connectivity: "android",
@@ -1128,7 +1133,7 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
   "nowPlaying/QueueView.tsx#UpNextRow": {
     reason: "Up Next rows carry the Queue's remove control and drag, around the same song row.",
   },
-  "nowPlaying/QueueView.tsx#UpNextList": {
+  "nowPlaying/QueueView.tsx#UpNextRows": {
     reason: "The lifted copy of the Up Next row being dragged, drawn over the list.",
   },
   "canvas/kindCards.tsx#KindCards": {

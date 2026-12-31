@@ -47,7 +47,7 @@ const [{ useSongRows }] = await loadWithStubs<[typeof import("./useSongRows.tsx"
       "@/settings/ytMusic": { ytMusicEnabled: "() => true", useYtMusicEnabled: "() => true" },
       "@/settings/lyricsAndGenre": { lyricsAndGenreLookupsEnabled: "() => true" },
       "@/ytmusic/YtDownloads": { useSongListDownloads: "() => ({ jobs: [] })" },
-      "@/ytmusic/libraryFinder": { knownLibraryFinder: "() => null" },
+      "@/ytmusic/libraryFinder": { useBuiltLibraryFinders: "() => ({ read: () => null })" },
       "@/localisation/localisation": { useLocalisation: `() => ({ language: "en" })` },
     },
   ),

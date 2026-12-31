@@ -16,13 +16,15 @@ import { useScreenContent, useScreenSettled } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import type { NativeYtSong } from "@/native/waveYtMusic";
 
-import { useLibraryFinder } from "./libraryFinder";
+import { useBuiltLibraryFinder } from "./libraryFinder";
 import { useYtListHead } from "./routes";
 import { streamedArtistContextNow } from "./streamedArtist";
 import { shownYtListHead } from "./ytListHead";
 import { useYtAlbumDownloadButton, useYtListPage } from "./YtSongList";
 
 const NO_SONGS: readonly NativeYtSong[] = [];
+/** Until the Library's songs can be looked up. */
+const notThere = () => null;
 
 /**
  * YouTube Music's reader of the Album page: the album page [browseId] (`MPREb_…`, read as a
@@ -37,7 +39,7 @@ export const useYtAlbumPage = (browseId: string): AlbumPageModel => {
   useScreenContent(true);
   const { load, retry } = useYtListPage("yt-album", browseId);
   const settled = useScreenSettled();
-  const find = useLibraryFinder(settled && load.status === "loaded");
+  const find = useBuiltLibraryFinder(settled && load.status === "loaded") ?? notThere;
   const page = load.status === "loaded" ? load.page : null;
   const album = page?.kind.type === "album" ? page.kind : null;
   useLibraryAlbumInstead(

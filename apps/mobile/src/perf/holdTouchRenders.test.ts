@@ -176,10 +176,7 @@ test("only the held-touch lock reads the held finger as React state (#1560)", ()
 
 test("a song list stops scrolling in its scroll view while a finger is held (#1560)", () => {
   const list = readFileSync(join(SRC, "songs/SongList.tsx"), "utf8");
-  assert.match(
-    list,
-    /renderScrollComponent=\{animated \? heldAnimatedListScroll : heldListScroll\}/,
-  );
+  assert.match(list, /renderScrollComponent=\{slides \? heldAnimatedListScroll : heldListScroll\}/);
 });
 
 test("Now Playing's queue stops scrolling in its scroll view while a finger is held (#1626)", () => {

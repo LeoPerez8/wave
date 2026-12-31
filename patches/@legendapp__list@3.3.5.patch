@@ -1,8 +1,53 @@
 diff --git a/react-native.js b/react-native.js
-index b3c5a30..56e3c83 100644
+index b3c5a30..63dc393 100644
 --- a/react-native.js
 +++ b/react-native.js
-@@ -4727,12 +4727,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
+@@ -3834,6 +3834,17 @@ function getExpandedContainerPoolSize(dataLength, numContainers) {
+ }
+ 
+ // src/utils/findAvailableContainers.ts
++// Wave: a list that slides its rows takes a row's view for another only once it is drawn out of
++// sight, so none slides in from another's place. Legend List took none at all, so every row
++// scrolled past stayed mounted (#3358).
++function isContainerInSight(ctx, containerIndex) {
++  const { scroll, scrollLength, sizes } = ctx.state;
++  const position = peek$(ctx, `containerPosition${containerIndex}`);
++  if (position === void 0) return false;
++  const start = position + (peek$(ctx, "stylePaddingTop") || 0) + (peek$(ctx, "alignItemsAtEndPadding") || 0) + (peek$(ctx, "headerSize") || 0);
++  const size = sizes.get(peek$(ctx, `containerItemKey${containerIndex}`)) || 0;
++  return start + size > scroll && start < scroll + scrollLength;
++}
+ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffered, pendingRemoval, getRequiredItemType, protectedKeys) {
+   var _a3;
+   const numNeeded = needNewContainers.length;
+@@ -3843,7 +3854,7 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+   const numContainers = peek$(ctx, "numContainers");
+   const state = ctx.state;
+   const { containerItemMetadata, stickyContainerPool } = state;
+-  const shouldAvoidAssignedContainerReuse = state.props.recycleItems && !!state.props.positionComponentInternal;
++  const keepsRowsInSight = state.props.recycleItems && !!state.props.positionComponentInternal;
+   const pendingRemovalSet = pendingRemoval.length > 0 ? new Set(pendingRemoval) : void 0;
+   const requests = needNewContainers.map((itemIndex, order) => ({
+     isSticky: state.props.stickyHeaderIndicesSet.has(itemIndex),
+@@ -3859,7 +3870,7 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+     const key = peek$(ctx, `containerItemKey${containerIndex}`);
+     const isPendingRemoval = !!(pendingRemovalSet == null ? void 0 : pendingRemovalSet.has(containerIndex));
+     const isProtected = !!key && !!(protectedKeys == null ? void 0 : protectedKeys.has(key)) && state.indexByKey.has(key);
+-    if (isProtected) {
++    if (isProtected || keepsRowsInSight && key !== void 0 && isContainerInSight(ctx, containerIndex)) {
+       continue;
+     }
+     if (stickyContainerPool.has(containerIndex)) {
+@@ -3868,7 +3879,7 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+       }
+     } else if (key === void 0 || isPendingRemoval) {
+       normalCandidates.push({ containerIndex, distance: Number.POSITIVE_INFINITY });
+-    } else if (!shouldAvoidAssignedContainerReuse) {
++    } else {
+       const index = state.indexByKey.get(key);
+       if (index !== void 0 && (index < startBuffered || index > endBuffered)) {
+         const distance = index < startBuffered ? startBuffered - index : index - endBuffered;
+@@ -4727,12 +4738,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
      calculateItemsInView(ctx, { doMVCP: true });
    }
  }
@@ -21,7 +66,7 @@ index b3c5a30..56e3c83 100644
        set$(ctx, "otherAxisSize", otherAxisSize);
      }
    }
-@@ -4791,7 +4793,16 @@ function updateItemSizesBatch(ctx, measurements) {
+@@ -4791,7 +4804,16 @@ function updateItemSizesBatch(ctx, measurements) {
    var _a3;
    const state = ctx.state;
    const result = {};
@@ -39,7 +84,7 @@ index b3c5a30..56e3c83 100644
      const ownsMeasuredItem = measurement.containerId === void 0 || peek$(ctx, `containerItemKey${measurement.containerId}`) === measurement.itemKey;
      if (ownsMeasuredItem) {
        const index = state.indexByKey.get(measurement.itemKey);
-@@ -4833,7 +4844,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4833,7 +4855,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
      }
      const size2 = resolvedMeasurementItem.fixedItemSize;
      if (size2 !== void 0 && size2 === sizesKnown.get(itemKey)) {
@@ -48,7 +93,7 @@ index b3c5a30..56e3c83 100644
        return { didMeasureUserScrollAnchorResetItem };
      }
    }
-@@ -4864,7 +4875,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4864,7 +4886,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    if (minIndexSizeChanged !== void 0) {
      state.minIndexSizeChanged = state.minIndexSizeChanged !== void 0 ? Math.min(state.minIndexSizeChanged, minIndexSizeChanged) : minIndexSizeChanged;
    }
@@ -57,7 +102,7 @@ index b3c5a30..56e3c83 100644
    if (didContainersLayout || checkAllSizesKnown(state, state.startBuffered, state.endBuffered)) {
      const canMaintainScrollAtEnd = shouldMaintainScrollAtEnd && !!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout);
      return {
-@@ -5793,17 +5804,20 @@ function ScrollAdjust() {
+@@ -5793,17 +5815,20 @@ function ScrollAdjust() {
    const ctx = useStateContext();
    const bias = 1e7;
    const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
@@ -81,7 +126,7 @@ index b3c5a30..56e3c83 100644
        }
      }
    );
-@@ -6279,7 +6293,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+@@ -6279,7 +6304,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
      checkThresholds(ctx);
      if (state) {
        const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
@@ -92,7 +137,7 @@ index b3c5a30..56e3c83 100644
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -6710,6 +6726,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6710,6 +6737,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      const mode = (_a3 = options == null ? void 0 : options.mode) != null ? _a3 : "sizes";
      state.sizes.clear();
      state.sizesKnown.clear();
@@ -100,7 +145,7 @@ index b3c5a30..56e3c83 100644
      invalidateContainerFixedItemSizes(state);
      for (const key in state.averageSizes) {
        delete state.averageSizes[key];
-@@ -6717,9 +6734,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6717,9 +6745,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      state.minIndexSizeChanged = 0;
      state.scrollForNextCalculateItemsInView = void 0;
      state.pendingTotalSize = void 0;
@@ -113,10 +158,55 @@ index b3c5a30..56e3c83 100644
        state.idCache.length = 0;
        state.positions.length = 0;
 diff --git a/react-native.mjs b/react-native.mjs
-index 40e87cd..ed6d15a 100644
+index 40e87cd..7175771 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
-@@ -4706,12 +4706,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
+@@ -3813,6 +3813,17 @@ function getExpandedContainerPoolSize(dataLength, numContainers) {
+ }
+ 
+ // src/utils/findAvailableContainers.ts
++// Wave: a list that slides its rows takes a row's view for another only once it is drawn out of
++// sight, so none slides in from another's place. Legend List took none at all, so every row
++// scrolled past stayed mounted (#3358).
++function isContainerInSight(ctx, containerIndex) {
++  const { scroll, scrollLength, sizes } = ctx.state;
++  const position = peek$(ctx, `containerPosition${containerIndex}`);
++  if (position === void 0) return false;
++  const start = position + (peek$(ctx, "stylePaddingTop") || 0) + (peek$(ctx, "alignItemsAtEndPadding") || 0) + (peek$(ctx, "headerSize") || 0);
++  const size = sizes.get(peek$(ctx, `containerItemKey${containerIndex}`)) || 0;
++  return start + size > scroll && start < scroll + scrollLength;
++}
+ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffered, pendingRemoval, getRequiredItemType, protectedKeys) {
+   var _a3;
+   const numNeeded = needNewContainers.length;
+@@ -3822,7 +3833,7 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+   const numContainers = peek$(ctx, "numContainers");
+   const state = ctx.state;
+   const { containerItemMetadata, stickyContainerPool } = state;
+-  const shouldAvoidAssignedContainerReuse = state.props.recycleItems && !!state.props.positionComponentInternal;
++  const keepsRowsInSight = state.props.recycleItems && !!state.props.positionComponentInternal;
+   const pendingRemovalSet = pendingRemoval.length > 0 ? new Set(pendingRemoval) : void 0;
+   const requests = needNewContainers.map((itemIndex, order) => ({
+     isSticky: state.props.stickyHeaderIndicesSet.has(itemIndex),
+@@ -3838,7 +3849,7 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+     const key = peek$(ctx, `containerItemKey${containerIndex}`);
+     const isPendingRemoval = !!(pendingRemovalSet == null ? void 0 : pendingRemovalSet.has(containerIndex));
+     const isProtected = !!key && !!(protectedKeys == null ? void 0 : protectedKeys.has(key)) && state.indexByKey.has(key);
+-    if (isProtected) {
++    if (isProtected || keepsRowsInSight && key !== void 0 && isContainerInSight(ctx, containerIndex)) {
+       continue;
+     }
+     if (stickyContainerPool.has(containerIndex)) {
+@@ -3847,7 +3858,7 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+       }
+     } else if (key === void 0 || isPendingRemoval) {
+       normalCandidates.push({ containerIndex, distance: Number.POSITIVE_INFINITY });
+-    } else if (!shouldAvoidAssignedContainerReuse) {
++    } else {
+       const index = state.indexByKey.get(key);
+       if (index !== void 0 && (index < startBuffered || index > endBuffered)) {
+         const distance = index < startBuffered ? startBuffered - index : index - endBuffered;
+@@ -4706,12 +4717,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
      calculateItemsInView(ctx, { doMVCP: true });
    }
  }
@@ -135,7 +225,7 @@ index 40e87cd..ed6d15a 100644
        set$(ctx, "otherAxisSize", otherAxisSize);
      }
    }
-@@ -4770,7 +4772,16 @@ function updateItemSizesBatch(ctx, measurements) {
+@@ -4770,7 +4783,16 @@ function updateItemSizesBatch(ctx, measurements) {
    var _a3;
    const state = ctx.state;
    const result = {};
@@ -153,7 +243,7 @@ index 40e87cd..ed6d15a 100644
      const ownsMeasuredItem = measurement.containerId === void 0 || peek$(ctx, `containerItemKey${measurement.containerId}`) === measurement.itemKey;
      if (ownsMeasuredItem) {
        const index = state.indexByKey.get(measurement.itemKey);
-@@ -4812,7 +4823,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4812,7 +4834,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
      }
      const size2 = resolvedMeasurementItem.fixedItemSize;
      if (size2 !== void 0 && size2 === sizesKnown.get(itemKey)) {
@@ -162,7 +252,7 @@ index 40e87cd..ed6d15a 100644
        return { didMeasureUserScrollAnchorResetItem };
      }
    }
-@@ -4843,7 +4854,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4843,7 +4865,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
    if (minIndexSizeChanged !== void 0) {
      state.minIndexSizeChanged = state.minIndexSizeChanged !== void 0 ? Math.min(state.minIndexSizeChanged, minIndexSizeChanged) : minIndexSizeChanged;
    }
@@ -171,7 +261,7 @@ index 40e87cd..ed6d15a 100644
    if (didContainersLayout || checkAllSizesKnown(state, state.startBuffered, state.endBuffered)) {
      const canMaintainScrollAtEnd = shouldMaintainScrollAtEnd && !!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout);
      return {
-@@ -5772,17 +5783,20 @@ function ScrollAdjust() {
+@@ -5772,17 +5794,20 @@ function ScrollAdjust() {
    const ctx = useStateContext();
    const bias = 1e7;
    const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
@@ -195,7 +285,7 @@ index 40e87cd..ed6d15a 100644
        }
      }
    );
-@@ -6258,7 +6272,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+@@ -6258,7 +6283,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
      checkThresholds(ctx);
      if (state) {
        const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
@@ -206,7 +296,7 @@ index 40e87cd..ed6d15a 100644
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -6689,6 +6705,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6689,6 +6716,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      const mode = (_a3 = options == null ? void 0 : options.mode) != null ? _a3 : "sizes";
      state.sizes.clear();
      state.sizesKnown.clear();
@@ -214,7 +304,7 @@ index 40e87cd..ed6d15a 100644
      invalidateContainerFixedItemSizes(state);
      for (const key in state.averageSizes) {
        delete state.averageSizes[key];
-@@ -6696,9 +6713,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6696,9 +6724,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
      state.minIndexSizeChanged = 0;
      state.scrollForNextCalculateItemsInView = void 0;
      state.pendingTotalSize = void 0;
@@ -226,3 +316,73 @@ index 40e87cd..ed6d15a 100644
        state.indexByKey.clear();
        state.idCache.length = 0;
        state.positions.length = 0;
+diff --git a/reanimated.js b/reanimated.js
+index f1265fa..48fe720 100644
+--- a/reanimated.js
++++ b/reanimated.js
+@@ -114,18 +114,9 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
+   const ctx = useStateContext();
+   const { id, horizontal, style, refView, children, recycleItems, layoutTransition, ...rest } = props;
+   const [positionValue = POSITION_OUT_OF_VIEW] = useArr$([`containerPosition${id}`]);
+-  const prevItemKeyRef = React__namespace.useRef(void 0);
+-  let shouldSkipTransitionForRecycleReuse = false;
+-  if (recycleItems && layoutTransition) {
+-    const itemKeySignal = `containerItemKey${id}`;
+-    const itemKey = peek$(ctx, itemKeySignal);
+-    shouldSkipTransitionForRecycleReuse = itemKey !== void 0 && prevItemKeyRef.current !== void 0 && prevItemKeyRef.current !== itemKey;
+-    if (itemKey !== void 0) {
+-      prevItemKeyRef.current = itemKey;
+-    }
+-  } else {
+-    prevItemKeyRef.current = void 0;
+-  }
++  // Wave: the transition stays on a view that takes another row. Android can count the views' moves
++  // before a changed `layout` arrives, so dropping it stopped the view's next slide instead. Only
++  // a view out of sight takes another row, and Wave's transitions leave those alone (#3358).
+   const viewStyle = React__namespace.useMemo(
+     () => [style, horizontal ? { left: positionValue } : { top: positionValue }],
+     [horizontal, positionValue, style]
+@@ -133,7 +124,7 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
+   return /* @__PURE__ */ React__namespace.createElement(
+     Reanimated__default.default.View,
+     {
+-      layout: shouldSkipTransitionForRecycleReuse ? void 0 : layoutTransition,
++      layout: layoutTransition,
+       ref: refView,
+       style: viewStyle,
+       ...rest
+diff --git a/reanimated.mjs b/reanimated.mjs
+index 29a00d5..750125d 100644
+--- a/reanimated.mjs
++++ b/reanimated.mjs
+@@ -90,18 +90,9 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
+   const ctx = useStateContext();
+   const { id, horizontal, style, refView, children, recycleItems, layoutTransition, ...rest } = props;
+   const [positionValue = POSITION_OUT_OF_VIEW] = useArr$([`containerPosition${id}`]);
+-  const prevItemKeyRef = React.useRef(void 0);
+-  let shouldSkipTransitionForRecycleReuse = false;
+-  if (recycleItems && layoutTransition) {
+-    const itemKeySignal = `containerItemKey${id}`;
+-    const itemKey = peek$(ctx, itemKeySignal);
+-    shouldSkipTransitionForRecycleReuse = itemKey !== void 0 && prevItemKeyRef.current !== void 0 && prevItemKeyRef.current !== itemKey;
+-    if (itemKey !== void 0) {
+-      prevItemKeyRef.current = itemKey;
+-    }
+-  } else {
+-    prevItemKeyRef.current = void 0;
+-  }
++  // Wave: the transition stays on a view that takes another row. Android can count the views' moves
++  // before a changed `layout` arrives, so dropping it stopped the view's next slide instead. Only
++  // a view out of sight takes another row, and Wave's transitions leave those alone (#3358).
+   const viewStyle = React.useMemo(
+     () => [style, horizontal ? { left: positionValue } : { top: positionValue }],
+     [horizontal, positionValue, style]
+@@ -109,7 +100,7 @@ var ReanimatedPositionView = typedMemo(function ReanimatedPositionViewComponent(
+   return /* @__PURE__ */ React.createElement(
+     Reanimated.View,
+     {
+-      layout: shouldSkipTransitionForRecycleReuse ? void 0 : layoutTransition,
++      layout: layoutTransition,
+       ref: refView,
+       style: viewStyle,
+       ...rest

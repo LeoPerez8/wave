@@ -36,6 +36,7 @@ import { ytMusicEnabled } from "@/settings/ytMusic";
 import { downloadMissingSongs } from "@/ytmusic/YtDownloads";
 import type { YtMusic } from "@/ytmusic/YtMusic";
 
+import { askedShuffle, askShuffle } from "./askedShuffle";
 import { fillingPlay } from "./fillingPlay";
 import { Player, playbackState, positionState } from "./Player";
 import { Queue, currentPositionMs, queueState, toQueueTrack } from "./Queue";
@@ -486,7 +487,10 @@ export const addToQueue = (songs: readonly SongRow[]): Promise<void> =>
   queueSongs("addToQueue", songs);
 
 export const toggleShuffle = (): Promise<void> =>
-  dispatch({ type: "setShuffle", on: !queueState.get().shuffle });
+  setShuffle(!(askedShuffle.get() ?? queueState.get().shuffle));
+
+const setShuffle = (on: boolean): Promise<void> =>
+  askShuffle(on, () => dispatch({ type: "setShuffle", on }));
 
 /**
  * A kind of shuffle picked on the shuffle card: saved for every shuffle from
@@ -494,7 +498,7 @@ export const toggleShuffle = (): Promise<void> =>
  */
 export const chooseShuffleKind = (kind: ShuffleKind): Promise<void> => {
   setShuffleKind(kind);
-  return dispatch({ type: "reshuffle" });
+  return askShuffle(true, () => dispatch({ type: "reshuffle" }));
 };
 
 /** Off → all → one → off, like Apple Music's repeat button. */

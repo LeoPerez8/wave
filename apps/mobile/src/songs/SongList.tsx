@@ -55,7 +55,7 @@ import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
 import { RankNumber } from "@/catalog/RankNumber";
 import { LeavingRows, useRowMotion, type RowMotion } from "./useRowMotion";
-import { useStagedRows } from "./stagedRows";
+import { useStagedRows, type OpeningRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
 
@@ -99,6 +99,8 @@ export type SongListProps<T> = Omit<
      * starts sooner. The footer waits for the last row.
      */
     readonly stagedRows?: boolean;
+    /** With `stagedRows`: which rows may come while the screen opens (`useAlbumOpening`). */
+    readonly openingRows?: OpeningRows | undefined;
     /**
      * In selection mode, a swipe scrolls and a hold starts drag-select.
      * Each selectable song row also offers TalkBack's "Select to here" then.
@@ -197,6 +199,7 @@ export function SongList<T>({
   lifted,
   extraData,
   stagedRows = false,
+  openingRows,
   dragSelect,
   ListHeaderComponent,
   ListFooterComponent,
@@ -209,7 +212,7 @@ export function SongList<T>({
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const listRef = useLegendListRef(ref);
   const clearance = useMiniPlayerClearance(listRef, list);
-  const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
+  const given = useStagedRows(data, stagedRows, windowHeight, fontScale, openingRows);
   const head = useRef(0);
   const isSong = useCallback((item: T) => song(item) !== null, [song]);
   const sightOf = useCallback(() => {
@@ -317,7 +320,9 @@ export function SongList<T>({
     [rows.state, extraData, fontScale, walking?.styles],
   );
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
-  const List = (animated ? AnimatedLegendList : LegendList) as typeof LegendList;
+  // Its rows slide only in that list, so one with a motion is given it too (#3358).
+  const slides = animated || motion !== undefined || itemLayoutAnimation !== undefined;
+  const List = (slides ? AnimatedLegendList : LegendList) as typeof LegendList;
   // An album download replaces a stream with a Library track. Keep its physical cell
   // while selection, playback and menus immediately use the new track's key.
   const albumCellKey = useCallback(
@@ -335,7 +340,7 @@ export function SongList<T>({
   const listView = (
     <List
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
-      renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
+      renderScrollComponent={slides ? heldAnimatedListScroll : heldListScroll}
       {...list}
       {...clearance}
       ref={listRef}
@@ -377,7 +382,7 @@ export function SongList<T>({
       renderItem={row}
       extraData={state}
       recycleItems
-      {...(animated ? { itemLayoutAnimation: itemLayoutAnimation ?? slide } : {})}
+      {...(slides ? { itemLayoutAnimation: itemLayoutAnimation ?? slide } : {})}
       estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);
