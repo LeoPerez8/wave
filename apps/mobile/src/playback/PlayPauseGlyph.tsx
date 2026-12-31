@@ -12,7 +12,7 @@ import Svg, { Path, type PathProps } from "react-native-svg";
 
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
 
-import { playPausePaths } from "./playerMotion";
+import { playPausePath } from "./playerMotion";
 
 const AnimatedPath = createAnimatedComponent(Path);
 
@@ -38,16 +38,10 @@ export function PlayPauseGlyph({
           }),
     );
   }, [playing, progress, reduceMotion]);
-  const left = useAnimatedProps<PathProps>(() => ({
-    d: playPausePaths(progress.get())[0],
-  }));
-  const right = useAnimatedProps<PathProps>(() => ({
-    d: playPausePaths(progress.get())[1],
-  }));
+  const animatedProps = useAnimatedProps<PathProps>(() => ({ d: playPausePath(progress.get()) }));
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48" accessible={false}>
-      <AnimatedPath animatedProps={left} fill={color} />
-      <AnimatedPath animatedProps={right} fill={color} />
+      <AnimatedPath animatedProps={animatedProps} fill={color} />
     </Svg>
   );
 }

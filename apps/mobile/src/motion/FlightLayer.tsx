@@ -318,7 +318,9 @@ export function FlightLayer() {
     >
       {aloft.map(([key, { plan, born, parts, progress, shown }]) => (
         <Fragment key={`${key}:${born}`}>
-          {plan.progress && <EndsAtRest flight={key} progress={plan.progress} />}
+          {plan.progress === undefined ? null : (
+            <EndsAtRest flight={key} progress={plan.progress} />
+          )}
           {Object.entries(parts).map(([name, part]) =>
             canCarry(part) ? (
               <Copy
@@ -372,7 +374,7 @@ export const useFlightHeading = (key: string): "from" | "to" | "rest" | "" =>
   useSyncExternalStore(flights.subscribe, () => {
     const flight = flights.get().get(key);
     if (flight === undefined) return "";
-    return flight.stage === "resting" ? "rest" : flight.heading;
+    return flight.stage === "resting" ? "rest" : flight.towards;
   });
 
 /**

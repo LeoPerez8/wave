@@ -10,12 +10,15 @@ import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const [{ familyGenreRowHeight, GenreBarRow, genreRowHeight }] = await loadWithStubs<
-  [typeof import("./GenreBarRow.tsx")]
->([import.meta.resolve("./GenreBarRow.tsx")], {
+const [{ GenreBarRow }, { familyGenreRowHeight, genreRowHeight }] = await loadWithStubs<
+  [typeof import("./GenreBarRow.tsx"), typeof import("./genreBars.ts")]
+>([import.meta.resolve("./GenreBarRow.tsx"), import.meta.resolve("./genreBars.ts")], {
   ...nativeStubs(),
   "@tabler/icons-react-native/IconChevronDown": stubModule("export default 'chevron';"),
   "@/components/Text": stubModule("export const Text = 'words';"),
+  "./genreFlight": stubModule(
+    "const source = { fly() {} }; export const useGenreSource = () => source;",
+  ),
   "@/motion/Press": stubModule("export const Press = 'press';"),
   "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'accent';"),
   "./CheckCell": stubModule("export const CheckSpace = 'check', useCheck = () => undefined;"),

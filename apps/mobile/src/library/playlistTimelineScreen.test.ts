@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cloneElement, createElement } from "react";
 import { act, create } from "react-test-renderer";
-import { loadWithStubs, nativeStubs, stubImports } from "../perf/renderHarness.ts";
+import { loadWithStubs, nativeStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
 
 test("Removed plays the visible search results from a legacy song without recovering it", async () => {
   const removals = ["Other", "Blue Moon", "Blue Sky", "Blue Train"].map((title, itemId) => ({
@@ -33,9 +33,8 @@ test("Removed plays the visible search results from a legacy song without recove
     ...stubImports([url], /^react$|^@wave\/core$|playlistTimelinePresentation$|localisation$/, {
       "react-native": {
         View: '"view"',
-        FlatList:
-          "({data, renderItem}) => data.map(item => globalThis.timelineTest.cloneElement(renderItem({item}), {key:item.key}))",
       },
+      "@/motion/useListChange": { useListChange: "() => ({})" },
       "expo-router": { useLocalSearchParams: '() => ({id:"42",filter:"removed"})' },
       "@/library/routes": { parseId: "Number" },
       "@/library/hooks": {
@@ -64,6 +63,15 @@ test("Removed plays the visible search results from a legacy song without recove
           'async (...args) => globalThis.timelineTest.calls.push(["recover", ...args])',
       },
     }),
+    "react-native-reanimated": stubModule(`
+      export const LayoutAnimationConfig = ({ children }) => children;
+      const { cloneElement } = globalThis.timelineTest;
+      export default {
+        View: "view",
+        FlatList: ({ data, renderItem }) =>
+          data.map((item) => cloneElement(renderItem({ item }), { key: item.key })),
+      };
+    `),
   });
   let host!: ReturnType<typeof create>;
   await act(() => {

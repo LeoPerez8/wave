@@ -114,6 +114,8 @@ export const BODY_SIZE = 16;
 export const SUBHEADLINE_SIZE = 15;
 /** Caption's (`--text-caption`), for the same. */
 export const CAPTION_SIZE = 12;
+/** A catalog line's (`--text-catalog`), for the same. */
+export const CATALOG_SIZE = 12;
 /** Title 3's (`--text-title3`), for the same. */
 export const TITLE3_SIZE = 20;
 /** The light title beside an album cover, also used to predict its wrapping. */
@@ -171,7 +173,7 @@ export const titleLine = (
 };
 
 /** Large Title to Body 500, matching global.css at both ends of the scroll. */
-const LARGE_TITLE_SIZE = 26;
+export const LARGE_TITLE_SIZE = 26;
 export const COMPACT_TITLE_SCALE = 16 / LARGE_TITLE_SIZE;
 
 export function headerTitleStyle(scale: number) {

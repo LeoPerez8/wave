@@ -6,6 +6,7 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { NativeDownloadJob } from "@/native/waveDownloads";
 
 import {
+  countingReanimated,
   loadWithStubs,
   nativeStubs,
   stubModule,
@@ -38,6 +39,11 @@ const [{ DownloadsList }, { journal }] = await loadWithStubs<
   ],
   {
     ...nativeStubs(),
+    "react-native-reanimated": stubModule(`
+    export * from "${countingReanimated}";
+    export { default } from "${countingReanimated}";
+    export const useAnimatedReaction = () => {};
+  `),
     "@/lib/timing": stubModule(`
     export const registerTimingBackground = () => {};
     export const timingBackgroundChanged = () => {};
@@ -70,6 +76,7 @@ const [{ DownloadsList }, { journal }] = await loadWithStubs<
     "@/catalog/Hairline": stubModule(`export const Hairline = () => null;`),
     "@/components/RowReorder": stubModule(`
     export const REORDER_HANDLE_ROOM = 44;
+    export const glide = () => ({});
     export const ReorderHandle = () => null;
   `),
     "@/components/TextButton": stubModule(`export const TextButton = () => null;`),

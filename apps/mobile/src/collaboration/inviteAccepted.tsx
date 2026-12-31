@@ -106,8 +106,11 @@ export function useInviteAccepted(invite: InvitePreview | undefined): InviteAcce
     if (stage === "settled") {
       // Among more members than fit, your picture fades away where it landed before the page changes.
       const fading = folded ? motionDuration(MOTION_MS.skipOut) : 0;
-      if (fading === 0) settle.current();
-      else timer.current = setTimeout(() => settle.current(), fading);
+      if (fading > 0) {
+        const landed = setTimeout(() => settle.current(), fading);
+        return () => clearTimeout(landed);
+      }
+      settle.current();
     }
     if (stage !== "rising") return;
     if (own !== null)

@@ -9,6 +9,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { useScreenSight } from "@/lib/screenSight";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
+import { useRowArrivals } from "@/motion/rowArrivals";
 import { rowTransition } from "@/motion/rowTransition";
 import type { ResultRow } from "./rows";
 
@@ -21,12 +22,18 @@ const online = (row: ResultRow) =>
 
 type Change = { until: number; added: string[]; removed: string[] };
 
+const rowKey = (row: ResultRow): string => row.key;
+
 /** A recycled cell can mount long after its answer arrived. Only the keys changed by
  * this answer can fade, during its placement and inside the window. The position
- * transition belongs to Legend's container, which skips reuse for a different key. */
+ * transition belongs to Legend's container, which skips reuse for a different key.
+ *
+ * The Library's rows change for the same query only when the owner asks for it (Show all, a
+ * filter): those that join share one fade, and keep their place in the tree as a query is typed. */
 export function useResultMotion(query: string | null, rows: readonly ResultRow[]) {
   const reduced = useReducedMotion();
   const sight = useScreenSight();
+  const { arrivalOf } = useRowArrivals(rows, rowKey, { scope: query ?? "", fresh: "still" });
   const previous = useRef({ query, rows });
   const change = useSharedValue<Change | null>(null);
   useLayoutEffect(() => {
@@ -42,9 +49,9 @@ export function useResultMotion(query: string | null, rows: readonly ResultRow[]
       change.set(null);
       return;
     }
-    const old = new Set(before.rows.filter(online).map((row) => row.key));
+    const old = new Set(before.rows.map(rowKey));
     const added: string[] = [];
-    for (const row of rows) if (online(row) && !old.delete(row.key)) added.push(row.key);
+    for (const row of rows) if (!old.delete(row.key)) added.push(row.key);
     change.set(
       added.length || old.size
         ? { until: Date.now() + motionDuration(MOTION_MS.skipIn), added, removed: [...old] }
@@ -63,8 +70,8 @@ export function useResultMotion(query: string | null, rows: readonly ResultRow[]
   );
   const decorate = useCallback(
     (child: ReactNode, row: ResultRow) => {
-      if (!online(row)) return child;
       const key = row.key;
+      if (!online(row)) return <Animated.View style={arrivalOf(key)}>{child}</Animated.View>;
       const enter = (frame: EntryAnimationsValues) => {
         "worklet";
         const update = change.get();
@@ -89,7 +96,7 @@ export function useResultMotion(query: string | null, rows: readonly ResultRow[]
         </Animated.View>
       );
     },
-    [change, reduced],
+    [change, reduced, arrivalOf],
   );
   return { decorate, listMotion: { animated: true, itemLayoutAnimation } };
 }

@@ -15,13 +15,9 @@ import type { GenreRow } from "@wave/client";
 import { useCallback, useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 
-import { AlphabetSpine } from "@/catalog/AlphabetSpine";
-import {
-  FAMILY_PLAY,
-  familyGenreRowHeight,
-  GenreBarRow,
-  genreRowHeight,
-} from "@/catalog/GenreBarRow";
+import { ListSpine } from "@/catalog/ListSpine";
+import { FAMILY_PLAY, familyGenreRowHeight, genreRowHeight } from "@/catalog/genreBars";
+import { GenreBarRow } from "@/catalog/GenreBarRow";
 import { grid } from "@/catalog/grid";
 import { PlayShuffle } from "@/catalog/PlayShuffle";
 import { useChromeInset } from "@/chrome/chrome";
@@ -32,14 +28,17 @@ import { useListScroll } from "@/lib/useListScroll";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useLocalisation } from "@/localisation/localisation";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
+import { PartingRow, PartingRows } from "@/motion/PartingRows";
+import { useRowArrivals } from "@/motion/rowArrivals";
 import { openGenreActions } from "@/playback/ActionsMenu";
 import type { ActionItems, GenreItem } from "@/playback/actionTargets";
 import { playTarget } from "@/playback/playTarget";
 import { selectableRow } from "@/selection/selectableRow";
 import { useListSelection } from "@/selection/useListSelection";
 
-import { ListHead, ListTop, NothingYet } from "./BrowseLists";
+import { browseOrder, ListHead, ListOrNothing, ListTop } from "./BrowseLists";
 import { useBrowseSort } from "./browseSort";
+import { FamilyPlace, SplitFade, SplitGenreRow, useFamilySplit } from "./FamilySplit";
 import { FindFrame, useFindInLegendList } from "./FindInPlaylist";
 import { genreView } from "./genreView";
 import { useGenres } from "./hooks";
@@ -47,7 +46,6 @@ import { LibraryReadFeedback, ReadList, useWaited } from "./LibraryReadFeedback"
 import { openGenre } from "./routes";
 import { useLibraryQueryState } from "./sharedQueries";
 import { BrowseSortButton } from "./SongSortButton";
-import { SpineRow } from "./SpineHead";
 import { useSpineEntries } from "./useSpine";
 
 type Genre = ListedGenre<GenreRow>;
@@ -97,6 +95,7 @@ const rowHeight = (row: Row, fontScale: number): number => {
 export function GenresList({ empty }: { empty: string }) {
   const { strings } = useLocalisation();
   const stored = useGenres();
+  const read = useLibraryQueryState("genres");
   const sort = useBrowseSort("genres");
   const view = genreView.useValue();
   const all = useMemo(() => genreFamilyList(stored, strings, sort), [stored, strings, sort]);
@@ -121,6 +120,8 @@ export function GenresList({ empty }: { empty: string }) {
   const viewEntries = view === "families" ? all.familyEntries : all.genreEntries;
   const entries = find.found === null ? viewEntries : find.shown;
   const rows = useMemo(() => genreListRows(all, entries, open), [all, entries, open]);
+
+  const split = useFamilySplit(entries);
 
   const letters = useMemo(() => {
     if (!browseSortHasSpine(sort)) return [];
@@ -149,73 +150,96 @@ export function GenresList({ empty }: { empty: string }) {
 
   // Legend List draws a mounted row again only when its item or this changes, and a row takes its
   // height, which follows the text, from `renderItem` (#2755).
-  const rowState = useMemo(() => ({ selection, fontScale }), [selection, fontScale]);
+  const { arrivalOf, moveRow } = useRowArrivals(rows, rowKey, {
+    scope: `${view}:${browseOrder(sort)}`,
+    arrives: read === "ready",
+  });
+  const rowState = useMemo(
+    () => ({ selection, fontScale, arrivalOf }),
+    [selection, fontScale, arrivalOf],
+  );
   const renderItem = useCallback(
-    ({ item: row }: { item: Row }) => {
+    ({ item: row, index }: { item: Row; index: number }) => {
       if (row.kind === "play")
         return (
-          <SpineRow inset={inset}>
-            <View style={{ height: FAMILY_PLAY.height, paddingLeft: FAMILY_PLAY.paddingLeft }}>
-              <PlayShuffle
-                onPlay={() => playTarget(familyTarget(row.family), false)}
-                onShuffle={() => playTarget(familyTarget(row.family), true)}
-              />
-            </View>
-          </SpineRow>
+          <PartingRow index={index} style={[{ marginRight: inset }, arrivalOf(row.key)]}>
+            <SplitFade flight={split.flightOf(row.family)}>
+              <View style={{ height: FAMILY_PLAY.height, paddingLeft: FAMILY_PLAY.paddingLeft }}>
+                <PlayShuffle
+                  onPlay={() => playTarget(familyTarget(row.family), false)}
+                  onShuffle={() => playTarget(familyTarget(row.family), true)}
+                />
+              </View>
+            </SplitFade>
+          </PartingRow>
         );
       if (row.kind === "family") {
         const { family } = row;
         const item = familyItem(family);
         return (
-          <SpineRow inset={inset}>
-            <GenreBarRow
-              name={family.name}
-              line={row.line}
-              trackCount={family.trackCount}
-              share={row.share}
-              parts={family.genres}
-              open={row.open}
-              height={rowHeight(row, fontScale)}
-              {...selectableRow<Entry>(
-                { kind: "family", key: row.key, family },
-                selection,
-                () => ("genres" in item ? toggle(family.key) : openGenre(item.id, item)),
-                (options) => openGenreActions(item, options),
-              )}
-            />
-          </SpineRow>
+          <PartingRow index={index} style={[{ marginRight: inset }, arrivalOf(row.key)]}>
+            <FamilyPlace split={split} family={family.key}>
+              <GenreBarRow
+                opens={"genres" in item ? undefined : item.id}
+                name={family.name}
+                line={row.line}
+                trackCount={family.trackCount}
+                share={row.share}
+                parts={family.genres}
+                open={row.open}
+                height={rowHeight(row, fontScale)}
+                {...selectableRow<Entry>(
+                  { kind: "family", key: row.key, family },
+                  selection,
+                  () => {
+                    if (!("genres" in item)) return openGenre(item.id, item);
+                    if (row.open === true) split.close(family);
+                    else split.open(family, row.share, fontScale);
+                    toggle(family.key);
+                  },
+                  (options) => openGenreActions(item, options),
+                )}
+              />
+            </FamilyPlace>
+          </PartingRow>
         );
       }
       const { genre } = row;
-      const inFamily = row.kind === "familyGenre";
+      const bar = {
+        opens: genre.id,
+        name: genre.name,
+        line: row.line,
+        trackCount: genre.trackCount,
+        share: row.share,
+        ...selectableRow<Entry>(
+          { kind: "genre", key: `genre:${genre.id}`, genre },
+          selection,
+          () => openGenre(genre.id, genre),
+          (options) => openGenreActions(genre, options),
+        ),
+      };
       return (
-        <SpineRow inset={inset}>
-          <GenreBarRow
-            name={genre.name}
-            line={row.line}
-            trackCount={genre.trackCount}
-            share={row.share}
-            inFamily={inFamily}
-            height={inFamily ? familyGenreRowHeight(fontScale) : rowHeight(row, fontScale)}
-            {...selectableRow<Entry>(
-              { kind: "genre", key: `genre:${genre.id}`, genre },
-              selection,
-              () => openGenre(genre.id, genre),
-              (options) => openGenreActions(genre, options),
-            )}
-          />
-        </SpineRow>
+        <PartingRow index={index} style={[{ marginRight: inset }, arrivalOf(row.key)]}>
+          {row.kind === "familyGenre" ? (
+            <SplitGenreRow
+              {...bar}
+              flight={split.flightOf(row.family)}
+              index={row.family.genres.indexOf(genre)}
+              height={familyGenreRowHeight(fontScale)}
+            />
+          ) : (
+            <GenreBarRow {...bar} height={rowHeight(row, fontScale)} />
+          )}
+        </PartingRow>
       );
     },
-    [inset, fontScale, selection, toggle],
+    [inset, fontScale, selection, toggle, split, arrivalOf],
   );
 
-  const read = useLibraryQueryState("genres");
   const waited = useWaited(read !== "ready");
   useScreenContent(read === "ready");
   if (read !== "ready")
     return <LibraryReadFeedback queryKey="genres" state={read} list="genres" shape="genres" scan />;
-  if (stored.length === 0) return <NothingYet message={empty} />;
   const families = view === "families";
   const head = (
     <ListHead
@@ -239,43 +263,41 @@ export function GenresList({ empty }: { empty: string }) {
   );
   return (
     <ReadList waited={waited}>
-      <FindFrame find={find} of="genres">
-        <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
-          <AnimatedLegendList
-            {...legendProps}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            renderScrollComponent={heldAnimatedListScroll}
-            ref={list}
-            className="flex-1"
-            data={rows}
-            keyExtractor={rowKey}
-            getItemType={rowType}
-            renderItem={renderItem}
-            extraData={rowState}
-            estimatedItemSize={genreRowHeight(fontScale, true)}
-            getFixedItemSize={(row: Row) => rowHeight(row, fontScale)}
-            recycleItems
-            contentContainerStyle={{
-              paddingLeft: grid.margin,
-              paddingRight: grid.margin,
-              paddingBottom: bottomInset,
-              minHeight: find.minHeight,
-            }}
-            initialScrollOffset={find.initialScrollOffset}
-            ListHeaderComponent={<ListTop find={find} of="genres" spine={spine} head={head} />}
-          />
-        </View>
-        {spine.show && find.found === null && (
-          <AlphabetSpine
-            backdropId={spine.backdropId}
-            entries={spine.entries}
-            onJump={spine.onJump}
-            topRow={spine.topRow}
-            headHeight={spine.headHeight}
-          />
-        )}
-      </FindFrame>
+      <ListOrNothing empty={stored.length === 0 ? empty : null}>
+        <FindFrame find={find} of="genres">
+          <View nativeID={spine.backdropId} collapsable={false} className="flex-1">
+            <PartingRows>
+              <AnimatedLegendList
+                {...legendProps}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+                onScrollBeginDrag={split.drop}
+                renderScrollComponent={heldAnimatedListScroll}
+                ref={list}
+                className="flex-1"
+                data={rows}
+                keyExtractor={rowKey}
+                getItemType={rowType}
+                renderItem={renderItem}
+                extraData={rowState}
+                itemLayoutAnimation={moveRow}
+                estimatedItemSize={genreRowHeight(fontScale, true)}
+                getFixedItemSize={(row: Row) => rowHeight(row, fontScale)}
+                recycleItems
+                contentContainerStyle={{
+                  paddingLeft: grid.margin,
+                  paddingRight: grid.margin,
+                  paddingBottom: bottomInset,
+                  minHeight: find.minHeight,
+                }}
+                initialScrollOffset={find.initialScrollOffset}
+                ListHeaderComponent={<ListTop find={find} of="genres" spine={spine} head={head} />}
+              />
+            </PartingRows>
+          </View>
+          <ListSpine spine={find.found === null ? spine : undefined} />
+        </FindFrame>
+      </ListOrNothing>
     </ReadList>
   );
 }

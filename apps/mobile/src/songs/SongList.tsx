@@ -19,7 +19,7 @@ import Animated, {
 } from "react-native-reanimated";
 
 import { useLegendListRef } from "@/lib/legendListRef";
-import { AlphabetSpine } from "@/catalog/AlphabetSpine";
+import { ListSpine } from "@/catalog/ListSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
@@ -398,16 +398,7 @@ export function SongList<T>({
           </GestureDetector>
         )}
       </RowInsetContext>
-      {spine?.show && (
-        <AlphabetSpine
-          backdropId={spine.backdropId}
-          entries={spine.entries}
-          onJump={spine.onJump}
-          topRow={spine.topRow}
-          headHeight={spine.headHeight}
-          scroll={spine.scroll}
-        />
-      )}
+      <ListSpine spine={spine} />
       {lifted != null && (
         <Animated.View
           pointerEvents="none"

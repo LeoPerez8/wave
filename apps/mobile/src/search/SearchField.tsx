@@ -1,11 +1,11 @@
 import { ICON } from "@wave/core";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
-import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
 import { type ComponentRef, type Ref, useEffect, useState } from "react";
 import { StyleSheet, type TextInput, View } from "react-native";
 import Animated, {
   Easing,
+  interpolate,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
@@ -18,10 +18,13 @@ import { IconButton } from "@/components/IconButton";
 import { RecognizeIcon } from "@/components/RecognizeIcon";
 import { TextField } from "@/components/TextField";
 import { Crossfade } from "@/motion/Crossfade";
+import { FlightEnd, useFlightProgress } from "@/motion/FlightLayer";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { textStyle } from "@/components/textVariants";
 import { countTyping } from "@/lib/interactionCounts";
 import { useThemeColor } from "@/theme/useThemeColor";
+
+import { FieldGlyph } from "./glyphFlight";
 
 /** What the owner types: Body, in ink. */
 const FIELD_TEXT = textStyle("body");
@@ -34,6 +37,16 @@ const TARGET = CELL * 6;
  */
 const OVERHANG = (TARGET - ICON.button.size) / 2;
 const FOCUS_EASE = Easing.out(Easing.cubic);
+
+/** The underline draws behind the arriving glyph, then the placeholder shows. */
+const LINE_WINDOW = [0.5, 0.95];
+const WORDS_WINDOW = [0.7, 1];
+
+const styles = StyleSheet.create({
+  glyph: { alignSelf: "flex-start" },
+  line: { height: StyleSheet.hairlineWidth, transformOrigin: "right" },
+  words: { flex: 1 },
+});
 
 type Props = {
   ref?: Ref<ComponentRef<typeof TextInput>>;
@@ -55,6 +68,8 @@ type Props = {
   onRecognize?: () => void;
   /** The clear button was tapped, after the field was emptied (Search turns its filter pills off). */
   onClear?: () => void;
+  /** Search's own field: the flight that brings its glyph, with the underline drawn behind it. */
+  glyphFlight?: string;
 };
 
 /**
@@ -77,9 +92,9 @@ export function SearchField({
   onFocusChange,
   onRecognize,
   onClear,
+  glyphFlight = "",
 }: Props) {
   const { strings } = useLocalisation();
-  const secondary = useThemeColor("secondary");
   const [separator, accent] = useThemeColor(["separator", "accent"]);
   const [focused, setFocused] = useState(false);
   const reduced = useReducedMotion();
@@ -92,42 +107,52 @@ export function SearchField({
       }),
     );
   }, [focus, focused, reduced]);
+  const arrival = useFlightProgress(glyphFlight, 1, true);
   const line = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(focus.get(), [0, 1], [separator, accent]),
+    transform: [{ scaleX: interpolate(arrival.get(), LINE_WINDOW, [0, 1], "clamp") }],
+  }));
+  const empty = value === "";
+  const words = useAnimatedStyle(() => ({
+    opacity: empty ? interpolate(arrival.get(), WORDS_WINDOW, [0, 1], "clamp") : 1,
   }));
   return (
     <View>
       <View className="flex-row items-center" style={{ height: grid.row }}>
         <View style={{ width: grid.stateCell }}>
-          <IconSearch size={ICON.button.size} color={secondary} strokeWidth={ICON.button.stroke} />
+          <FlightEnd flight={glyphFlight} part="glyph" style={styles.glyph}>
+            <FieldGlyph />
+          </FlightEnd>
         </View>
-        <TextField
-          ref={ref}
-          className={`flex-1 ${FIELD_TEXT.className}`}
-          style={[FIELD_TEXT.style, { height: grid.row, padding: 0, minWidth: 0 }]}
+        <Animated.View style={[styles.words, words]}>
+          <TextField
+            ref={ref}
+            className={FIELD_TEXT.className}
+            style={[FIELD_TEXT.style, { height: grid.row, padding: 0, minWidth: 0 }]}
 
-          value={value}
-          onChangeText={(text) => {
-            countTyping();
-            onChange(text);
-          }}
-          onSubmitEditing={onSubmit}
-          onLayout={onLayout}
-          onFocus={() => {
-            setFocused(true);
-            onFocusChange?.(true);
-          }}
-          onBlur={() => {
-            setFocused(false);
-            onFocusChange?.(false);
-          }}
-          autoFocus={autoFocus}
-          placeholder={placeholder}
-          returnKeyType="search"
-          autoCapitalize="none"
-          autoCorrect={false}
-          accessibilityLabel={accessibilityLabel}
-        />
+            value={value}
+            onChangeText={(text) => {
+              countTyping();
+              onChange(text);
+            }}
+            onSubmitEditing={onSubmit}
+            onLayout={onLayout}
+            onFocus={() => {
+              setFocused(true);
+              onFocusChange?.(true);
+            }}
+            onBlur={() => {
+              setFocused(false);
+              onFocusChange?.(false);
+            }}
+            autoFocus={autoFocus}
+            placeholder={placeholder}
+            returnKeyType="search"
+            autoCapitalize="none"
+            autoCorrect={false}
+            accessibilityLabel={accessibilityLabel}
+          />
+        </Animated.View>
         <View style={{ width: TARGET, height: TARGET, marginRight: -OVERHANG }}>
           <Crossfade
             swapKey={value.length > 0 ? "clear" : onRecognize === undefined ? "empty" : "recognize"}
@@ -159,7 +184,7 @@ export function SearchField({
           </Crossfade>
         </View>
       </View>
-      <Animated.View style={[{ height: StyleSheet.hairlineWidth }, line]} />
+      <Animated.View style={[styles.line, line]} />
     </View>
   );
 }

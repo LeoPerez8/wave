@@ -98,6 +98,8 @@ const [{ ArtistTabsList }, { ArtistsList, AlbumsList }, selection] = await loadW
         PartingRows: "({children})=>children",
         PartingRow: "({children})=>children",
       },
+      "@/motion/Crossfade": { Crossfade: "({ children }) => children" },
+      "@/catalog/ListSpine": { ListSpine: nothing },
       "@/motion/rowArrivals": {
         useRowArrivals:
           "(() => { const arrivals = { decorateRow: (row) => row, arrivalOf: () => undefined }; return () => arrivals; })()",

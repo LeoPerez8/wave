@@ -128,6 +128,34 @@ test("skipping back mid-reveal reverses the mini cover without a page number", (
   }
 });
 
+test("a mix's change goes on from the last song to the first, and holds while playback does", () => {
+  const mix = { startedAt: 9, beatInMs: null, periodMs: null };
+  let tree!: ReactTestRenderer;
+  const cover = (identity: string, order: number, props: object) =>
+    createElement(
+      LiquidSwap,
+      { identity, order, durationMs: 390, held: true, ...props },
+      createElement("text", null, identity),
+    );
+  act(() => {
+    tree = create(cover("last", 9, {}));
+  });
+  try {
+    const host = () => tree.root.findByType("liquid" as never);
+    assert.equal(host().props.held, false, "a change without a mix never holds");
+    act(() => tree.update(cover("first", 0, { mix })));
+    assert.equal(host().props.direction, "left");
+    assert.equal(host().props.mix, mix);
+    assert.equal(host().props.held, true);
+    // A skip takes the mix away and carries the same edge on to its song.
+    act(() => tree.update(cover("second", 1, {})));
+    assert.equal(host().props.mix, undefined);
+    assert.equal(host().props.direction, "left");
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
 test("a rapid second change retargets the moving edge, and ignores the first completion", () => {
   let tree!: ReactTestRenderer;
   const render = (id: string, order: number, caption: string) =>
