@@ -67,6 +67,8 @@ export const MOTION_MS = {
   weekToCurve: 820,
   /** A day of Habits' calendar opening into Listening History, and back. */
   dayToHistory: 620,
+  /** An hour of Habits' map growing into the card of its songs, and back. */
+  hourToCard: 860,
   /** A Recap's card growing into its first poster, and back. */
   cardToPoster: 700,
   /** Now Playing's cover, song, artist and album flying to the album's page. */

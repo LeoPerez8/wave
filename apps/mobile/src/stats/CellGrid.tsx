@@ -26,12 +26,31 @@ const GAP = 2;
 /** The square inside its ring. */
 const RINGED_RADIUS = 1;
 /** Seven days down each column. */
-const ROWS = 7;
+export const ROWS = 7;
+
+/** Where square [index] of [count] is, in the window, with its grid at [at]. */
+export const squareRect = (index: number, count: number, at: OverlayRect): OverlayRect => {
+  const cell = chartCellRect(index, count, ROWS, at.right - at.left, at.bottom - at.top, GAP);
+  return {
+    left: at.left + cell.left,
+    top: at.top + cell.top,
+    right: at.left + cell.right,
+    bottom: at.top + cell.bottom,
+  };
+};
 
 type Size = { width: number; height: number };
 
-/** The ring round the square tapped, sliding to the next one from where it is. */
-function CellRing({ index, count, radius }: { index: number; count: number; radius: number }) {
+/** The ring round the square tapped or slid over, sliding to the next one from where it is. */
+export function CellRing({
+  index,
+  count,
+  radius,
+}: {
+  index: number;
+  count: number;
+  radius: number;
+}) {
   const [grid, setGrid] = useState<Size | null>(null);
   return (
     <View
@@ -85,6 +104,7 @@ export function CellGrid({
   radius,
   selected = null,
   start,
+  tapWithin = Infinity,
   onPress,
 }: {
   cells: readonly (HabitCell | null)[];
@@ -97,13 +117,15 @@ export function CellGrid({
   selected?: number | null;
   /** The square a screen reader begins at. */
   start: number;
+  /** How long a touch may last and still be a tap, in ms: a longer one is a hold's. */
+  tapWithin?: number;
   /** [place] reads where that square is in the window now, for what opens from it. */
   onPress: (index: number, place: () => OverlayRect | undefined) => void;
 }) {
   const [accent, background] = useThemeColor(["accent", "background"]);
   const size = useRef({ width: 0, height: 0 });
   /** Where the finger went down: a browser's press doesn't say where it was. */
-  const touched = useRef({ x: 0, y: 0 });
+  const touched = useRef({ x: 0, y: 0, at: 0 });
   const [reading, setReading] = useState<number | null>(null);
   const read = reading ?? start;
   const openable = cells.map((cell) => cell !== null && opens(cell));
@@ -114,15 +136,7 @@ export function CellGrid({
   const press = (index: number) =>
     onPress(index, () => {
       const at = measureRectNow(grid.current);
-      if (at === undefined) return undefined;
-      const [width, height] = [at.right - at.left, at.bottom - at.top];
-      const cell = chartCellRect(index, cells.length, ROWS, width, height, GAP);
-      return {
-        left: at.left + cell.left,
-        top: at.top + cell.top,
-        right: at.left + cell.right,
-        bottom: at.top + cell.bottom,
-      };
+      return at && squareRect(index, cells.length, at);
     });
   const onAccessibilityAction = ({ nativeEvent: { actionName } }: AccessibilityActionEvent) => {
     if (actionName === "activate") {
@@ -155,11 +169,16 @@ export function CellGrid({
         accessible={false}
         motion="none"
         onPressIn={({ nativeEvent }) => {
-          touched.current = { x: nativeEvent.locationX, y: nativeEvent.locationY };
+          touched.current = {
+            x: nativeEvent.locationX,
+            y: nativeEvent.locationY,
+            at: Date.now(),
+          };
         }}
         onPress={() => {
           const { width, height } = size.current;
-          const { x, y } = touched.current;
+          const { x, y, at } = touched.current;
+          if (Date.now() - at > tapWithin) return;
           const index = chartCellAt(openable, ROWS, width, height, x, y);
           if (index !== null) press(index);
         }}

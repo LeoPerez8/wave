@@ -19,6 +19,7 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CellGrid } from "./CellGrid";
 import { startDayFlight } from "./dayFlight";
+import { HourCard, type OpenedHour } from "./HourCard";
 
 /** The weekdays' names beside the map, at font scale 1, and a square's height there. */
 const WEEKDAYS = 34;
@@ -51,12 +52,17 @@ function GridAxis({ labels, centred = false }: { labels: readonly string[]; cent
 
 const everyHour = () => true;
 
-/** Weekday by hour: the listener's hour over it, and under it what the square tapped says. */
+/**
+ * Weekday by hour: the listener's hour over it, and under it what the square tapped says and the
+ * card of its songs. A tap on the same square takes them away.
+ */
 export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
   const { language } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const view = useMemo(() => habitHoursView(hours, language), [hours, language]);
+  const [accent, background] = useThemeColor(["accent", "background"]);
   const [tapped, setTapped] = useState<number | null>(null);
+  const [opened, setOpened] = useState<OpenedHour | null>(null);
   const names = WEEKDAYS * fontScale;
   const cellHeight = Math.max(HOUR_CELL, CAPTION_LINE * fontScale);
   return (
@@ -85,7 +91,14 @@ export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
               radius={HOUR_RADIUS}
               selected={tapped}
               start={view.best}
-              onPress={setTapped}
+
+              onPress={(cell, place) => {
+                const songs = hours[cell]!.songs;
+                const again = cell === tapped;
+                const colour = chartShade(accent, background, view.cells[cell]!.shade);
+                setTapped(again ? null : cell);
+                setOpened(again || songs === 0 ? null : { cell, songs, colour, place });
+              }}
             />
           </View>
         </View>
@@ -99,6 +112,7 @@ export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
             )}
           </MotionSwap>
         </View>
+        <HourCard hour={opened} />
       </View>
     </View>
   );
