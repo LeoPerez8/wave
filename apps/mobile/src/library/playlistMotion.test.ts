@@ -6,6 +6,7 @@ import {
   countingReanimated,
   loadWithStubs,
   nativeStubs,
+  stillFlights,
   stubImports,
   stubModule,
   resetTimedAnimations,
@@ -73,6 +74,11 @@ const [{ LibraryInvites }, { CollaborationScreen }, { default: Version }, { Play
         },
       },
     ),
+    ...stillFlights,
+    "@/catalog/playlistFlight": stubModule(
+      'export const PlaylistCover="mosaic", playlistCoverSize=(width)=>width-48',
+    ),
+    "@/motion/FlightLayer": stubModule("export const FlightEnd=({children})=>children"),
     "react-native": stubModule(
       `import {createElement} from "${import.meta.resolve("react")}"; export const View="view",useWindowDimensions=()=>({width:400}),FlatList=({data,renderItem,ListFooterComponent})=>createElement("list",null,renderItem({item:data[0],index:0}),ListFooterComponent)`,
     ),

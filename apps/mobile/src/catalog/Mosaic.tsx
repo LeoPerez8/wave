@@ -1,6 +1,6 @@
 import { Image } from "expo-image";
 import { MOTION_MS } from "@wave/core";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PixelRatio, Platform, StyleSheet, View } from "react-native";
 
 import { artworkUri, mosaicUri } from "@wave/client/artworkUri";
@@ -27,6 +27,8 @@ type Props = {
   size: number;
   /** Corner radius of the whole mosaic, clipped to it; square by default. */
   radius?: number | undefined;
+  /** All of it shows; not called while a cover is missing. */
+  onReady?: (() => void) | undefined;
 };
 
 /** Keep the address as a local lookup key even when YT Music is off. */
@@ -42,9 +44,18 @@ const TILE = { title: "", artist: "", isMosaic: true };
  */
 export function Mosaic(props: Props) {
   const inCapture = useInCapture();
-  const { paths, size, radius } = props;
+  const { paths, size, radius, onReady } = props;
   if (paths.length < 4)
-    return <Artwork identity={TILE} uri={uri(paths[0])} size={size} radius={radius} sharp />;
+    return (
+      <Artwork
+        identity={TILE}
+        uri={uri(paths[0])}
+        size={size}
+        radius={radius}
+        sharp
+        onReady={onReady && ((shown) => shown !== undefined && onReady())}
+      />
+    );
   return Platform.OS === "android" && !inCapture ? <OneImage {...props} /> : <Tiles {...props} />;
 }
 
@@ -57,8 +68,14 @@ interface Holding {
 }
 
 /** The four covers, each its own image. */
-function Tiles({ paths, size, radius, holding }: Props & { holding?: Holding }) {
+function Tiles({ paths, size, radius, holding, onReady }: Props & { holding?: Holding }) {
   const half = size / 2;
+  const ready = useRef(new Set<string>());
+  const show = (path: string) => (shown: string | undefined) => {
+    if (shown === undefined) return;
+    ready.current.add(path);
+    if (paths.slice(0, 4).every((each) => ready.current.has(each))) onReady?.();
+  };
   return (
     <View
       accessibilityIgnoresInvertColors
@@ -74,6 +91,7 @@ function Tiles({ paths, size, radius, holding }: Props & { holding?: Holding }) 
           sharp
           hold={holding?.held(path)}
           onDrawn={holding?.onDrawn}
+          onReady={onReady && show(path)}
         />
       ))}
     </View>
@@ -159,7 +177,7 @@ function Quarter({
  * They show too when it can't be drawn. When covers change, those still in the mosaic stay drawn
  * and the others start blank, as four images would: a recycled row's next playlist may share some.
  */
-function OneImage({ owner, paths: given, size, radius }: Props) {
+function OneImage({ owner, paths: given, size, radius, onReady }: Props) {
   const fill = useThemeColor("fill");
   const enabled = useYtMusicEnabled();
   const paths = given.slice(0, 4);
@@ -273,7 +291,9 @@ function OneImage({ owner, paths: given, size, radius }: Props) {
               />
             ),
         )}
-      {tiled && <Tiles paths={paths} size={size} radius={radius} holding={holding} />}
+      {tiled && (
+        <Tiles paths={paths} size={size} radius={radius} holding={holding} onReady={onReady} />
+      )}
       {image !== undefined && !tiled && (
         <Image
           // A view of its own per mosaic: one that can't load covers nothing with the last.
@@ -287,6 +307,7 @@ function OneImage({ owner, paths: given, size, radius }: Props) {
             if (fades) setArriving(next);
             else setDrawn(next);
             if (key !== undefined) keepMosaic(key, image);
+            onReady?.();
           }}
           onError={() => {
             setFailed(image);

@@ -101,6 +101,31 @@ rows and the player.
 - A playlist's history moves the same way as its days, search and filters change it. The search field
   stays mounted throughout, so it keeps the keyboard.
 
+## Playlists, and rows named as their page (#3332)
+
+- **A playlist opens from its mosaic.** The four covers of the row or card tapped part, grow and join
+  again as the page's cover, with the name and the count beside them, while the other playlists make
+  way. The small covers stay until the page's large ones are drawn. A playlist with its own picture
+  grows whole. The name keeps below the cover all the way. Back takes them home.
+- **A row becomes the page it names.** In Library, Settings and Library Health, the row's name rises
+  into the page's title and its count goes to the line above the list, as the other rows part. A row
+  that opens a page of another name (About) moves nothing.
+- Only what the page shows the same is carried. A count that the page words differently ("3 of 12
+  songs"), a name long enough to wrap and a playlist with no covers fade in with the page.
+
+## Offline, what plays rises (#3327)
+
+- In a smart playlist or a mix, the songs that need the connection dim as it drops. Four seconds
+  later the ones on the phone gather at the top and the others go under them, each with the number it
+  had. The connection's return, once it lasts as long, brings the list's order back.
+  - Only in lists Wave builds. A playlist, an album or Favorites keeps its order, which isn't Wave's
+    to change.
+  - The list waits for a scroll to rest and for a selection to end. Opened offline, it opens gathered.
+  - Play and a tap follow the list as it shows. Shuffle draws only from the songs that play, since
+    the queue would stop at one that needs the connection.
+  - A release of New releases mix split this way has its line over each part.
+- The rows walk as they do to a chosen order. The offline notice opens its own space above them.
+
 ## Appearance, Looks and Downloads (#3316)
 
 - **A Look.** The tapped card grows until it is the whole app, already in the Look's colours: its

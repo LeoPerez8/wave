@@ -182,6 +182,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/catalog/cards/PlaylistCard": stubModule(
         "export const PlaylistCard=()=>null,PlaylistCardRow='playlist-row'",
       ),
+      "@/catalog/CountLine": stubModule("export const CountLine='count-line'"),
       "@/catalog/CatalogLine": stubModule(
         `import {createElement} from ${JSON.stringify(import.meta.resolve("react"))}; export const CatalogLine=props=>createElement(props.header?"invite-heading":"count-line",null,props.children)`,
       ),

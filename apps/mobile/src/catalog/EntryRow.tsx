@@ -4,9 +4,12 @@ import IconCheck from "@tabler/icons-react-native/IconCheck";
 import { View } from "react-native";
 
 import { Text } from "@/components/Text";
+import { SUBHEADLINE_SIZE, TITLE3_SIZE } from "@/components/textVariants";
 import { ChangedDot } from "./cards/CardParts";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
 import { MotionSwap } from "@/motion/MotionSwap";
+import { leavesFrom } from "@/motion/flightPlace";
+import { useRowPage } from "@/motion/rowPage";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
@@ -22,6 +25,8 @@ type Props = {
   /** Item count, when known; the column stays reserved either way. */
   count?: number | undefined;
   onPress: () => void;
+  /** The page a tap opens (`pushPage`), titled as this row is: its name and count go there. */
+  opens?: string | undefined;
   /** The hairline under the entry; the last entry in a card goes without. */
   divider?: boolean;
   /** Looks pressed: the entry a finger sliding across its menu would run. */
@@ -55,6 +60,7 @@ export function EntryRow({
   icon,
   count,
   onPress,
+  opens,
   divider = true,
   highlighted = false,
   selected = false,
@@ -70,13 +76,20 @@ export function EntryRow({
   const counts = count === undefined ? "" : formatNumber(language, count);
   const counted = count === undefined ? label : `${label}, ${counts}`;
   const named = changed === undefined ? counted : `${counted}, ${changed}`;
+  const page = useRowPage(opens, {
+    name: { text: label, size: TITLE3_SIZE },
+    count: counts === "" ? undefined : { text: counts, size: SUBHEADLINE_SIZE },
+  });
   const lineInLabel = lineRead === "label" && line !== undefined;
   return (
     <Press
       accessibilityRole="button"
       accessibilityLabel={lineInLabel ? `${named}, ${line}` : named}
       accessibilityHint={lineInLabel ? undefined : line}
-      onPress={onPress}
+      onPress={() => {
+        page.fly();
+        onPress();
+      }}
       accessibilityState={{ selected }}
       haptic="selection"
       highlighted={highlighted}
@@ -89,9 +102,13 @@ export function EntryRow({
           </View>
         )}
         <View className="flex-1" style={{ paddingVertical: CELL / 2 }}>
-          <Text variant="title3" tone={destructive ? "destructive" : "foreground"}>
-            {label}
-          </Text>
+          {leavesFrom(
+            opens === undefined ? undefined : page.title,
+            page.nameAway,
+            <Text variant="title3" tone={destructive ? "destructive" : "foreground"}>
+              {label}
+            </Text>,
+          )}
           {line !== undefined && <EntryLine text={line} shown={lineShown} />}
         </View>
         {dot && (
@@ -102,11 +119,15 @@ export function EntryRow({
         {selected ? (
           <IconCheck size={ICON.menu.size} color={accent} strokeWidth={ICON.menu.stroke} />
         ) : (
-          <MotionSwap swapKey={counts} owner={label} align="end">
-            <Text variant="subheadline" tone="secondary" tabular>
-              {counts}
-            </Text>
-          </MotionSwap>
+          leavesFrom(
+            opens === undefined ? undefined : page.figure,
+            page.countAway,
+            <MotionSwap swapKey={counts} owner={label} align="end">
+              <Text variant="subheadline" tone="secondary" tabular>
+                {counts}
+              </Text>
+            </MotionSwap>,
+          )
         )}
       </View>
       {divider && (

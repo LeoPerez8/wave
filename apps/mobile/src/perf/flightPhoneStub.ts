@@ -2,7 +2,7 @@
  * Desktop tests only; never imported by the app. A phone for the shared flight (`motion/flight.ts`):
  * a clock the test moves, Android's animation scale, and the native modules a flight draws with.
  */
-import { nativeStubs, stubModule } from "./renderHarness.ts";
+import { nativeStubs, stillFlights, stubModule } from "./renderHarness.ts";
 
 /** The phone the stubs stand for: a clock the test moves, and Android's animation scale. */
 export interface Phone {
@@ -22,7 +22,8 @@ const motionStub = stubModule(`
   `);
 
 export const flightStubs = {
-  ...nativeStubs(),
+  // The real rows and pages: what flies is under test.
+  ...Object.fromEntries(Object.entries(nativeStubs()).filter(([name]) => !(name in stillFlights))),
   "react-native": stubModule(`
     export const View = "view", Text = "text";
     export const StyleSheet = { absoluteFill: {}, hairlineWidth: 0.5, create: styles => styles };

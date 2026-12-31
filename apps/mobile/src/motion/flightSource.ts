@@ -20,9 +20,9 @@ const unheard = (): (() => void) => () => {};
  * (`startPageFlight`). It listens to nothing until it's tapped, and a recycled one, showing
  * another item, neither hides nor calls home the first one's parts.
  */
-export function useFlightSource(opens: number | undefined) {
+export function useFlightSource(opens: number | string | undefined) {
   const partRows = usePartRows();
-  const [flown, setFlown] = useState<{ readonly opens: number; readonly key: string }>();
+  const [flown, setFlown] = useState<{ readonly opens: number | string; readonly key: string }>();
   const showing = useRef(opens);
   useLayoutEffect(() => {
     showing.current = opens;

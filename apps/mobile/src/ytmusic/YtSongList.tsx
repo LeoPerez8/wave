@@ -66,6 +66,7 @@ import {
 } from "@/songs/mixedSongs";
 import { SongList } from "@/songs/SongList";
 import { occurrenceKeys } from "@/songs/songRowState";
+import { usePlayableFirst } from "@/songs/usePlayableFirst";
 
 import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import { askYtMusic } from "./askYtMusic";
@@ -445,7 +446,11 @@ interface YtMix {
   readonly artists: readonly string[];
 }
 
-function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
+const songItself = (song: ListedSong): ListedSong => song;
+/** A stream's row dims while it can't play, as a smart playlist's does. */
+const gatedSongEntry = (song: ListedSong) => mixedSongEntry(song, undefined, true);
+
+function YtSongListPage({ id, head, songs, listed: mixed, artists }: YtMix) {
   const { strings, language } = useLocalisation();
   const artistLabel = (name: string) => displayTag(name, "artist", language);
   const [namesOnly, setNamesOnly] = useState(false);
@@ -460,6 +465,8 @@ function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
   );
   const download = useYtAlbumDownloadButton(songs, origin);
   const downloadAction = listDownloadAction(download.button);
+  const order = usePlayableFirst(mixed, songItself, context);
+  const listed = order.rows;
   const selectable = useMemo(() => listed.map(listedTrackItem), [listed]);
   const selection = useListSelection({
     items: selectable,
@@ -468,11 +475,11 @@ function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
   });
   const rowSelection = useMemo(() => songSelection(selection, listedTrackItem), [selection]);
   const { list, listProps } = useCompactTitleTopList();
-  const keys = useMemo(() => occurrenceKeys(listed, discoverTrackId), [listed]);
+  const keys = useMemo(() => occurrenceKeys(mixed, discoverTrackId), [mixed]);
   const keyOf = useCallback((song: ListedSong) => keys.get(song) ?? discoverTrackId(song), [keys]);
   const places = usePositions(listed);
   const play = (startIndex: number | undefined, shuffle = false) =>
-    void playDiscoverSongs(listed, startIndex, context, { shuffle });
+    void playDiscoverSongs(shuffle ? order.shuffled : listed, startIndex, context, { shuffle });
   const count = [songCount(listed.length, strings), totalMinutes(listed, strings)]
     .filter((part) => part !== null)
     .join(" · ");
@@ -482,11 +489,12 @@ function YtSongListPage({ id, head, songs, listed, artists }: YtMix) {
       <ScreenHeader actions={downloadAction && <HeadActionButton action={downloadAction} />} />
       <SongList
         {...listProps}
+        {...order.listProps}
         ref={list}
         className="flex-1"
         data={listed}
         keyExtractor={keyOf}
-        song={mixedSongEntry}
+        song={gatedSongEntry}
         context={context}
         selection={rowSelection}
         onPlay={(song) => play(places.get(song))}

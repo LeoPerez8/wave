@@ -1,73 +1,31 @@
-import { MOTION_MS } from "@wave/core";
 import { useRef, type ComponentRef, type ReactNode } from "react";
-import { StyleSheet, type View as RNView, View } from "react-native";
+import { StyleSheet, type View } from "react-native";
 
-import { CATALOG_SIZE, FOOTNOTE_SIZE, SUBHEADLINE_SIZE } from "@/components/textVariants";
-import { FlightFade } from "@/motion/FlightFade";
+import { FOOTNOTE_SIZE, SUBHEADLINE_SIZE } from "@/components/textVariants";
 import { FlightEnd } from "@/motion/FlightLayer";
-import { useFlightSource, usePartAway } from "@/motion/flightSource";
-import { startPageFlight } from "@/motion/pageFlight";
+import { usePartAway } from "@/motion/flightSource";
+import { usePageFlight } from "@/motion/pageFlight";
+import { CROSSING, PageBody, useRowPage } from "@/motion/rowPage";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { COUNT_WINDOW, genrePageSubject, PAGE_WINDOW } from "./genrePage";
+import { genrePageSubject } from "./genrePage";
 import { grid } from "./grid";
-
-/** The row's own parts are across before the page has settled. */
-const CROSSING = [0, 0.8] as const;
 
 /**
  * A genre's row whose [name] becomes its page's title, its [count] the count line and its bar the
  * line under Find. Undefined [opens]: its tap opens no genre.
  */
 export function useGenreSource(opens: number | undefined, name: string, count: string) {
-  const title = useRef<ComponentRef<typeof RNView>>(null);
-  const figure = useRef<ComponentRef<typeof RNView>>(null);
-  const bar = useRef<ComponentRef<typeof RNView>>(null);
-  const [accent, secondary] = useThemeColor(["accent", "secondary"]);
-  const { key, from, left } = useFlightSource(opens);
-  const nameAway = usePartAway(key, "name");
-  const countAway = usePartAway(key, "count");
-  const barAway = usePartAway(key, "bar");
-  /** Call it as the tap happens, before the page is pushed. */
-  const fly = () => {
-    if (opens === undefined) return;
-    left(
-      startPageFlight(
-        genrePageSubject(opens),
-        {
-          ms: MOTION_MS.genreToPage,
-          underChrome: true,
-          parts: {
-            name: {
-              draw: { text: name, weight: 400 },
-              from: { at: from(title), size: SUBHEADLINE_SIZE },
-              window: CROSSING,
-            },
-            count: {
-              draw: { text: count, colour: secondary },
-              from: { at: from(figure), size: FOOTNOTE_SIZE },
-              window: CROSSING,
-            },
-            bar: { draw: { shape: accent }, from: { at: from(bar) }, window: CROSSING },
-          },
-        },
-        "name",
-      ),
-    );
-  };
-  return { title, figure, bar, nameAway, countAway, barAway, fly };
-}
-
-/** The genre page's count line, where the row's number lands: the word comes in after it. */
-export function CountEnd({ flight, children }: { flight: string; children: ReactNode }) {
-  return (
-    <View>
-      <FlightEnd flight={flight} part="count" size={CATALOG_SIZE} style={StyleSheet.absoluteFill} />
-      <FlightFade flight={flight} window={COUNT_WINDOW}>
-        {children}
-      </FlightFade>
-    </View>
-  );
+  const bar = useRef<ComponentRef<typeof View>>(null);
+  const accent = useThemeColor("accent");
+  const { key, ...page } = useRowPage(opens === undefined ? undefined : genrePageSubject(opens), {
+    name: { text: name, size: SUBHEADLINE_SIZE },
+    count: { text: count, size: FOOTNOTE_SIZE },
+    more: (from) => ({
+      bar: { draw: { shape: accent }, from: { at: from(bar) }, window: CROSSING },
+    }),
+  });
+  return { ...page, bar, barAway: usePartAway(key, "bar") };
 }
 
 /**
@@ -75,20 +33,17 @@ export function CountEnd({ flight, children }: { flight: string; children: React
  * fades out at the page's top while Find waits out of sight (undefined).
  */
 export function GenrePageBody({
-  flight,
   lineAbove,
   children,
 }: {
-  flight: string;
   lineAbove: number | undefined;
   children: ReactNode;
 }) {
   const separator = useThemeColor("separator");
+  const flight = usePageFlight();
   return (
     <>
-      <FlightFade flight={flight} window={PAGE_WINDOW} fills>
-        {children}
-      </FlightFade>
+      <PageBody>{children}</PageBody>
       <FlightEnd
         flight={flight}
         part="bar"

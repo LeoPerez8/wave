@@ -8,6 +8,7 @@ import { motionStubs, resize } from "./settingsMotionHarness.ts";
 import {
   iconStubs,
   loadWithStubs,
+  stillFlights,
   stubImports,
   resetTimedAnimations,
   timedAnimations,
@@ -159,6 +160,7 @@ const [page, duplicates, videos, list, playlists, folders] = await loadWithStubs
       FAKES,
     ),
     ...motionStubs,
+    ...stillFlights,
     ...iconStubs({ IconCheck: "check", IconChevronUp: "up", IconChevronDown: "down" }),
   },
   { compiled: true },
