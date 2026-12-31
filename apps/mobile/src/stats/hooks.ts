@@ -233,9 +233,13 @@ export const useRecapToAnnounce = (): RecapPeriod | null => {
         }),
       );
     };
-    const stops = [sight.subscribe(update), settledOrAway.subscribe(update), onKnownRecaps(update)];
+    const stopSight = sight.subscribe(update);
+    const stopSettled = settledOrAway.subscribe(update);
+    const stopKnown = onKnownRecaps(update);
     return () => {
-      for (const stop of stops) stop();
+      stopSight();
+      stopSettled();
+      stopKnown();
     };
   }, [sight]);
   return announced.period;

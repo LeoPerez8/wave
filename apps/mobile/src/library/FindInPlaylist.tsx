@@ -44,7 +44,7 @@ import { appRuntime } from "./runtime";
  * down, so the field waits above the page header until the list is pulled
  * down, as in Apple Music (unless Keep Find Field Visible pins it).
  */
-const FIND_FIELD_HEIGHT = grid.row + CELL;
+export const FIND_FIELD_HEIGHT = grid.row + CELL;
 
 /** Where a list whose field sits under its tabs opens: at its top, the field in its tab. */
 const IN_TAB = { initialOffset: 0, minHeight: undefined } as const;

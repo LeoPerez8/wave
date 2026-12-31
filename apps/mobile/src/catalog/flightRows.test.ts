@@ -20,16 +20,18 @@ const [{ useFlightRows }, { endFlight, startFlight }] = await loadWithStubs<
   "@/components/ScreenHeader": stubModule("export const useOverlayHeaderHeight = () => 80;"),
   "@/lib/latched": stubModule("export const useLatchedFor = (_, now) => now;"),
   "@/lib/screenTiming": stubModule("export const useScreenSettled = () => false;"),
-  "@/songs/stagedRows": stubModule("export const STAGED_ROWS_PER_FRAME = 4;"),
+  "@/songs/stagedRows": stubModule(
+    `export * from ${JSON.stringify(import.meta.resolve("../songs/stagedRows.ts"))};`,
+  ),
   "./grid": stubModule("export const songRowHeight = () => 72;"),
 });
 
 let now: ReturnType<typeof useFlightRows>;
 let tree: ReactTestRenderer | undefined;
-const open = (flight: string) =>
+const open = (flight: string, count = 400, heightOf = (_: number) => 56) =>
   act(async () => {
     const List = () => {
-      const rows = useFlightRows(flight, 336);
+      const rows = useFlightRows(flight, 672, count, heightOf);
       useLayoutEffect(() => {
         now = rows;
       });
@@ -57,13 +59,24 @@ afterEach(async () => {
   mock.timers.reset();
 });
 
-test("the rows in sight come first, and the rest once it has landed", async () => {
+test("the rows in sight come first, none under the window, and the rest once it has landed", async () => {
   fly();
   await open("page");
   const { first, most, holds } = now.rows!;
-  assert.deepEqual([first, most, holds], [6, 6, true]);
+  // The phone's 832 dp leave 160 under the head: three rows of 56, not the nine it once mounted.
+  assert.deepEqual([first, most, holds], [3, 3, true]);
   await act(async () => endFlight("page"));
   assert.equal(now.rows?.holds, false);
+});
+
+test("a shelf takes the room of its height, and a page with no room left still has one row", async () => {
+  fly();
+  await open("page", 400, (index) => (index === 0 ? 150 : 56));
+  assert.equal(now.rows?.most, 2);
+  await open("page", 400, () => 900);
+  assert.equal(now.rows?.most, 1);
+  await open("page", 2);
+  assert.equal(now.rows?.most, 2);
 });
 
 test("a finger that scrolls gets them all, and a page without a flight stages its own", async () => {
