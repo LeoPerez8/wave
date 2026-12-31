@@ -3,6 +3,7 @@ import { memo, useId, useLayoutEffect } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, withTiming, type SharedValue } from "react-native-reanimated";
 import { Defs, LinearGradient, Rect, Stop, Svg } from "react-native-svg";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -29,6 +30,9 @@ export function SpineCurveLayer({
   labelHeight,
   place,
   open,
+  mounted,
+  held,
+  drop,
 }: {
   layout: SpineLayout;
   /** Each place's word, null where the list has nothing. */
@@ -41,11 +45,30 @@ export function SpineCurveLayer({
   /** The chosen place, gliding from one to the next. */
   place: SharedValue<number>;
   open: SharedValue<number>;
+  /** Whether this layer is there, for the UI thread. */
+  mounted: SharedValue<boolean>;
+  /** The letter under the finger; null once it has lifted. */
+  held: SharedValue<string | null>;
+  /** Takes this layer away, unless a finger holds the spine again. */
+  drop: () => void;
 }) {
-  // It opens only once it is there, so it never starts part of the way out.
+  // It opens only once it is there, so it never starts part of the way out, and only under a
+  // finger: a quick tap has lifted by now, which only the UI thread knows for sure.
   useLayoutEffect(() => {
-    open.set(withTiming(1, { ...timingConfig(motionDuration(MOTION_MS.tap)), easing: ENTRY.ease }));
-  }, [open]);
+    const config = { ...timingConfig(motionDuration(MOTION_MS.tap)), easing: ENTRY.ease };
+    scheduleOnUI(() => {
+      "worklet";
+      mounted.set(true);
+      if (held.get() === null) scheduleOnRN(drop);
+      else open.set(withTiming(1, config));
+    });
+    return () =>
+      scheduleOnUI(() => {
+        "worklet";
+        mounted.set(false);
+        open.set(0);
+      });
+  }, [open, mounted, held, drop]);
   return (
     <View
       pointerEvents="none"
