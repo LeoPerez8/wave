@@ -20,4 +20,5 @@ What a tap and its destination both show (a cover, portrait, title or shape) tra
 
 - **The way back** is the same path. A drag leads it; an interruption turns it round where it is. The tap and the push never wait for it.
 - **Without a copy, nothing hides.** With a place missing, its source cut by the screen's edge, mini player or tab bar, or its image not ready in a tenth of a second, the destination fades in.
+- **Into a page (#3358)**: Artist, album and playlist pages in [state-changes-pages.md](state-changes-pages.md).
 - **The lyrics card** uses it. An album's cover keeps its own opening, under the mini player and tab bar.

@@ -87,7 +87,7 @@ The code cites this file by a section's name, a bold lead or a story's number. T
 - [navigation-motion.md](spec/navigation-motion.md): Title in Back's row; Compact title; Shared flights.
 - [touch-and-motion.md](spec/touch-and-motion.md): Swipe actions; Visual design (press, bounce, long press, drag handles).
 - [state-changes.md](spec/state-changes.md): Shared controls and rows; Songs, their menu and playlists; Now Playing, party requests and sharing; The cover over a crossfade; Mini player, tab bar, toasts and menus.
-- [state-changes-pages.md](spec/state-changes-pages.md): Theme, history and Stats changes; DJ and smart playlists; Artist, album and playlist pages; Library lists, genres and Search; Playlists, and rows named as their page; Offline, what plays rises; Home, Stats and Recap.
+- [state-changes-pages.md](spec/state-changes-pages.md): Theme, history and Stats changes; DJ and smart playlists; Artist, album and playlist pages; Library lists, genres and Search; Playlists; Offline, what plays rises; Home, Stats and Recap.
 - [state-changes-settings.md](spec/state-changes-settings.md): Appearance, Looks and Downloads; Settings, accounts, History and Library Health; Storage and Music folders; Repairs on their rows.
 - [looks.md](spec/looks.md): Looks.
 - [home.md](spec/home.md): YT Music (pull to refresh); Visual design (Home's sections, cards and editor); Home tab and play history. Stories 57 to 59b.

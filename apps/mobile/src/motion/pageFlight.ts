@@ -99,6 +99,7 @@ interface PageRoute {
 /** The screen that brings a stack of its own over the tabs: a page opened from one arrives with it. */
 const STACK = "library";
 
+const STACKS_KEPT = 16;
 /** The flight that opened each stack, by its route's key; undefined for one opened without. */
 const stacks = new Map<string, string | undefined>();
 /** The flight the last push named. */
@@ -109,11 +110,12 @@ let pushed: string | undefined;
  * page's id), so the first look at it, in the push itself, notes the one just pushed.
  */
 const stackFlight = (key: string): string | undefined => {
-  if (!stacks.has(key))
-    stacks.set(
-      key,
-      pushed !== undefined && flights.get().get(pushed)?.stage === "waiting" ? pushed : undefined,
-    );
+  if (!stacks.has(key)) {
+    const [oldest] = stacks.keys();
+    if (oldest !== undefined && stacks.size >= STACKS_KEPT) stacks.delete(oldest);
+    const waits = pushed !== undefined && flights.get().get(pushed)?.stage === "waiting";
+    stacks.set(key, waits ? pushed : undefined);
+  }
   return stacks.get(key);
 };
 

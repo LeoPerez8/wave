@@ -36,13 +36,22 @@ rows and the player.
 
 ## Artist, album and playlist pages (#3312)
 
+- **A flight into a page (#3358).** The list stays whole under the page, which fades in over it on
+  the flight's own clock, so there is never a gap between them. Back fades the page off a list that
+  is already there. The mini player and tab bar never change.
+  - The picture leads. Without it the whole flight gives way to the page's fade: a name never flies
+    alone.
+  - A copy keeps one picture and one crop all the way and dissolves into the page's own, so its
+    landing can't be seen.
+  - A slow phone starts later or only fades. It never shows half a flight.
+  - A flight that can't meet this is dropped for the standard transition.
 - **The portrait becomes the artist page.** The portrait tapped in a list grows into the page's top
-  photo and the name grows into its place, while the page under them fades in. Back takes them home.
+  photo and the name grows into its place, while the page fades in over the list. Back takes them
+  home.
   - Only with the artist's picture already on the phone. One still online and an initial open the page
     as before: the tap never waits for a picture.
-  - Such a page fades in instead of sliding, because a slide would carry the list off under the
-    photo. In Library › Artists the rows above and below part. They are gone by the time Android's
-    own fade hides the list, since a slower step would never be seen.
+  - The photo and its shade are one piece with the page's proportions from the first step, so its foot
+    is always soft. Its corners go from round to square over the whole way.
 - **Accepting an invite puts you among the members.** Once the service confirms, the bar folds into
   your picture, which rises to your place on the members line. A failure
   leaves the whole bar. The playlist's page takes the preview's place only after you land.
@@ -58,11 +67,6 @@ rows and the player.
 
 ## Library lists, genres and Search (#3313)
 
-- **A genre becomes its page.** The row's name grows into the title, its count lands on the count
-  line and its bar thins into the line under Find, while the other rows step aside. Back takes them
-  home. With Find scrolled out of sight there is no line to become, so the bar fades out at the top of
-  the page. A genre opened from elsewhere, or from a row cut by the screen's edge, opens as other
-  pages do.
 - **A family splits into its genres.** Each part of the family's bar drops and stretches into the bar
   of its own genre. The fourth part stands for every genre after the third and goes to the fourth. A
   part whose genre is out of sight stays where it is, and that genre is simply listed. Closing takes
@@ -103,17 +107,14 @@ rows and the player.
 - A playlist's history moves the same way as its days, search and filters change it. The search field
   stays mounted throughout, so it keeps the keyboard.
 
-## Playlists, and rows named as their page (#3332)
+## Playlists (#3332)
 
-- **A playlist opens from its mosaic.** The four covers of the row or card tapped part, grow and join
-  again as the page's cover, with the name and the count beside them, while the other playlists make
-  way. The small covers stay until the page's large ones are drawn. A playlist with its own picture
-  grows whole. The name keeps below the cover all the way. Back takes them home.
-- **A row becomes the page it names.** In Library, Settings and Library Health, the row's name rises
-  into the page's title and its count goes to the line above the list, as the other rows part. A row
-  that opens a page of another name (About) moves nothing.
-- Only what the page shows the same is carried. A count that the page words differently ("3 of 12
-  songs"), a name long enough to wrap and a playlist with no covers fade in with the page.
+- **A playlist opens from its cover.** The mosaic or picture of the row or card tapped grows whole into
+  the page's cover while the page fades in, and Back takes it home. Its name and count fade in with
+  the page. A playlist with no covers opens as other pages do.
+- **A row that only shares words with its page doesn't fly.** Library's sections, Settings, Library
+  Health and genres open with the standard transition: a name crossing a changing list reads as doubled
+  text (#3358).
 
 ## Offline, what plays rises (#3327)
 
@@ -130,7 +131,7 @@ rows and the player.
 
 ## Home, Stats and Recap (#3314)
 
-- **Recap.** Home's card grows into the first poster and its year lands in the poster's corner. The
+- **Recap.** Home's card grows into the first poster over Home, then dissolves into it. The
   card reads its Recap ahead once Home is quiet, because a poster that isn't ready can't be grown
   into. A tile in Stats' Recaps opens as usual: its Recap isn't read before the tap.
 - **Week.** Home's seven bars spread and the line of Stats' curve draws through their tops. From
@@ -138,10 +139,8 @@ rows and the player.
   way in opens on 30.
 - **Genre.** The tapped bar grows into the top of the genre's page with its name and share, while the
   others drop. Its light stays at the top and fades.
-- **A day in Habits** opens into Listening History, where that day's date lights for a moment.
-- **A decade in Taste** (#3326). The tapped bar grows and splits into its page's covers, one a song,
-  so it shows what it was made of. Its two digits complete the page's title. The page never waits for
-  its songs: grey squares hold their places.
+- A day in Habits and a decade in Taste open with the standard transition (#3358). The decade's page
+  never waits for its songs: grey squares hold their places.
 - Back reverses each one from wherever it is. When either place is gone (scrolled away, another
   poster, period or month), the page closes as usual instead of flying to a wrong place.
 - **Home at rest costs nothing more.** What its first frame draws is still, and a section with

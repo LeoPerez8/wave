@@ -1595,6 +1595,9 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "nowPlaying/removedCovers.tsx#waiting": {
     bound: "one entry per cover drawn in a toast, three a toast at most, dropped as it leaves",
   },
+  "motion/pageFlight.ts#stacks": {
+    bound: "one entry per stack opened over the tabs, the last STACKS_KEPT of them",
+  },
   "party/acceptedRequest.ts#places": {
     bound: "one entry per waiting party request drawn, dropped as the party's waiting list changes",
   },

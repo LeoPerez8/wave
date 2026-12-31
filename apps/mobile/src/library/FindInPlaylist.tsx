@@ -50,7 +50,7 @@ const FIND_FIELD_HEIGHT = grid.row + CELL;
 const IN_TAB = { initialOffset: 0, minHeight: undefined } as const;
 
 /** What finds a Library song: its title, artist and album. */
-export const librarySongText = (song: SongRow): PlaylistFindText => song;
+const librarySongText = (song: SongRow): PlaylistFindText => song;
 
 /** What finds a song credited by its artists (YT Music's, an import's): title, artists, album. */
 const creditedText = (song: {

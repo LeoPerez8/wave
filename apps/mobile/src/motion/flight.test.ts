@@ -279,7 +279,8 @@ test("a page's ends land, and their loaded pictures leave, in one change for all
 test("a picture that shrinks on its way loads at the size its source has it", async () => {
   await tap({}, { left: 24, top: 120, right: 360, bottom: 456 });
   const box = hosts("view").find(
-    ({ props }) => "translateX" in (flat(props.style)["transform"]?.[0] ?? {}),
+    ({ props }) =>
+      "translateX" in ((flat(props.style)["transform"] as object[] | undefined)?.[0] ?? {}),
   );
   assert.equal(flat(box!.props.style)["width"], 336);
 });
