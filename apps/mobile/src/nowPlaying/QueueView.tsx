@@ -103,7 +103,6 @@ import { MotionSwap } from "@/motion/MotionSwap";
 import { OrderRow } from "@/motion/OrderRow";
 import { measureRectNow } from "@/motion/measureRect";
 import { rowTransition } from "@/motion/rowTransition";
-import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
   clearAddedByYou,
@@ -115,6 +114,7 @@ import {
   toggleShuffle,
 } from "@/playback/actions";
 import { openQueuedSongActions } from "@/playback/ActionsMenu";
+import { askedShuffle } from "@/playback/askedShuffle";
 import {
   useQueueContext,
   useQueueRepeat,
@@ -150,6 +150,8 @@ import { useRemovedCovers } from "./removedCovers";
 import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
+import { HeldQueueList, queueListScroll } from "./HeldQueueList";
+import { makeQueueHold, type QueueHold } from "./queueHold";
 import { useRequestLanding } from "./useRequestLanding";
 
 /** A party's Requests section loads only once a request waits (#48). */
@@ -902,10 +904,20 @@ export const UpNextList = memo(function UpNextList({
 }: UpNextListProps) {
   const reduceMotion = useReducedMotion();
   const jump = useSharedValue(0);
-  const { rows, orders, turning, enter, leave, inSight, listKey } = useOrderFade(
+  const [hold] = useState(makeQueueHold);
+  // Before the new order: the shuffle's tap itself holds the list.
+  useLayoutEffect(() => {
+    if (!visible) return;
+    const stop = askedShuffle.subscribe(() => hold.ask(askedShuffle.get()));
+    return () => {
+      stop();
+      hold.ask(null);
+    };
+  }, [visible, hold]);
+  const { rows, orders, turning, whole, enter, leave, inSight, listKey } = useOrderFade(
     useStoreSelector(queueState, listQueue, sameListQueue),
     useUpNextReshuffles(),
-    { moves: visible && !reduceMotion, jump },
+    { moves: visible && !reduceMotion, jump, hold: hold.turn },
   );
   return (
     <UpNextRows
@@ -913,6 +925,8 @@ export const UpNextList = memo(function UpNextList({
       queue={rows}
       reshuffles={orders}
       jump={jump}
+      hold={hold}
+      whole={whole}
       turning={turning}
       enterOrder={enter}
       leaveOrder={leave}
@@ -936,6 +950,8 @@ const UpNextRows = memo(function UpNextRows({
   queue,
   reshuffles,
   jump,
+  hold,
+  whole: listShows,
   turning,
   enterOrder,
   leaveOrder,
@@ -946,6 +962,9 @@ const UpNextRows = memo(function UpNextRows({
   reshuffles: number;
   /** How far the list is from Up Next's start, where a reshuffle scrolls it. */
   jump: SharedValue<number>;
+  hold: QueueHold;
+  /** How much of the list as one view shows. */
+  whole: SharedValue<number>;
   turning: SharedValue<boolean>;
   enterOrder: OrderTurn["enter"];
   leaveOrder: OrderTurn["leave"];
@@ -1172,6 +1191,17 @@ const UpNextRows = memo(function UpNextRows({
       },
     });
 
+  useLayoutEffect(
+    () =>
+      hold.stopsBy(() =>
+        scheduleOnUI(() => {
+          // A scroll to where it stands ends a fling.
+          scrollTo(scrollRef, 0, scroll.get(), false);
+        }),
+      ),
+    [hold, scrollRef, scroll],
+  );
+
   const listValues = useMemo(() => ({ scrollOffset: stickyScroll }), [stickyScroll]);
 
   // Rows act through keyed handlers that read the entries on screen when they run.
@@ -1208,6 +1238,8 @@ const UpNextRows = memo(function UpNextRows({
       onScreen.current.listSelection.selecting || onScreen.current.historySelection.selecting;
     return {
       onPress: (key) => {
+        // The touch began before Android knew that the list is held.
+        if (hold.held.get()) return;
         if (!anySelecting()) {
           countInteraction("songTap");
           void playQueueEntry(key);
@@ -1229,7 +1261,7 @@ const UpNextRows = memo(function UpNextRows({
           void moveQueueEntry(upNextMove(queueState.get(), key, index + 1));
       },
     };
-  }, []);
+  }, [hold]);
   const [model] = useState(createSongListModel);
 
   // The sticky bar's slice of the sheet's ground, placed where the bar sits.
@@ -1757,61 +1789,63 @@ const UpNextRows = memo(function UpNextRows({
       }}
     >
       {active && <QueueVisible />}
-      <BarGroundContext value={barGround}>
-        <AnimatedLegendList
-          ref={listRef}
-          // It stops scrolling while a long-pressed finger is held, so the finger can slide from
-          // a row to its menu's entries (#1626). Its own `scrollEnabled` still stops it for a drag.
-          renderScrollComponent={heldAnimatedListScroll}
-          refScrollView={scrollRef}
-          className="flex-1"
-          data={data}
-          itemLayoutAnimation={moveRow}
-          keyExtractor={listKey}
-          getItemType={rowType}
-          getFixedItemSize={fixedSize}
-          renderItem={renderItem}
-          extraData={rowState}
-          estimatedItemSize={rowHeight}
-          initialScrollOffset={openAt}
-          stickyHeaderIndices={sticky}
-          sharedValues={listValues}
-          recycleItems
-          // No anchor: Android's anchor held a long Up Next's end in place as the Queue first
-          // showed, so the list jumped to its last rows and drew every row twice (#1488).
-          // Placement keeps the start of Up Next in sight instead (`upNextScroll`).
-          maintainVisibleContentPosition={false}
-          alwaysRender={drag === null ? undefined : { keys: [orderKey(drag.key)] }}
-          scrollEnabled={drag === null}
-          onScrollBeginDrag={endFlights}
-          scrollEventThrottle={16}
-          // At least as tall as it takes to open at the start of Up Next. As rows are staged the
-          // footer's room can shrink before they take its place, and Android would pull the
-          // scroll back into History (#2755).
-          contentContainerStyle={{ minHeight: openAt + listHeight, paddingBottom: endInset }}
-          ListFooterComponent={
-            <View style={{ minHeight: endSpace }}>
-              <Animated.View style={gliding}>
-                <MotionSlot
-                  active={motion}
-                  swapKey={
-                    openingStatus?.phase ??
-                    (batchLoading
-                      ? "batch"
-                      : failure
-                        ? "failure"
-                        : entries.length
-                          ? "note"
-                          : "empty")
-                  }
-                >
-                  {whole ? footer : null}
-                </MotionSlot>
-              </Animated.View>
-            </View>
-          }
-        />
-      </BarGroundContext>
+      <HeldQueueList held={hold.held} whole={listShows}>
+        <BarGroundContext value={barGround}>
+          <AnimatedLegendList
+            ref={listRef}
+            // It stops scrolling while a long-pressed finger is held, so the finger can slide from
+            // a row to its menu's entries (#1626). Its own `scrollEnabled` still stops it for a drag.
+            renderScrollComponent={queueListScroll}
+            refScrollView={scrollRef}
+            className="flex-1"
+            data={data}
+            itemLayoutAnimation={moveRow}
+            keyExtractor={listKey}
+            getItemType={rowType}
+            getFixedItemSize={fixedSize}
+            renderItem={renderItem}
+            extraData={rowState}
+            estimatedItemSize={rowHeight}
+            initialScrollOffset={openAt}
+            stickyHeaderIndices={sticky}
+            sharedValues={listValues}
+            recycleItems
+            // No anchor: Android's anchor held a long Up Next's end in place as the Queue first
+            // showed, so the list jumped to its last rows and drew every row twice (#1488).
+            // Placement keeps the start of Up Next in sight instead (`upNextScroll`).
+            maintainVisibleContentPosition={false}
+            alwaysRender={drag === null ? undefined : { keys: [orderKey(drag.key)] }}
+            scrollEnabled={drag === null}
+            onScrollBeginDrag={endFlights}
+            scrollEventThrottle={16}
+            // At least as tall as it takes to open at the start of Up Next. As rows are staged the
+            // footer's room can shrink before they take its place, and Android would pull the
+            // scroll back into History (#2755).
+            contentContainerStyle={{ minHeight: openAt + listHeight, paddingBottom: endInset }}
+            ListFooterComponent={
+              <View style={{ minHeight: endSpace }}>
+                <Animated.View style={gliding}>
+                  <MotionSlot
+                    active={motion}
+                    swapKey={
+                      openingStatus?.phase ??
+                      (batchLoading
+                        ? "batch"
+                        : failure
+                          ? "failure"
+                          : entries.length
+                            ? "note"
+                            : "empty")
+                    }
+                  >
+                    {whole ? footer : null}
+                  </MotionSlot>
+                </Animated.View>
+              </View>
+            }
+          />
+        </BarGroundContext>
+      </HeldQueueList>
       {pill !== null && drag === null && (
         <FloatingPillLook
           icon={pill === "up" ? IconArrowUp : IconArrowDown}

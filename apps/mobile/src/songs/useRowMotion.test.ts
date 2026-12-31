@@ -12,9 +12,13 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 const url = import.meta.resolve("./useRowMotion.tsx");
 const phone = globalThis as { waveStill?: boolean };
 const scope = globalThis as unknown as { __waveTimingDone?: (finished: boolean) => void };
-/** What waits for the UI thread. */
+/** What waits for the UI thread, and for the next frame. */
 const ui: (() => void)[] = [];
-Object.assign(globalThis, { __ui: ui });
+const frames: (() => void)[] = [];
+Object.assign(globalThis, {
+  __ui: ui,
+  requestAnimationFrame: (run: () => void) => frames.push(run),
+});
 const [{ useRowMotion }] = await loadWithStubs<[typeof import("./useRowMotion.tsx")]>([url], {
   ...nativeStubs(),
   "react-native-worklets": stubModule(`
@@ -166,6 +170,9 @@ test("rows of another order take no touch until they can be seen, and are then s
   list.draw();
   assert.deepEqual(list.touched(), [false, false, false]);
   assert.deepEqual(list.ownOpacity(), [0, 0, 0]);
+  // The fade starts once the phone has drawn them.
+  for (let frame = 0; frame < 3; frame++)
+    act(() => [frames, ui].forEach((due) => due.splice(0).forEach((run) => run())));
   await act(async () => {
     scope.__waveTimingDone!(true);
     await new Promise((done) => setTimeout(done, 60));

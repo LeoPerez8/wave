@@ -16,47 +16,82 @@ import type { OrderInSight } from "./OrderRow";
 /** What ends a row's key in the list in every other order it takes. */
 const TURNED = "~";
 
-/** When a turn counts as over, in ms, should the phone never draw a row of it. */
-const FORGOTTEN = 1000;
+/** When a turn is over, in ms from its rows' change, should the phone never say it has faded. */
+const FORGOTTEN = 2000;
 /** How long after its fade a turn is over, in ms: each row's own has ended by then. */
 const SETTLES = 50;
+/** The frames the new rows are given to be mounted and drawn before they show. */
+const DRAWN = 2;
+/** The most frames a list waits for Android to say that it has scrolled. */
+const SCROLLED = 30;
 
 const still = (): LayoutAnimation => {
   "worklet";
   return { initialValues: {}, animations: {} };
 };
 
+/**
+ * A row's opacity read from the turn's clock, frame by frame, so what leaves and what comes can
+ * never be out of step, however late Android mounts either. It only goes one way.
+ */
+const follow = (clock: SharedValue<number>, leaves: boolean): number => {
+  "worklet";
+  const read = () => (leaves ? 1 - clock.get() : clock.get());
+  const animation = {
+    current: read(),
+    onStart: () => {},
+    onFrame: (row: { current: number }) => {
+      row.current = leaves ? Math.min(row.current, read()) : Math.max(row.current, read());
+      return row.current === (leaves ? 0 : 1);
+    },
+  };
+  // What `withTiming` gives too: an animation where its value goes.
+  return animation as unknown as number;
+};
+
+/** What keeps a list from being scrolled or tapped while it turns. */
+export type TurnHold = { readonly take: () => void; readonly give: () => void };
+
 type OrderFade = {
   /** Whether the list [moves]; any other shows the order at once. */
   readonly moves: boolean;
-  /** How far the list is about to scroll as it takes the order, in dp, and the rows down with it. */
+  /** How far the list is about to scroll as it takes the order, in dp. */
   readonly jump?: SharedValue<number> | undefined;
+  /** Taken as a turn begins, and always given back when it is over. */
+  readonly hold?: TurnHold | undefined;
   /** The key of a row the list keeps in its place through the reorder, which stays whole there. */
   readonly stays?: (() => string | undefined) | undefined;
 };
 
 /**
  * A list as it takes another order: the rows in sight stay whole while the new order is laid out,
- * then fade out as the ones in their place fade in, in the one change that swaps them (#3358).
- * Fading out first left the list empty, for as long as drawing the new rows took or, once they
- * waited for it, for a moment. A row of the
- * new order is another row to the list, by its [listKey], so each old one leaves by [leave] where
- * it stands and each new one comes by [enter]; the phone runs both, with nothing drawn again.
- * Give both to an `OrderRow` with [inSight], which keeps touches off the new rows until they show and
- * sees to it that they do.
- * [orders] counts the reorders; any other change of [rows] shows at once.
+ * then fade out as the ones in their place fade in (#3358). A row of the new order is another row
+ * to the list, by its [listKey], so each old one leaves by [leave] where it stands and each new one
+ * comes by [enter]; the phone runs both, with nothing drawn again. Both read one clock, which
+ * starts once the new rows are mounted. Give both to an `OrderRow` with [inSight], which keeps the
+ * new rows unseen and untouched until they show.
+ *
+ * A list that has to [jump] fades out and in as one view instead, by [whole], and swaps and scrolls
+ * in between: rows come by a commit and a scroll by a command, and Android can draw a frame between
+ * the two, with no rows or with both orders in it.
+ *
+ * [orders] counts the reorders; any other change of [rows] shows at once. One that comes during a
+ * turn waits for its end.
  */
-export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, jump, stays }: OrderFade) {
+export function useOrderFade<Rows>(
+  rows: Rows,
+  orders: number,
+  { moves, jump, hold, stays }: OrderFade,
+) {
   // Read by the transitions on the UI thread, and set there before the new order is drawn.
   const turning = useSharedValue(false);
-  const carried = useSharedValue(0);
   const turnOf = useSharedValue(orders);
-  /** Whether no row of this turn has left or come yet. */
-  const fresh = useSharedValue(false);
-  /** How much of the last order's rows shows: they all come in on this one clock. */
+  /** Whether this turn fades the list as one view. */
+  const veiled = useSharedValue(false);
+  /** How much of the new order's rows shows, and how little of the last one's. */
   const coming = useSharedValue(1);
-  /** How much of the rows of the order before showed as it went. */
-  const left = useSharedValue(1);
+  /** How much of the list as one view shows. */
+  const whole = useSharedValue(1);
   const [seen] = useState(() => makeExternalStore(orders));
   const [shown, setShown] = useState<{
     rows: Rows;
@@ -83,107 +118,141 @@ export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, jump, st
     setShown({ rows, orders, kept, turned });
   }
 
-  const last = useRef(orders);
+  /** The turn under way, and what begins the one waiting for its end. */
+  const running = useRef<number | null>(null);
+  const next = useRef<(() => void) | null>(null);
   const settle = useCallback(
     (turn: number) => {
-      if (turn !== last.current) return;
-      turning.set(false);
+      if (turn !== running.current) return;
+      scheduleOnUI(() => {
+        "worklet";
+        turning.set(false);
+        coming.set(1);
+        whole.set(1);
+      });
       seen.set(turn);
+      running.current = null;
+      const begin = next.current;
+      next.current = null;
+      if (begin) begin();
+      else hold?.give();
     },
-    [turning, seen],
+    [turning, coming, whole, seen, hold],
   );
   const settleSoon = useCallback(
     (turn: number) => void setTimeout(settle, SETTLES, turn),
     [settle],
   );
-  /** Ends a turn no row has started; the clock ends any other. */
-  const forget = useCallback(
-    (turn: number) =>
-      scheduleOnUI(() => {
-        "worklet";
-        if (turnOf.get() !== turn || !fresh.get()) return;
-        fresh.set(false);
-        scheduleOnRN(settle, turn);
-      }),
-    [turnOf, fresh, settle],
-  );
+
+  // Before the swap: the list is held, and one that has to scroll fades out first.
   useLayoutEffect(() => {
     if (!waits) return;
-    last.current = orders;
-    const begin = () => {
-      if (last.current === orders) setReady({ orders, stays: stays?.() });
+    const swap = (unseen: boolean) => {
+      if (running.current !== orders) return;
+      // Another order came meanwhile: that one is shown, once.
+      const instead = next.current;
+      if (instead) {
+        next.current = null;
+        return instead();
+      }
+      if (unseen) seen.set(orders);
+      setReady({ orders, stays: stays?.() });
     };
-    scheduleOnUI(() => {
-      "worklet";
-      carried.set(jump?.get() ?? 0);
-      turnOf.set(orders);
-      fresh.set(true);
-      turning.set(true);
-      scheduleOnRN(begin);
-    });
-    // Runs on though the list goes away meanwhile: it may be shown again.
-    return () => void setTimeout(forget, FORGOTTEN, orders);
-  }, [waits, orders, stays, jump, turning, carried, turnOf, fresh, forget]);
-
-  /** Starts the clock of a turn's rows, with the first of them that Android takes in or out. */
-  const start = useCallback(() => {
-    "worklet";
-    if (!fresh.get()) return;
-    fresh.set(false);
-    const turn = turnOf.get();
-    const duration = layoutDuration(MOTION_MS.tabSwitch);
-    left.set(coming.get());
-    if (duration === 0) {
-      coming.set(1);
-      scheduleOnRN(settle, turn);
-      return;
-    }
-    coming.set(0);
-    coming.set(
-      withTiming(1, timingConfig(duration), (finished) => {
+    const begin = () => {
+      running.current = orders;
+      hold?.take();
+      scheduleOnUI(() => {
         "worklet";
-        if (finished) scheduleOnRN(settleSoon, turn);
+        const jumps = Math.abs(jump?.get() ?? 0) >= 1;
+        turnOf.set(orders);
+        veiled.set(jumps);
+        turning.set(true);
+        if (!jumps) {
+          coming.set(0);
+          scheduleOnRN(swap, false);
+          return;
+        }
+        whole.set(
+          withTiming(0, timingConfig(layoutDuration(MOTION_MS.tabSwitch / 2)), () => {
+            "worklet";
+            scheduleOnRN(swap, true);
+          }),
+        );
+      });
+    };
+    if (running.current === null) begin();
+    else next.current = begin;
+    return () => {
+      next.current = null;
+    };
+  }, [waits, orders, stays, jump, hold, seen, turning, turnOf, veiled, coming, whole]);
+
+  // After it: the fade starts once Android has the rows and the scroll. The commit is handed to
+  // Android as this task ends, so what the next one sends it comes after the rows.
+  useLayoutEffect(() => {
+    if (turned === 0 || running.current !== turned) return;
+    requestAnimationFrame(() =>
+      scheduleOnUI(() => {
+        "worklet";
+        let frames = 0;
+        const look = () => {
+          if (!turning.get() || turnOf.get() !== turned) return;
+          frames++;
+          const scrolled = !veiled.get() || Math.abs(jump?.get() ?? 0) < 1;
+          if (frames < DRAWN || (!scrolled && frames < SCROLLED)) {
+            requestAnimationFrame(look);
+            return;
+          }
+          (veiled.get() ? whole : coming).set(
+            withTiming(1, timingConfig(layoutDuration(MOTION_MS.tabSwitch)), (finished) => {
+              "worklet";
+              if (finished) scheduleOnRN(settleSoon, turned);
+            }),
+          );
+        };
+        requestAnimationFrame(look);
       }),
     );
-  }, [fresh, turnOf, left, coming, settle, settleSoon]);
+    const late = setTimeout(settle, FORGOTTEN, turned);
+    return () => clearTimeout(late);
+  }, [turned, jump, settle, settleSoon, turning, turnOf, veiled, coming, whole]);
+
+  // Out of sight, a turn is over at once.
+  useLayoutEffect(
+    () => () => {
+      next.current = null;
+      if (running.current !== null) settle(running.current);
+    },
+    [moves, settle],
+  );
 
   const enter = useCallback((): LayoutAnimation => {
     "worklet";
-    const duration = layoutDuration(MOTION_MS.tabSwitch);
     // A row that scrolls into the last order while the next one is laid out is simply there.
-    if (!turning.get() || turnOf.get() !== turned) return still();
-    start();
-    if (duration === 0) return still();
-    // One that mounts after the others, as the list scrolls, comes in from where they are.
-    const from = coming.get();
+    if (!turning.get() || veiled.get() || turnOf.get() !== turned) return still();
     return {
-      initialValues: { opacity: from },
-      animations: { opacity: withTiming(1, timingConfig(duration * (1 - from))) },
+      initialValues: { opacity: coming.get() },
+      animations: { opacity: follow(coming, false) },
     };
-  }, [turning, turnOf, turned, start, coming]);
+  }, [turning, veiled, turnOf, turned, coming]);
   const leave = useCallback(
     (_frame?: ExitAnimationsValues): LayoutAnimation => {
       "worklet";
-      const duration = layoutDuration(MOTION_MS.tabSwitch);
-      if (!turning.get() || duration === 0) return still();
-      start();
-      // What leaves with the turn goes from what it showed, which is little of a row that another
-      // order brought a moment before, and from where it stood before the list scrolled.
-      const replaced = turnOf.get() !== turned;
-      const by = replaced ? carried.get() : 0;
-      const config = timingConfig(duration);
+      if (!turning.get() || veiled.get()) return still();
+      if (turnOf.get() !== turned)
+        return {
+          initialValues: { opacity: 1 - coming.get() },
+          animations: { opacity: follow(coming, true) },
+        };
+      // One removed as it comes in goes from what it shows.
       return {
-        initialValues: {
-          opacity: replaced ? left.get() : coming.get(),
-          ...(by !== 0 && { transform: [{ translateY: by }] }),
-        },
+        initialValues: { opacity: coming.get() },
         animations: {
-          opacity: withTiming(0, config),
-          ...(by !== 0 && { transform: [{ translateY: withTiming(by, config) }] }),
+          opacity: withTiming(0, timingConfig(layoutDuration(MOTION_MS.tabSwitch))),
         },
       };
     },
-    [turning, turnOf, turned, carried, start, left, coming],
+    [turning, veiled, turnOf, turned, coming],
   );
 
   const inSight = useMemo<OrderInSight>(() => ({ order: turned, seen }), [turned, seen]);
@@ -199,6 +268,7 @@ export function useOrderFade<Rows>(rows: Rows, orders: number, { moves, jump, st
   return {
     ...(waits ? { rows: shown.rows, orders: shown.orders } : { rows, orders }),
     turning,
+    whole,
     enter,
     leave,
     inSight,

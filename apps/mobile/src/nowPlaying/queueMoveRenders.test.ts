@@ -57,6 +57,8 @@ interface Scope {
   /** The moves drops asked for. */
   moves?: UpNextMove[];
   list?: Record<string, unknown>;
+  /** What follows the shared values (`useAnimatedReaction`), when a test runs it itself. */
+  reactions?: (() => void)[];
   /** Up Next's adder cells (`useQueueAdders`); none by default. */
   adders?: { reserved: boolean; byKey: ReadonlyMap<string, EntryAdder> };
   /** Up Next's listeners for adders read after it drew. */
@@ -82,16 +84,19 @@ const queueModules = [
   import.meta.resolve("./QueueView.tsx"),
   import.meta.resolve("../selection/selection.ts"),
   import.meta.resolve("../lib/interactionCounts.ts"),
+  import.meta.resolve("../playback/askedShuffle.ts"),
 ] as const;
 const [
   { UpNextList, QueueHeader },
   { useSelectedTarget, currentSelection, startSelection, endSelectionOf },
   { interactionCounter },
+  { askedShuffle },
 ] = await loadWithStubs<
   [
     typeof import("./QueueView.tsx"),
     typeof import("../selection/selection.ts"),
     typeof import("../lib/interactionCounts.ts"),
+    typeof import("../playback/askedShuffle.ts"),
   ]
 >(queueModules, {
   ...nativeStubs(),
@@ -119,7 +124,7 @@ const [
       export const useReducedMotion = () => scope.reduced ?? false;
       export const LayoutAnimationConfig = ({ children }) => children;
       export const cancelAnimation = () => {}, withRepeat = value => value;
-      export const useAnimatedReaction = () => {};
+      export const useAnimatedReaction = (read, react) => { scope.reactions?.push(() => react(read(), null)); };
       export const useFrameCallback = (frame) => { scope.frame = frame; return { setActive() {} }; };
       // An animation ends at once, so a drop lands.
       export const withTiming = (value, _config, done) => { done?.(true); return value; };
@@ -159,7 +164,7 @@ const [
       export const AnimatedLegendList = (props) => {
         scope.list = props;
         const { data, keyExtractor, renderItem, extraData, ListFooterComponent } = props;
-        return createElement("view", null,
+        return createElement("view", null, props.renderScrollComponent({ scrollEnabled: props.scrollEnabled }),
           data.map(item => createElement(Cell, { key: scope.recycles ? data.indexOf(item) : keyExtractor(item), item, renderItem, extraData })),
           ListFooterComponent);
       };
@@ -255,7 +260,8 @@ const [
     `),
   "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
-  "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
+  "@/motion/HeldScrollLock": stubModule(`import { createElement } from ${react};
+     export const heldAnimatedListScroll = (props) => createElement("scroll", props);`),
   "@/perf/perf": stubModule(`
       export const useRenderCount = name => {
         if (name === "UpNextList") ${shared}.listRenders++;
@@ -1639,7 +1645,9 @@ const queueCells = (renderer: ReactTestRenderer) =>
     .findAll((node) => String(node.type) === "view" && node.props.pointerEvents !== undefined)
     .flatMap((view) => {
       const [row] = view.findAll((node) => typeof node.props.shown === "object");
-      return row ? [{ touched: view.props.pointerEvents === "auto", row }] : [];
+      return row && !view.props.needsOffscreenAlphaCompositing
+        ? [{ touched: view.props.pointerEvents === "auto", row }]
+        : [];
     });
 
 test("a song of the new order takes no touch over the one still in sight (#3358)", async () => {
@@ -1653,17 +1661,81 @@ test("a song of the new order takes no touch over the one still in sight (#3358)
     await act(() => show(queueAt(1, ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"])));
     await drawAll();
     assert.deepEqual(touched(), [false], "History's and Up Next's");
-    // The phone draws them, and the stub's fade ends at once.
-    const views = renderer.root.findAll(
-      (node) => String(node.type) === "view" && typeof node.props.entering === "function",
-    );
-    await act(async () => {
-      for (const view of views) view.props.entering({});
-      await new Promise((settled) => setTimeout(settled, 60));
-    });
+    // The phone has drawn them, and the stub's fade ends at once.
+    await act(() => new Promise((settled) => setTimeout(settled, 60)));
     assert.deepEqual(touched(), [true]);
   } finally {
     scope().reshuffles = 0;
+    await act(() => renderer.unmount());
+  }
+});
+
+/** The view that holds the whole list, and whether the list can be touched and scrolled. */
+const wholeList = (renderer: ReactTestRenderer) => {
+  const [view] = renderer.root.findAll((node) => node.props.needsOffscreenAlphaCompositing);
+  const scroll = view!.find((node) => String(node.type) === "scroll");
+  return {
+    view: view!,
+    free: [view!.props.pointerEvents === "auto", scroll.props.scrollEnabled],
+  };
+};
+
+test("the tap on shuffle stops the list and holds it until the new order shows (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const press = (key: string) => (scope().props![key]!["onPress"] as (key: string) => void)(key);
+  try {
+    assert.deepEqual(wholeList(renderer).free, [true, true]);
+    scope().scroll!.set(320);
+    scope().scrolledTo = undefined;
+    scope().listRenders = 0;
+    scope().played = [];
+    await act(() => askedShuffle.set(true));
+    assert.deepEqual(wholeList(renderer).free, [false, false]);
+    assert.equal(scope().scrolledTo, 320, "a fling ends where it is");
+    assert.equal(scope().listRenders, 0, "with nothing of the list drawn again");
+    press("k3");
+    assert.deepEqual(scope().played, [], "a tap that Android sent before it knew");
+    scope().reshuffles = 1;
+    await act(() => show(queueAt(1, ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"])));
+    await act(() => askedShuffle.set(null));
+    assert.deepEqual(wholeList(renderer).free, [false, false], "asked for, but yet to show");
+    await drawAll();
+    await act(() => new Promise((settled) => setTimeout(settled, 60)));
+    assert.deepEqual(wholeList(renderer).free, [true, true]);
+    press("k3");
+    assert.deepEqual(scope().played, ["k3"]);
+    // A shuffle that changes nothing gives it back too.
+    await act(() => askedShuffle.set(false));
+    assert.deepEqual(wholeList(renderer).free, [false, false]);
+    await act(() => askedShuffle.set(null));
+    assert.deepEqual(wholeList(renderer).free, [true, true]);
+  } finally {
+    scope().reshuffles = 0;
+    askedShuffle.set(null);
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a shuffle far down Up Next fades the list as one view, with no row of its own (#3358)", async () => {
+  scope().reactions = [];
+  const renderer = await drawQueue(queueAt(1));
+  try {
+    const opacity = () =>
+      Object.assign({}, ...[wholeList(renderer).view.props.style].flat(9)).opacity as number;
+    assert.equal(opacity(), 1);
+    scope().scroll!.set(5_000);
+    await act(() => scope().reactions!.forEach((follow) => follow()));
+    scope().reshuffles = 1;
+    await act(() => show(queueAt(1, ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"])));
+    assert.equal(opacity(), 0, "swapped out of sight");
+    const entrances = renderer.root
+      .findAll((node) => String(node.type) === "view" && typeof node.props.entering === "function")
+      .map((node) => node.props.entering({}).animations);
+    assert.ok(entrances.length > 0);
+    for (const entrance of entrances) assert.deepEqual(entrance, {});
+  } finally {
+    scope().reshuffles = 0;
+    scope().reactions = undefined!;
     await act(() => renderer.unmount());
   }
 });
