@@ -100,6 +100,7 @@ import { MotionGlyph } from "@/motion/MotionGlyph";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
 import { useOrderFade } from "@/motion/useOrderFade";
 import { MotionSwap } from "@/motion/MotionSwap";
+import { OrderRow } from "@/motion/OrderRow";
 import { measureRectNow } from "@/motion/measureRect";
 import { rowTransition } from "@/motion/rowTransition";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
@@ -901,7 +902,7 @@ export const UpNextList = memo(function UpNextList({
 }: UpNextListProps) {
   const reduceMotion = useReducedMotion();
   const jump = useSharedValue(0);
-  const { rows, orders, turning, enter, leave, listKey } = useOrderFade(
+  const { rows, orders, turning, enter, leave, inSight, listKey } = useOrderFade(
     useStoreSelector(queueState, listQueue, sameListQueue),
     useUpNextReshuffles(),
     { moves: visible && !reduceMotion, jump },
@@ -915,6 +916,7 @@ export const UpNextList = memo(function UpNextList({
       turning={turning}
       enterOrder={enter}
       leaveOrder={leave}
+      inSight={inSight}
       orderKey={listKey}
       active={active}
       visible={visible}
@@ -937,6 +939,7 @@ const UpNextRows = memo(function UpNextRows({
   turning,
   enterOrder,
   leaveOrder,
+  inSight,
   orderKey,
 }: Required<UpNextListProps> & {
   queue: QueueState;
@@ -946,6 +949,7 @@ const UpNextRows = memo(function UpNextRows({
   turning: SharedValue<boolean>;
   enterOrder: OrderTurn["enter"];
   leaveOrder: OrderTurn["leave"];
+  inSight: OrderTurn["inSight"];
   orderKey: OrderTurn["listKey"];
 }) {
   const { language, strings } = useLocalisation();
@@ -1546,57 +1550,59 @@ const UpNextRows = memo(function UpNextRows({
             },
         item.entry.key,
       );
-      const place = orderKey(item.entry.key);
+      const turned = orderKey(item.entry.key) !== item.entry.key;
       if (played)
         return (
-          <Animated.View exiting={motion ? leaveOrder : undefined}>
-            <Animated.View
-              key={place === item.entry.key ? "row" : "turned"}
-              entering={motion ? enterOrder : undefined}
-            >
-              <HistoryRow shown={row} actions={actions} selecting={selecting} />
-            </Animated.View>
-          </Animated.View>
+          <OrderRow
+            inSight={inSight}
+            song={item.entry.key}
+            turned={turned}
+            comes={false}
+            entering={motion ? enterOrder : undefined}
+            exiting={motion ? leaveOrder : undefined}
+          >
+            <HistoryRow shown={row} actions={actions} selecting={selecting} />
+          </OrderRow>
         );
       const justAdded =
         newKeys !== null && item.entry.contextIndex === null && Number(item.entry.key) >= newKeys;
+      const arrival = justAdded
+        ? enterQueuedSong
+        : motion &&
+            (restored.has(item.entry.key) ||
+              ((revealPicks || (batchAt !== null && item.index >= batchAt)) &&
+                item.entry.contextIndex !== null))
+          ? enterContent
+          : undefined;
       // Keep the wrapper mounted through phase and visibility changes, including mid-gesture.
       return (
         // A cell out of sight goes to another song, and what leaves stays drawn for a frame: only a
         // song that goes with its cell fades out.
-        <Animated.View style={gliding} exiting={motion ? leaveRow : undefined}>
-          <Animated.View
-            key={place}
-            entering={
-              justAdded
-                ? enterQueuedSong
-                : motion &&
-                    (restored.has(item.entry.key) ||
-                      ((revealPicks || (batchAt !== null && item.index >= batchAt)) &&
-                        item.entry.contextIndex !== null))
-                  ? enterContent
-                  : motion
-                    ? enterOrder
-                    : undefined
-            }
-          >
-            <UpNextRow
-              shown={row}
-              index={item.index}
-              title={track?.title ?? strings.playbackText.song}
-              up={item.index > 0}
-              // Only the last row's changes as Up Next grows or shrinks.
-              down={item.index < entries.length - 1}
-              lifted={drag?.key === item.entry.key || landing.has(item.entry.key)}
-              coverAway={coversAway.has(item.entry.key)}
-              drag={rowDrag}
-              actions={actions}
-              selecting={selecting}
-              adder={adder}
-              reservesAdder={adders.reserved}
-            />
-          </Animated.View>
-        </Animated.View>
+        <OrderRow
+          inSight={inSight}
+          song={item.entry.key}
+          turned={turned}
+          comes={arrival !== undefined}
+          entering={arrival ?? (motion ? enterOrder : undefined)}
+          exiting={motion ? leaveRow : undefined}
+          style={gliding}
+        >
+          <UpNextRow
+            shown={row}
+            index={item.index}
+            title={track?.title ?? strings.playbackText.song}
+            up={item.index > 0}
+            // Only the last row's changes as Up Next grows or shrinks.
+            down={item.index < entries.length - 1}
+            lifted={drag?.key === item.entry.key || landing.has(item.entry.key)}
+            coverAway={coversAway.has(item.entry.key)}
+            drag={rowDrag}
+            actions={actions}
+            selecting={selecting}
+            adder={adder}
+            reservesAdder={adders.reserved}
+          />
+        </OrderRow>
       );
     },
     [
@@ -1624,6 +1630,7 @@ const UpNextRows = memo(function UpNextRows({
       enterOrder,
       leaveOrder,
       leaveRow,
+      inSight,
       revealPicks,
       newKeys,
       batchAt,

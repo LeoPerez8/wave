@@ -25,6 +25,10 @@ const reanimated = JSON.stringify(countingReanimated);
  */
 interface Scope {
   reduced?: boolean;
+  /** How many times Up Next took another order. */
+  reshuffles?: number;
+  /** Cells go from song to song by their place, as Legend List's do on a scroll. */
+  recycles?: boolean;
   continuation?: { id: string; continuation: true; batches: number; seed: { title: string } };
   loading?: boolean;
   opening?: {
@@ -156,7 +160,7 @@ const [
         scope.list = props;
         const { data, keyExtractor, renderItem, extraData, ListFooterComponent } = props;
         return createElement("view", null,
-          data.map(item => createElement(Cell, { key: keyExtractor(item), item, renderItem, extraData })),
+          data.map(item => createElement(Cell, { key: scope.recycles ? data.indexOf(item) : keyExtractor(item), item, renderItem, extraData })),
           ListFooterComponent);
       };
     `),
@@ -178,7 +182,7 @@ const [
       export const useQueueContext = () => null;
       export const useQueueRepeat = () => "off";
       export const useQueueShuffle = () => false;
-      export const useUpNextReshuffles = () => 0;
+      export const useUpNextReshuffles = () => ${shared}.reshuffles ?? 0;
     `),
   "@/playback/Queue": stubModule(`
       const { queue } = ${shared};
@@ -1625,6 +1629,57 @@ test("a fresh lined-up song opens space and fades in without a side flash", asyn
     assert.equal(entering().length, 0, "reduced motion skips both the slide and the tint");
   } finally {
     scope().reduced = false;
+    await act(() => renderer.unmount());
+  }
+});
+
+/** The views that hold Up Next's songs in the list, by row key. */
+const queueCells = (renderer: ReactTestRenderer) =>
+  renderer.root
+    .findAll((node) => String(node.type) === "view" && node.props.pointerEvents !== undefined)
+    .flatMap((view) => {
+      const [row] = view.findAll((node) => typeof node.props.shown === "object");
+      return row ? [{ touched: view.props.pointerEvents === "auto", row }] : [];
+    });
+
+test("a song of the new order takes no touch over the one still in sight (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  try {
+    const touched = () => [...new Set(queueCells(renderer).map((cell) => cell.touched))];
+    assert.deepEqual(touched(), [true]);
+    const done = globalThis as unknown as { __waveTimingDone?: unknown };
+    done.__waveTimingDone = undefined;
+    scope().reshuffles = 1;
+    await act(() => show(queueAt(1, ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"])));
+    await drawAll();
+    assert.deepEqual(touched(), [false], "History's and Up Next's");
+    // The phone draws them, and the stub's fade ends at once.
+    const views = renderer.root.findAll(
+      (node) => String(node.type) === "view" && typeof node.props.entering === "function",
+    );
+    await act(() => views.forEach((view) => view.props.entering({})));
+    assert.deepEqual(touched(), [true]);
+  } finally {
+    scope().reshuffles = 0;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a cell that goes to another song on a scroll keeps the row it has", async () => {
+  scope().recycles = true;
+  const renderer = await drawQueue(queueAt(1));
+  try {
+    const rows = () => queueCells(renderer).map((cell) => cell.row);
+    const before = rows();
+    await act(() => show(queueAt(1, ["k0", "k1", "k3", "k4", "k5", "k6", "k7", "k8", "k9"])));
+    const after = rows();
+    assert.equal(after[1]!.props.shown.rowKey, "k3");
+    assert.deepEqual(
+      after.map((row, index) => row === before[index]),
+      after.map(() => true),
+    );
+  } finally {
+    scope().recycles = false;
     await act(() => renderer.unmount());
   }
 });

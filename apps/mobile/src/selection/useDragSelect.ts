@@ -32,6 +32,7 @@ import { grid } from "@/catalog/grid";
 import { useLocalisation } from "@/localisation/localisation";
 import { handleHold } from "@/motion/handleHold";
 import { measureRect, measureRectNow } from "@/motion/measureRect";
+import type { OrderInSight } from "@/motion/OrderRow";
 
 import { keyedRows } from "./dragRows";
 import { selectToHereIn } from "./selectToHere";
@@ -294,6 +295,14 @@ export function useDragSelect<T>({
     ],
   );
 
+  // The finger was on a row of another order, or on one that can't be seen yet (`useOrderFade`).
+  const order = useRef<OrderInSight>(undefined);
+  const astray = useRef(false);
+  const followTurns = useCallback((next: OrderInSight | undefined) => {
+    order.current = next;
+    astray.current = true;
+  }, []);
+
   const gesture = usePanGesture(
     useMemo(
       () => ({
@@ -304,9 +313,14 @@ export function useDragSelect<T>({
         minDistance: handleHold.minDistance,
         // The row under the finger loses its press (no highlight, no tap on lift) as the drag starts.
         cancelsJSResponder: true,
-        onBegin: () => touchBegan(),
-        onActivate: (event: { y: number; translationY: number }) =>
-          begin(event.y - event.translationY, event.y),
+        onBegin: () => {
+          const now = order.current;
+          astray.current = now !== undefined && now.order > now.seen.get();
+          touchBegan();
+        },
+        onActivate: (event: { y: number; translationY: number }) => {
+          if (!astray.current) begin(event.y - event.translationY, event.y);
+        },
         onUpdate: (event: { y: number }) => {
           finger.current.y = event.y;
           fingerY.set(event.y);
@@ -344,6 +358,8 @@ export function useDragSelect<T>({
 
   return {
     gesture,
+    /** Given the order the rows are in, each time it changes: a finger down then starts nothing. */
+    followTurns,
     frameRef,
     onLayout,
     onHeaderLayout,
