@@ -111,7 +111,7 @@ index 0000000..6695c98
 +    android:fromAlpha="1.0"
 +    android:toAlpha="0.0"
 +    android:startOffset="60"
-+    android:duration="220"
++    android:duration="160"
 +    />
 diff --git a/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h b/common/cpp/react/renderer/components/rnscreens/RNSScreenComponentDescriptor.h
 index 2389f94a28fe4543c2737c1b8de379dcfaa8947f..5473eb4de7e5a0266d073c345c85605e3ba12258 100644
