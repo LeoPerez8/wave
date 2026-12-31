@@ -1128,7 +1128,7 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
   "nowPlaying/QueueView.tsx#UpNextRow": {
     reason: "Up Next rows carry the Queue's remove control and drag, around the same song row.",
   },
-  "nowPlaying/QueueView.tsx#UpNextList": {
+  "nowPlaying/QueueView.tsx#UpNextRows": {
     reason: "The lifted copy of the Up Next row being dragged, drawn over the list.",
   },
   "canvas/kindCards.tsx#KindCards": {
