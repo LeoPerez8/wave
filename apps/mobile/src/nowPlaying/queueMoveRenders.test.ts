@@ -25,6 +25,8 @@ const reanimated = JSON.stringify(countingReanimated);
  */
 interface Scope {
   reduced?: boolean;
+  /** What the shuffle button shows. */
+  shuffle?: boolean;
   /** How many times Up Next took another order. */
   reshuffles?: number;
   /** Cells go from song to song by their place, as Legend List's do on a scroll. */
@@ -54,6 +56,10 @@ interface Scope {
   frame?: (frame: { timeSincePreviousFrame: number }) => void;
   /** Where the drag last scrolled the list to. */
   scrolledTo?: number;
+  /** What was sent to the UI thread and waits there; left out, it runs at once. */
+  ui?: (() => void)[] | undefined;
+  /** The rows that went, each with whether it was to leave by itself as of its last commit. */
+  left?: [song: string, fades: boolean][];
   /** The moves drops asked for. */
   moves?: UpNextMove[];
   list?: Record<string, unknown>;
@@ -114,7 +120,7 @@ const [
     `const none = new Set(); export const useRemovedCovers = () => ({ away: none, restored: none, end() {} });`,
   ),
   "./nextSong": stubModule(
-    `export const useNextSong = () => {}, headerLines = null; export const NextSongEnd = ({ children }) => children;`,
+    `export const useNextSong = () => {}, useHeaderSong = item => item, headerLines = null; export const NextSongEnd = ({ children }) => children;`,
   ),
   "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
   "react-native-reanimated": stubModule(`
@@ -136,8 +142,26 @@ const [
       export const useScrollOffset = () => (scope.scroll = useSharedValue(0));
     `),
   "react-native-worklets": stubModule(`
-      export const scheduleOnUI = (work, ...args) => work(...args);
+      const scope = ${shared};
+      export const scheduleOnUI = (work, ...args) => {
+        if (scope.ui) scope.ui.push(() => work(...args));
+        else work(...args);
+      };
       export const scheduleOnRN = (work, ...args) => work(...args);
+    `),
+  // Android takes a row's leaving animation from the commit before the one that removes the row.
+  "@/motion/OrderRow": stubModule(`
+      import { createElement, useLayoutEffect, useRef } from ${react};
+      import { OrderRow as Row } from ${JSON.stringify(import.meta.resolve("../motion/OrderRow.tsx"))};
+      const scope = ${shared};
+      export const OrderRow = (props) => {
+        const last = useRef(props);
+        useLayoutEffect(() => { last.current = props; });
+        useLayoutEffect(() => () => {
+          scope.left?.push([last.current.song, last.current.exiting !== undefined]);
+        }, []);
+        return createElement(Row, props);
+      };
     `),
   "react-native-gesture-handler": stubModule(`
       export const GestureDetector = ({ children }) => children;
@@ -186,7 +210,7 @@ const [
       export const useQueue = () => useSyncExternalStore(subscribe, () => queue.state);
       export const useQueueContext = () => null;
       export const useQueueRepeat = () => "off";
-      export const useQueueShuffle = () => false;
+      export const useQueueShuffle = () => ${shared}.shuffle ?? false;
       export const useUpNextReshuffles = () => ${shared}.reshuffles ?? 0;
     `),
   "@/playback/Queue": stubModule(`
@@ -360,6 +384,35 @@ test("a new song rises into the visible Queue header without replacing the playe
   }
 });
 
+test("the shuffle button's ink turns with no fade of its own to wait for (#3358)", async () => {
+  const keys: unknown[] = [];
+  const header = (id: string) =>
+    createElement(QueueHeader, { item: { id } as never, onShowPlayer: () => {}, visible: true });
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(header("a"));
+  });
+  try {
+    for (const on of [false, true]) {
+      scope().shuffle = on;
+      await act(() => renderer.update(header("a")));
+      const [{ tone, renderIcon }] = renderer.root
+        .findAll((node) => node.props.onPress && node.props.tone)
+        .map((node) => node.props) as [
+        { tone: string; renderIcon: (color: string) => { props: { swapKey?: string } } },
+      ];
+      keys.push([tone, renderIcon(on ? "#fff" : "#888").props.swapKey]);
+    }
+    assert.deepEqual(keys, [
+      ["secondary", "shuffle"],
+      ["accent", "shuffle"],
+    ]);
+  } finally {
+    scope().shuffle = undefined!;
+    await act(() => renderer.unmount());
+  }
+});
+
 /**
  * Frames on demand: Up Next mounts its rows a few a frame, so a test runs the frames itself.
  */
@@ -496,51 +549,108 @@ test("the rows move up a place as the next song plays, but not where the list wa
   }
 });
 
-test("playing a song further on, back or in History changes the rows at once, with the list at its start (#3358)", async () => {
+/** Runs what waits for the UI thread, and what that sends there in turn. */
+const runUI = () =>
+  act(async () => {
+    while (scope().ui!.length > 0) scope().ui!.shift()!();
+  });
+
+test("a song further on, back or in History changes the list under a picture, no row leaving by itself (#3358)", async () => {
   const cases = [
-    { name: "a tap four songs down", from: 1, to: 5, still: true, scrolls: true },
-    { name: "the same with no History yet", from: 0, to: 4, still: true, scrolls: true },
-    { name: "Previous", from: 5, to: 4, still: true, scrolls: false },
-    { name: "a tap in History", from: 5, to: 1, still: true, scrolls: false },
-    { name: "Next, or the song's end", from: 1, to: 2, still: false, scrolls: true },
+    { name: "a tap four songs down", from: 1, to: 5, before: "k2", after: "k6" },
+    { name: "the same with no History yet", from: 0, to: 4, before: "k1", after: "k5" },
+    { name: "Previous", from: 5, to: 4, before: "k6", after: "k5" },
+    { name: "a tap in History", from: 5, to: 1, before: "k6", after: "k2" },
   ];
-  for (const { name, from, to, still, scrolls } of cases) {
+  for (const { name, from, to, before, after } of cases) {
     const renderer = await drawQueue(queueAt(from));
+    const { did } = scope().picture!;
+    did.length = 0;
     try {
-      const height = (scope().list!.getFixedItemSize as (row: object) => number)({
-        kind: "upNext",
-      });
-      const exits = renderer.root
-        .findAll((node) => String(node.type) === "view" && typeof node.props.exiting === "function")
-        .map((node) => node.props.exiting);
-      assert.ok(exits.length > 0);
-      const fades = () => exits.some((leave) => "opacity" in leave({}).animations);
-      const move = (by: number) =>
-        "originY" in
-        (scope().list!.itemLayoutAnimation as (frame: object) => { animations: object })({
-          currentOriginY: 300,
-          targetOriginY: 300 + by,
-          currentGlobalOriginY: 300,
-          targetGlobalOriginY: 300 + by,
-          currentHeight: height,
-          targetHeight: height,
-          windowHeight: 800,
-        }).animations;
-      const start = scope().list!.initialScrollOffset as number;
-      scope().scroll!.set(start);
-      scope().scrolledTo = undefined;
+      scope().left = [];
+      scope().ui = [];
       await act(() => show(queueAt(to)));
-      const now = scope().list!.initialScrollOffset as number;
-      assert.equal(scope().scrolledTo, scrolls ? now : undefined, name);
-      assert.equal(fades(), !still, `${name}: no old row stands over a new one`);
-      if (still) assert.equal(move(3 * height), false, `${name}: no heading slides over the rows`);
-      // What the listener changes next moves again, one of the same size too.
-      const keys = queueAt(to).entries.map(({ key }) => key);
-      await act(() => show(queueAt(to, [...keys.slice(0, -2), keys.at(-1)!, keys.at(-2)!])));
-      assert.deepEqual([fades(), move(height)], [true, true], name);
+      assert.deepEqual(did, ["cover"], name);
+      assert.equal(drawnSongs()[0], before, `${name}: as it was until the picture stands`);
+      await pictured(true);
+      assert.equal(drawnSongs()[0], before, `${name}: and until the rows are told to hold still`);
+      await runUI();
+      assert.equal(drawnSongs()[0], after, name);
+      if (to > from) assert.ok(scope().left!.length > 0, name);
+      assert.ok(
+        scope().left!.every(([, fades]) => !fades),
+        `${name}: no old row stands over a new one`,
+      );
+      await drawAll();
+      await faded();
+      await runUI();
+      assert.deepEqual(free(renderer), [true, true], name);
     } finally {
+      scope().ui = scope().left = undefined!;
       await act(() => renderer.unmount());
     }
+  }
+});
+
+test("as the next song plays the list goes on to it before its row leaves, one song at a time (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const height = (scope().list!.getFixedItemSize as (row: object) => number)({ kind: "upNext" });
+  const start = scope().list!.initialScrollOffset as number;
+  try {
+    scope().scroll!.set(start - 1.2);
+    scope().scrolledTo = undefined;
+    scope().left = [];
+    scope().ui = [];
+    await act(() => show(queueAt(2)));
+    assert.equal(scope().scrolledTo, undefined);
+    assert.equal(drawnSongs()[0], "k2", "its row stays until the list has gone on");
+    await act(() => show(queueAt(3)));
+    assert.equal(drawnSongs()[0], "k2");
+    await act(async () =>
+      scope()
+        .ui!.splice(0)
+        .forEach((run) => run()),
+    );
+    assert.equal(scope().scrolledTo, start + height, "a hair off the start counts as there");
+    assert.equal(drawnSongs()[0], "k3");
+    await runUI();
+    assert.equal(scope().scrolledTo, start + 2 * height);
+    assert.equal(drawnSongs()[0], "k4");
+    assert.deepEqual(scope().left, [
+      ["k2", false],
+      ["k3", false],
+    ]);
+  } finally {
+    scope().ui = scope().left = undefined!;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("only a song taken out of Up Next fades away (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const without = (...gone: string[]) =>
+    queueAt(
+      1,
+      queueAt(1)
+        .entries.map(({ key }) => key)
+        .filter((key) => !gone.includes(key)),
+    );
+  try {
+    scope().left = [];
+    await act(() => show(without("k4")));
+    assert.deepEqual(scope().left, [["k4", true]]);
+    await act(() => show(without("k4", "k6", "k7")));
+    assert.deepEqual(scope().left!.slice(1).sort(), [
+      ["k6", true],
+      ["k7", true],
+    ]);
+    const exits = renderer.root.findAll(
+      (node) => String(node.type) === "view" && typeof node.props.exiting === "function",
+    );
+    assert.equal(exits.length, 0, "the rows that stay keep none for the next change");
+  } finally {
+    scope().left = undefined!;
+    await act(() => renderer.unmount());
   }
 });
 
@@ -956,6 +1066,7 @@ test("Up Next's header offers Clear while Up Next holds songs, but not while sel
     await act(() => (row("k5").onPress as (key: string) => void)("k5"));
 
     await act(() => show(queueAt(9)));
+    await pictured(true);
     assert.equal(clears().length, 0, "an empty Up Next offers no Clear");
   } finally {
     await act(() => renderer?.unmount());
@@ -1378,11 +1489,13 @@ test("automatic loading stays hidden until the last song, including before smart
       seed: { title: "Mix" },
     };
     await act(() => show(state(8)));
+    await pictured(true);
     assert.equal(status(), false, "the batch has landed before its status is cleared");
     assert.equal(skeletons().length, 0);
     scope().opening = null;
     scope().loading = true;
     await act(() => show(state(7)));
+    await pictured(true);
     assert.equal(skeletons().length, 1, "later batches show ordinary loading");
   } finally {
     delete scope().continuation;
@@ -1734,7 +1847,10 @@ test("a shuffle changes the list under a picture of it, taken at the tap (#3358)
     scope().scrolledTo = undefined;
     scope().listRenders = 0;
     scope().played = [];
-    await act(() => askedShuffle.set(true));
+    await act(() => {
+      askedShuffle.set(true);
+      assert.deepEqual(did, [], "the button's own commit first");
+    });
     assert.deepEqual(did, ["cover"]);
     assert.deepEqual(free(renderer), [false, false]);
     assert.equal(scope().scrolledTo, 320, "a fling ends where it is");
@@ -1749,13 +1865,6 @@ test("a shuffle changes the list under a picture of it, taken at the tap (#3358)
     await pictured(true);
     assert.equal(drawnSongs()[0], "k9");
     assert.equal(did.includes("fade"), false, "whole until the new rows are on their way");
-    const exits = renderer.root
-      .findAll(
-        (node) => String(node.type) === "view" && typeof node.props["exiting"] === "function",
-      )
-      .map((node) => node.props["exiting"]({}).animations);
-    assert.ok(exits.length > 0);
-    for (const exit of exits) assert.deepEqual(exit, {}, "no row leaves on its own");
     await drawAll();
     assert.equal(did.at(-1), "fade");
     assert.deepEqual(free(renderer), [false, false]);

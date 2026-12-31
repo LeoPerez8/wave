@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { createElement, Fragment } from "react";
+import { createElement, Fragment, useLayoutEffect, useSyncExternalStore } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { makeExternalStore } from "@wave/client/externalStore";
@@ -15,14 +15,28 @@ const queueState = makeExternalStore<QueueState | null>(null);
 const playbackState = makeExternalStore<{ item: object | null }>({ item: null });
 Object.assign(globalThis, { __nextSongTest: { queueState, playbackState } });
 
-const [{ NextSongEnd, headerLines, useNextSong }, { FlightLayer }] = await loadWithStubs<
-  [typeof import("./nextSong.tsx"), typeof import("../motion/FlightLayer.tsx")]
->([import.meta.resolve("./nextSong.tsx"), import.meta.resolve("../motion/FlightLayer.tsx")], {
-  ...flightStubs,
-  "@/playback/Queue": stubModule(`export const { queueState } = globalThis.__nextSongTest;`),
-  "@/playback/Player": stubModule(`export const { playbackState } = globalThis.__nextSongTest;`),
-  "@/catalog/Artwork": stubModule(`export const Artwork = "artwork";`),
-});
+const [{ NextSongEnd, headerLines, useHeaderSong, useNextSong }, { FlightLayer }, { endFlight }] =
+  await loadWithStubs<
+    [
+      typeof import("./nextSong.tsx"),
+      typeof import("../motion/FlightLayer.tsx"),
+      typeof import("../motion/flight.ts"),
+    ]
+  >(
+    [
+      import.meta.resolve("./nextSong.tsx"),
+      import.meta.resolve("../motion/FlightLayer.tsx"),
+      import.meta.resolve("../motion/flight.ts"),
+    ],
+    {
+      ...flightStubs,
+      "@/playback/Queue": stubModule(`export const { queueState } = globalThis.__nextSongTest;`),
+      "@/playback/Player": stubModule(
+        `export const { playbackState } = globalThis.__nextSongTest;`,
+      ),
+      "@/catalog/Artwork": stubModule(`export const Artwork = "artwork";`),
+    },
+  );
 
 const queueAt = (index: number): QueueState => ({
   context: null,
@@ -65,6 +79,16 @@ function Queue({ active = true }: { active?: boolean }) {
   });
   return null;
 }
+/** The header's song, as `QueueHeader` draws it, and what it showed and hid in each commit. */
+const header: [song: string, away: boolean][] = [];
+function Header() {
+  const { item: playing } = useSyncExternalStore(playbackState.subscribe, playbackState.get);
+  const shown = useHeaderSong(playing as never) as unknown as { id: string };
+  useLayoutEffect(() => {
+    header.push([shown.id, tree !== undefined && headerAway()[1]!]);
+  });
+  return null;
+}
 const PLACES = {
   cover: { left: 16, top: 30, right: 72, bottom: 86 },
   title: { left: 84, top: 36, right: 140, bottom: 58 },
@@ -79,6 +103,7 @@ const page = (active = true) =>
       createElement(NextSongEnd, { key: part, part } as never, createElement(part as never)),
     ),
     createElement(Queue, { active }),
+    createElement(Header),
   );
 const change = (run: () => void) => act(async () => run());
 const wait = (ms: number) =>
@@ -182,4 +207,28 @@ test("a row out of sight and Remove animations leave the header to change by its
   phone.scale = 0;
   await change(() => queueState.set(queueAt(2)));
   assert.deepEqual(texts(), []);
+});
+
+test("the header shows the old song until its copy leaves, however late, and never again (#3358)", async () => {
+  const seen = () => header.map(([song]) => song);
+  header.length = 0;
+  await change(() => {
+    queueState.set(queueAt(1));
+    playbackState.set({ item: item("b") });
+  });
+  assert.ok(!seen().includes("b"), "the copies aren't drawn yet");
+  await load();
+  assert.deepEqual(header.at(-1), ["b", true], "both in the commit that shows the copies");
+  await wait(720);
+  assert.equal(seen().lastIndexOf("a") < seen().indexOf("b"), true);
+  assert.deepEqual(headerAway(), [false, false, false]);
+});
+
+test("a flight that never leaves gives the header its new song (#3358)", async () => {
+  await change(() => {
+    queueState.set(queueAt(1));
+    playbackState.set({ item: item("b") });
+  });
+  await change(() => endFlight("queue:next"));
+  assert.equal(header.at(-1)![0], "b");
 });

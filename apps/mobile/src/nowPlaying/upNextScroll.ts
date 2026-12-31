@@ -4,8 +4,17 @@ export type UpNextScroller = {
   scrollToOffset(params: { offset: number; animated?: boolean }): unknown;
 };
 
-/** How close to the start of Up Next the scroll counts as sitting there, in dp. */
-const AT_START = 1;
+/**
+ * How close to the start of Up Next the scroll counts as sitting there, in dp. Android can leave it
+ * a few pixels off, and the list then stayed behind as the song changed (#3358).
+ */
+const AT_START = 8;
+
+/** Whether [scroll] sits at the [start] of Up Next. */
+export const isAtStart = (scroll: number, start: number): boolean => {
+  "worklet";
+  return Math.abs(scroll - start) < AT_START;
+};
 
 /**
  * Places the Queue's list at the start of Up Next: the offset of its sticky
@@ -40,7 +49,7 @@ export function upNextScroll<Context>() {
       hidden = false;
       last = { list, context, start, reshuffles };
       if (previous?.list !== list) return;
-      const atStart = Math.abs(list.getState().scroll - previous.start) < AT_START;
+      const atStart = isAtStart(list.getState().scroll, previous.start);
       const reordered = context !== previous.context || reshuffles !== previous.reshuffles;
       if (!showing && !reordered && !atStart) return;
       void list.scrollToOffset({ offset: start, animated: false });

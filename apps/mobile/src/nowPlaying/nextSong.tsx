@@ -4,6 +4,7 @@ import {
   createRef,
   useLayoutEffect,
   useRef,
+  useState,
   useSyncExternalStore,
   type ComponentRef,
   type ReactNode,
@@ -66,6 +67,22 @@ export function NextSongEnd({ part, children }: { part: HeaderPart; children: Re
       {children}
     </View>
   );
+}
+
+/**
+ * The song the header shows while [item] plays. Until the next song's copies leave it is the one
+ * before: the copies start with that one, and a busy phone can send them late, over a header that
+ * had already changed (#3358). It changes in the commit that shows them, or that gives them up.
+ */
+export function useHeaderSong<Item>(item: Item): Item {
+  const loading = useSyncExternalStore(
+    flights.subscribe,
+    () => flights.get().get(FLIGHT)?.stage === "loading",
+  );
+  const [shown, setShown] = useState(() => ({ item }));
+  if (loading) return shown.item;
+  if (shown.item !== item) setShown({ item });
+  return item;
 }
 
 const headerPlaces = (secondary: string): Record<HeaderPart, FlightPlace> | null => {

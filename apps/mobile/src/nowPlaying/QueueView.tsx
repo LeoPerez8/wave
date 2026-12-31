@@ -55,6 +55,7 @@ import {
   useSyncExternalStore,
   lazy,
   Suspense,
+  type ComponentProps,
   type ComponentRef,
 } from "react";
 import { View, useWindowDimensions } from "react-native";
@@ -62,7 +63,6 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   Easing,
   type EntryAnimationsValues,
-  type ExitAnimationsValues,
   scrollTo,
   withTiming,
   type LayoutAnimationFunction,
@@ -134,7 +134,7 @@ import {
 import { magicOpeningStatus, type MagicOpeningStatus } from "@/playback/magicOpeningStatus";
 import { magicSession } from "@/playback/magicSessionStore";
 import { MagicOpeningLine, magicLineHeight } from "./MagicOpeningLine";
-import { useNextSong } from "./nextSong";
+import { useHeaderSong, useNextSong } from "./nextSong";
 import { PagesTurned } from "./playerMorph";
 import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
@@ -150,9 +150,16 @@ import { useShuffleControl } from "./ShuffleMenu";
 import { useRemovedCovers } from "./removedCovers";
 import { TrackHeader } from "./TrackHeader";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
-import { backToCurrentSong, queueHead, upNextEndSpace, upNextScroll } from "./upNextScroll";
+import {
+  backToCurrentSong,
+  isAtStart,
+  queueHead,
+  upNextEndSpace,
+  upNextScroll,
+} from "./upNextScroll";
 import { HeldQueueList, queueListScroll } from "./HeldQueueList";
 import { makeQueueHold, type QueueHold } from "./queueHold";
+import { makeQueueSteps, useQueueInSteps, type QueueSteps } from "./queueSteps";
 import { useRequestLanding } from "./useRequestLanding";
 
 /** A party's Requests section loads only once a request waits (#48). */
@@ -188,7 +195,7 @@ export function QueueHeader({
   return (
     <View>
       <TrackHeader
-        item={item}
+        item={useHeaderSong(item)}
         onShowPlayer={onShowPlayer}
         showsAdder
         turns
@@ -210,6 +217,9 @@ export function QueueHeader({
                   icon={shuffle.icon}
                   size={ICON.button.size}
                   color={color}
+                  // Its ink turns in the tap's own commit: a fade waits for Android to mount it and
+                  // then for frames, which the list's work can take from it (#3358).
+                  swapKey="shuffle"
                   strokeWidth={ICON.button.stroke}
                 />
               )}
@@ -236,6 +246,35 @@ export function QueueHeader({
       />
       <Hairline />
     </View>
+  );
+}
+
+/**
+ * An Up Next row, which fades as it leaves only for a song taken out of the queue. Android keeps a row
+ * with a leaving animation on screen until this thread is free, over the rows that take its place, so
+ * no other row has one, nor could it be told in time not to (#3358).
+ */
+function LeavingRow({
+  leaving,
+  song,
+  entering,
+  fades,
+  ...row
+}: Pick<ComponentProps<typeof OrderRow>, "song" | "entering" | "style" | "children"> & {
+  leaving: QueueSteps["leaving"];
+  fades: boolean;
+}) {
+  const leaves = useSyncExternalStore(leaving.subscribe, () => leaving.get().has(song));
+  return (
+    <OrderRow
+      {...row}
+      inSight={undefined}
+      song={song}
+      turned={false}
+      comes={entering !== undefined}
+      entering={entering}
+      exiting={fades && leaves ? leaveContent : undefined}
+    />
   );
 }
 
@@ -911,23 +950,36 @@ export const UpNextList = memo(function UpNextList({
   // Before the new order: the shuffle's tap itself holds the list.
   useLayoutEffect(() => {
     if (!visible) return;
-    const stop = askedShuffle.subscribe(() => hold.ask(askedShuffle.get()));
+    let live = true;
+    const stop = askedShuffle.subscribe(() => {
+      const on = askedShuffle.get();
+      // After the commit in which the button answers.
+      void Promise.resolve().then(() => {
+        if (live) hold.ask(on);
+      });
+    });
     return () => {
+      live = false;
       stop();
       hold.drop();
     };
   }, [visible, hold]);
-  const { rows, orders, turning } = useCoveredOrder(
+  const [steps] = useState(makeQueueSteps);
+  const moves = visible && !reduceMotion;
+  const shown = useQueueInSteps(
     useStoreSelector(queueState, listQueue, sameListQueue),
     useUpNextReshuffles(),
-    { moves: visible && !reduceMotion, turn: hold.turn },
+    steps,
+    moves,
   );
+  const { rows, turning } = useCoveredOrder(shown, shown.orders, { moves, turn: hold.turn });
   return (
     <UpNextRows
       {...pane}
-      queue={rows}
-      reshuffles={orders}
+      queue={rows.queue}
+      reshuffles={rows.reshuffles}
       hold={hold}
+      steps={steps}
       turning={turning}
       active={active}
       visible={visible}
@@ -935,7 +987,7 @@ export const UpNextList = memo(function UpNextList({
   );
 });
 
-/** `UpNextList` with the queue it shows, which a reshuffle changes in one go (`useCoveredOrder`). */
+/** `UpNextList` with the queue it shows, which a reshuffle or a jump changes in one go (`useCoveredOrder`). */
 const UpNextRows = memo(function UpNextRows({
   active,
   visible,
@@ -945,11 +997,13 @@ const UpNextRows = memo(function UpNextRows({
   queue,
   reshuffles,
   hold,
+  steps,
   turning,
 }: Required<UpNextListProps> & {
   queue: QueueState;
   reshuffles: number;
   hold: QueueHold;
+  steps: QueueSteps;
   turning: SharedValue<boolean>;
 }) {
   const { language, strings } = useLocalisation();
@@ -1329,13 +1383,28 @@ const UpNextRows = memo(function UpNextRows({
   // Sticky positions come from scroll transforms, so itemLayoutAnimation can't
   // carry a heading when the last request or the Added by you group leaves.
   const anchoredShift = useSharedValue(0);
-  /**
-   * Whether the last change played another song than the next. Songs then go between Up Next and
-   * History, as other rows, and the start of Up Next moves past them. The scroll there is a command
-   * of its own, which can reach the screen after the rows: a row fading or moving meanwhile stood
-   * over the same song or under the heading (#3358). So rows and headings change at once.
-   */
-  const songJumped = useSharedValue(false);
+  /** The list has gone on to the next song, whose row is still to leave: its rows then go up. */
+  const wentOn = useSharedValue(false);
+  useLayoutEffect(
+    () =>
+      steps.goesOn((done) => {
+        if (!motion) return done();
+        scheduleOnUI(() => {
+          // Scrolled anywhere else, the rows on screen hold still (`upNextScroll`).
+          if (isAtStart(scroll.get(), openAt)) {
+            const next = openAt + rowHeight;
+            scrollTo(scrollRef, 0, next, false);
+            scroll.set(next);
+            stickyScroll.set(next);
+            // Where each row stood before the scroll, from where it goes up a place.
+            glide.set(glide.get() + rowHeight);
+            wentOn.set(true);
+          }
+          scheduleOnRN(done);
+        });
+      }),
+    [steps, motion, scroll, stickyScroll, scrollRef, openAt, rowHeight, glide, wentOn],
+  );
   const previousBars = useRef({ start, second, openAt, visible, statusHeight, playingKey });
   useLayoutEffect(() => {
     const before = previousBars.current;
@@ -1346,24 +1415,20 @@ const UpNextRows = memo(function UpNextRows({
     // The first song to go to History brings its heading along.
     const heading = grown - rowHeight;
     const nextPlays = passed && (heading === 0 || heading === SECTION_HEAD);
-    songJumped.set(passed && !nextPlays);
     if (!visible || !before.visible || openAt !== before.openAt || passed) {
       travel.set(0);
-      // The songs after the new one stand where they stood, so this scroll may come before the rows.
-      if (motion && before.visible && passed && grown > 0)
+      // Any other song's rows change under a picture, at once.
+      if (motion && before.visible && nextPlays)
         scheduleOnUI(() => {
-          // Scrolled anywhere else, the rows on screen hold still (`upNextScroll`).
-          if (Math.abs(scroll.get() - before.openAt) >= 1) return;
-          scrollTo(scrollRef, 0, openAt, false);
-          scroll.set(openAt);
-          stickyScroll.set(openAt);
-          if (!nextPlays) {
-            glide.set(0);
-            return;
+          if (!wentOn.get()) {
+            if (!isAtStart(scroll.get(), before.openAt)) return;
+            scrollTo(scrollRef, 0, openAt, false);
+            scroll.set(openAt);
+            stickyScroll.set(openAt);
+            anchoredShift.set(-heading);
+            glide.set(glide.get() + rowHeight);
           }
-          anchoredShift.set(-heading);
-          // Where each row stood before the scroll, from where it goes up a place.
-          glide.set(glide.get() + rowHeight);
+          wentOn.set(false);
           glide.set(
             withTiming(0, {
               ...timingConfig(layoutDuration(MOTION_MS.nextSong * 0.8)),
@@ -1371,7 +1436,10 @@ const UpNextRows = memo(function UpNextRows({
             }),
           );
         });
-      else glide.set(0);
+      else {
+        wentOn.set(false);
+        glide.set(0);
+      }
       return;
     }
     const from = before.second !== null && added === 0 ? before.second : before.start;
@@ -1415,8 +1483,7 @@ const UpNextRows = memo(function UpNextRows({
     statusHeight,
     playingKey,
     anchoredShift,
-    songJumped,
-    entries, // Any later change must still move, one of the same size too.
+    wentOn,
     scrollRef,
     stickyScroll,
     windowHeight,
@@ -1485,13 +1552,6 @@ const UpNextRows = memo(function UpNextRows({
   }));
   // One style for every row, so a row costs no animated value of its own.
   const gliding = useAnimatedStyle(() => ({ transform: [{ translateY: glide.get() }] }));
-  const leaveRow = useCallback(
-    (frame: ExitAnimationsValues) => {
-      "worklet";
-      return turning.get() || songJumped.get() ? STAYS : leaveContent(frame);
-    },
-    [turning, songJumped],
-  );
   // Keep a position component on the list even while hidden or dragging.
   // Removing it remounts all cells, including the gesture under the finger.
   const moveRow = useCallback<LayoutAnimationFunction>(
@@ -1500,12 +1560,11 @@ const UpNextRows = memo(function UpNextRows({
       // Reshuffled, the rows change out of sight (`useCoveredOrder`): none moves.
       return motion &&
         !turning.get() &&
-        !songJumped.get() &&
         frame.currentOriginY - frame.targetOriginY !== anchoredShift.get()
         ? rowTransition(frame)
         : STAYS;
     },
-    [motion, anchoredShift, turning, songJumped],
+    [motion, anchoredShift, turning],
   );
   const [batchAt, setBatchAt] = useState<number | null>(null);
   // Remember where the placeholders began even if append and completion
@@ -1581,15 +1640,11 @@ const UpNextRows = memo(function UpNextRows({
           : undefined;
       // Keep the wrapper mounted through phase and visibility changes, including mid-gesture.
       return (
-        // A cell out of sight goes to another song, and what leaves stays drawn for a frame: only a
-        // song that goes with its cell fades out.
-        <OrderRow
-          inSight={undefined}
+        <LeavingRow
+          leaving={steps.leaving}
           song={item.entry.key}
-          turned={false}
-          comes={arrival !== undefined}
           entering={arrival}
-          exiting={motion ? leaveRow : undefined}
+          fades={motion}
           style={gliding}
         >
           <UpNextRow
@@ -1607,7 +1662,7 @@ const UpNextRows = memo(function UpNextRows({
             adder={adder}
             reservesAdder={adders.reserved}
           />
-        </OrderRow>
+        </LeavingRow>
       );
     },
     [
@@ -1631,7 +1686,7 @@ const UpNextRows = memo(function UpNextRows({
       requestsArriving,
       openingShift,
       gliding,
-      leaveRow,
+      steps,
       revealPicks,
       newKeys,
       batchAt,
