@@ -892,20 +892,20 @@ class WaveNativeModule : Module() {
     Function("hasLaunchTheme") { LaunchThemeStore.isSaved(context) }
 
     /** Captures the current frame in memory and reveals the next applied theme from a swatch. */
-    AsyncFunction("revealThemeAt") { x: Double, y: Double, durationMs: Double ->
-      val activity = appContext.currentActivity ?: return@AsyncFunction false
-      ThemeReveal.fromPoint(activity, x, y, durationMs)
+    AsyncFunction("revealThemeAt") { x: Double, y: Double, durationMs: Double, promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
+      ThemeReveal.fromPoint(activity, x, y, durationMs) { promise.resolve(it) }
     }.runOnQueue(Queues.MAIN)
 
     /**
      * The same for a Look: [opening], the next colours grow out of its card (a rect in window dp and
      * its corner radius) until they fill the screen; else the ones showing shrink back into it.
      */
-    AsyncFunction("revealThemeFromCard") { card: List<Double>, opening: Boolean, durationMs: Double ->
-      val activity = appContext.currentActivity ?: return@AsyncFunction false
-      if (card.size != 5) return@AsyncFunction false
+    AsyncFunction("revealThemeFromCard") { card: List<Double>, opening: Boolean, durationMs: Double, promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
+      if (card.size != 5) return@AsyncFunction promise.resolve(false)
       val (left, top, right, bottom, radius) = card.map { it.toFloat() }
-      ThemeReveal.fromCard(activity, RevealCard(left, top, right, bottom, radius), opening, durationMs)
+      ThemeReveal.fromCard(activity, RevealCard(left, top, right, bottom, radius), opening, durationMs) { promise.resolve(it) }
     }.runOnQueue(Queues.MAIN)
 
     /** The colours a reveal waits for are committed: it runs. */

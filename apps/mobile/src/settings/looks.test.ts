@@ -52,9 +52,10 @@ const loadLooks = async (
       setLauncherIcon: async alias => { device.alias = alias; },
       setRecentsIcon: async alias => { device.recents = alias; },
       setLaunchTheme: async theme => { device.launch = theme; },
-      revealThemeAt: async (x, y) => { device.reveals.push(["point", x, y, accent()]); },
+      revealThemeAt: async (x, y) => { device.reveals.push(["point", x, y, accent()]); return true; },
       revealThemeFromCard: async (card, opening) => {
         device.reveals.push([opening ? "open" : "close", ...card, accent()]);
+        return true;
       },
       playThemeReveal: async () => { device.reveals.push(["play"]); },
       hasLaunchTheme: () => ${launchThemeSaved},
@@ -259,6 +260,8 @@ const savedTunedLook = async (
 
 const CARD = { left: 24, top: 390, right: 136, bottom: 550, radius: 16 };
 const RECT = [24, 390, 136, 550, 16];
+/** The old frame's copy came back, so the colours change. */
+const held = () => new Promise((resolve) => setImmediate(resolve));
 const committed = () => new Promise((resolve) => setTimeout(resolve, 40));
 
 test("a tapped Look grows out of its card before its colours land, and Cancel puts it back there", async () => {
@@ -266,12 +269,15 @@ test("a tapped Look grows out of its card before its colours land, and Cancel pu
   const before = device.css.dark?.["--color-accent"];
   looks.previewLook(look, { card: () => CARD });
   assert.deepEqual(device.reveals, [["open", ...RECT, before]]);
+  assert.equal(device.css.dark?.["--color-accent"], before, "the old frame is taken first");
+  await held();
   assert.equal(device.css.dark?.["--color-accent"], "#f08cb0");
   await committed();
   assert.deepEqual(device.reveals.at(-1), ["play"]);
   device.reveals.length = 0;
   looks.cancelLookPreview();
   assert.deepEqual(device.reveals, [["close", ...RECT, "#f08cb0"]]);
+  await held();
   assert.equal(device.css.dark?.["--color-accent"], before);
 });
 
@@ -284,6 +290,7 @@ test("Cancel right after the tap turns the Look round, and the app ends in the k
     device.reveals.map(([kind]) => kind),
     ["open", "close"],
   );
+  await held();
   assert.equal(device.css.dark?.["--color-accent"], before);
 });
 
@@ -291,6 +298,7 @@ test("with its card out of reach Cancel spreads from the finger, and Apply moves
   const { looks, device, look, touch } = await savedTunedLook();
   let card: typeof CARD | undefined = CARD;
   looks.previewLook(look, { card: () => card });
+  await held();
   card = undefined;
   device.reveals.length = 0;
   touch(300, 700);
