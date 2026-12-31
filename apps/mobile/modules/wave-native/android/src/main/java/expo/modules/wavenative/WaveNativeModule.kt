@@ -479,6 +479,7 @@ class WaveNativeModule : Module() {
         },
       )
     }
+    Function("hideFlightEnds") { route: String -> PageClose.hideEnds(route) }
     /** What Android draws text at, by size, at a font scale. */
     Function("drawnTextSizes") { fontScale: Double, largest: Int ->
       drawnTextSizes(context, fontScale.toFloat(), largest)

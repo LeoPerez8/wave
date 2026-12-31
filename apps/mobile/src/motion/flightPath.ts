@@ -42,7 +42,7 @@ export const cornerAt = (
 };
 
 /** The share of the flight in which a copy covers its end again, on the way back from it. */
-const COVERS_IN = 0.15;
+export const COVERS_IN = 0.15;
 
 /**
  * How much of a copy shows over the end it has landed on, which shows under it by then. [turned] is

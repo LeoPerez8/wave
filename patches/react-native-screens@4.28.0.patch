@@ -3,9 +3,13 @@ new file mode 100644
 index 0000000..1111111
 --- /dev/null
 +++ b/android/src/main/java/com/swmansion/rnscreens/PageClose.kt
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,50 @@
 +package com.swmansion.rnscreens
 +
++import android.view.View
++import com.facebook.react.R
++import com.facebook.react.bridge.UiThreadUtil
++import java.lang.ref.WeakReference
 +import java.util.concurrent.ConcurrentHashMap
 +
 +/**
@@ -13,7 +17,11 @@ index 0000000..1111111
 + * React removes the page, too late for a prop of its own to reach it (src/motion/PageArrival.tsx).
 + */
 +object PageClose {
++    private const val FLIGHT_END = "flight-end"
 +    private val animations = ConcurrentHashMap<String, Screen.StackAnimation>()
++
++    /** Where flights landed on each closing page. On the UI thread only. */
++    private val ends = HashMap<String, MutableList<WeakReference<View>>>()
 +
 +    /** The page of route [screenId] closes with [animation]. Called in React's commit, before Android has it. */
 +    fun set(
@@ -24,7 +32,48 @@ index 0000000..1111111
 +    }
 +
 +    internal fun take(screen: Screen): Screen.StackAnimation = screen.screenId?.let(animations::remove) ?: screen.stackAnimation
++
++    /** Notes [view] of the closing [screen] if a flight landed there. */
++    internal fun note(
++        screen: Screen,
++        view: View,
++    ) {
++        if (view.getTag(R.id.view_tag_native_id) != FLIGHT_END) return
++        val id = screen.screenId ?: return
++        ends.getOrPut(id) { mutableListOf() }.add(WeakReference(view))
++    }
++
++    internal fun forget(screen: Screen) {
++        screen.screenId?.let(ends::remove)
++    }
++
++    /** What flies home from the closing page of route [screenId] covers its places by now. */
++    fun hideEnds(screenId: String) {
++        UiThreadUtil.runOnUiThread {
++            ends.remove(screenId)?.forEach { it.get()?.alpha = 0f }
++        }
++    }
 +}
+diff --git a/android/src/main/java/com/swmansion/rnscreens/Screen.kt b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
+index 1111111..2222222 100644
+--- a/android/src/main/java/com/swmansion/rnscreens/Screen.kt
++++ b/android/src/main/java/com/swmansion/rnscreens/Screen.kt
+@@ -466,6 +466,7 @@
+         if (isRemovalTransitionStarted) {
+             isRemovalTransitionStarted = false
+             isBeingRemoved = false
++            PageClose.forget(this)
+             endTransitionRecursive(this)
+         }
+     }
+@@ -488,6 +489,7 @@
+         parent?.let {
+             for (i in 0 until it.childCount) {
+                 val child = it.getChildAt(i)
++                child?.let { view -> PageClose.note(this, view) }
+ 
+                 if (parent is SwipeRefreshLayout && child is ImageView) {
+                     // SwipeRefreshLayout class which has CircleImageView as a child,
 diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt
 index 2372cac..722c5c9 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreenStack.kt

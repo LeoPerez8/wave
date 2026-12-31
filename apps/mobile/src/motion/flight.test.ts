@@ -16,7 +16,7 @@ const [flight, layer] = await loadWithStubs<
 >([import.meta.resolve("./flight.ts"), import.meta.resolve("./FlightLayer.tsx")], {
   ...flightStubs,
 });
-const { afterFlights, endFlight, flights, returnFlight, startFlight } = flight;
+const { afterFlights, endFlight, endLook, flights, returnFlight, startFlight } = flight;
 const { FlightEnd, FlightLayer, useFlightHeading, useFlightProgress, useHeldInFlight } = layer;
 
 type Rect = { left: number; top: number; right: number; bottom: number };
@@ -256,13 +256,35 @@ const LED = {
   },
 };
 
-test("without its lead's picture the whole flight gives way, and no name flies alone", async () => {
+test("without its lead's picture the page just opens, and no name flies alone", async () => {
   await tap(LED);
   await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
   await act(async () => (mock.timers.tick(100), mock.timers.tick(1)));
-  assert.equal(flights.get().size, 0);
   assert.deepEqual(copies(), []);
   assert.deepEqual([shown("portrait"), shown("name")], [1, 1]);
+  await show(null);
+  assert.equal(flights.get().get("artist")?.towards, "from", "Back still has it to fly home");
+});
+
+test("a part that only goes out isn't drawn on Back, and its source shows at once", async () => {
+  const { portrait, name } = LED.parts;
+  await tap({ ...LED, parts: { portrait, name: { ...name, outward: true } } });
+  await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
+  await imageLoads();
+  assert.equal(copies().length, 2);
+  await pass(5000);
+  await show(null);
+  const home = flights.get().get("artist");
+  assert.equal(home?.towards, "from");
+  assert.equal(copies().length, 1);
+  assert.equal(endLook(home, "name", "from"), "here");
+  assert.equal(endLook(home, "portrait", "from"), "away");
+});
+
+test("only a picture's place is marked for Android to hide", async () => {
+  await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
+  const marks = hosts("view").flatMap(({ props }) => props.nativeID ?? []);
+  assert.deepEqual(marks, ["flight-end"]);
 });
 
 test("a page's ends land, and their loaded pictures leave, in one change for all", async () => {

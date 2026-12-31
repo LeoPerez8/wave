@@ -683,6 +683,9 @@ export function FlightEnd({
     // React hides it in the commit that shows or drops the copy, so the two never both leave.
     <View
       ref={view}
+      // Android finds a closing page's pictures by it (PageClose.kt, in the react-native-screens
+      // patch). A text fades with its page instead.
+      nativeID={end === "to" && size === undefined ? "flight-end" : undefined}
       collapsable={false}
       onLayout={land}
       style={[style, { opacity: look === "away" && !under ? 0 : 1 }]}

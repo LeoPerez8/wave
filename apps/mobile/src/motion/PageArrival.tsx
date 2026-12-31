@@ -7,7 +7,7 @@ import { phoneEffects } from "@/glass/phoneEffects";
 import { WaveNative } from "@/native/waveNative";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { flights, endFlight } from "./flight";
+import { flights, giveUpFlight, onceCovered } from "./flight";
 import { onceMounted, onFlightClock } from "./flightClock";
 import { FADES_IN, flightOf, type PageRoute } from "./pageFlight";
 
@@ -36,7 +36,12 @@ const usualClose = (name: string | undefined) =>
 const closePage = ({ key, name }: PageRoute, flight: string): void =>
   queueMicrotask(() =>
     queueMicrotask(() => {
-      if (key === undefined || flights.get().get(flight)?.towards === "from") return;
+      if (key === undefined) return;
+      if (flights.get().get(flight)?.towards === "from") {
+        // React has let go of the page by now: only Android can still hide what it draws there.
+        onceCovered(flight, () => WaveNative.hideFlightEnds?.(key));
+        return;
+      }
       WaveNative.closePageWith(key, usualClose(name));
     }),
   );
@@ -97,7 +102,7 @@ function Arriving({
     onceMounted(() => {
       if (left) return;
       // A busy phone may owe this thread the news that the copies are drawn: that is heard first.
-      timer = setTimeout(() => setTimeout(() => isHeld(key) && endFlight(key), 0), within);
+      timer = setTimeout(() => setTimeout(() => isHeld(key) && giveUpFlight(key), 0), within);
     });
     return () => {
       left = true;

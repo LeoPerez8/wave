@@ -12,7 +12,11 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const at = (path: string) => import.meta.resolve(path);
 /** What Android is told of how pages close, and what the phone draws. */
-const told = { closes: [] as string[][], effects: "full" as "full" | "simple" };
+const told = {
+  closes: [] as string[][],
+  hidden: [] as string[],
+  effects: "full" as "full" | "simple",
+};
 Object.assign(globalThis, { __pageArrival: told });
 const [
   { PageArrival },
@@ -34,6 +38,7 @@ const [
   ),
   "@/native/waveNative": stubModule(`export const WaveNative = {
     closePageWith: (...told) => globalThis.__pageArrival.closes.push(told),
+    hideFlightEnds: (route) => globalThis.__pageArrival.hidden.push(route),
   };`),
 });
 
@@ -78,7 +83,7 @@ beforeEach(() => {
   Object.assign(phone, { scale: 1, reach: 0 });
   phone.running.clear();
   renders = 0;
-  Object.assign(told, { closes: [], effects: "full" });
+  Object.assign(told, { closes: [], hidden: [], effects: "full" });
 });
 afterEach(async () => {
   await act(async () => tree.unmount());
@@ -174,6 +179,20 @@ test("Back with its row in place fades the page as its picture flies home", asyn
   await back();
   assert.equal(landed()?.towards, "from");
   assert.deepEqual(told.closes, []);
+});
+
+test("the closing page's own picture goes once the copy covers it, and not before", async () => {
+  const draw = { image: "file:///a" };
+  const cover = { draw, from: { at: () => row }, window: [0, 0.6], dissolves: true };
+  const flight = await landOn("artist/[id]", { parts: { cover } });
+  await back();
+  await act(async () => flightDrawn(flight, "cover"));
+  assert.equal(landed()?.stage, "flying");
+  assert.deepEqual(told.hidden, []);
+  await pass(60);
+  assert.deepEqual(told.hidden, []);
+  await pass(60);
+  assert.deepEqual(told.hidden, [`artist/[id]-${flight}`]);
 });
 
 test("Back halfway in turns the flight round, and the page fades", async () => {

@@ -102,6 +102,7 @@ export function useArtistSource(
                 tracking: LARGE_TITLE_TRACKING,
               },
               from: { at: from(label), size, weight: 500 },
+              outward: true,
               // It stays whole until the end: the page's own is under the photo until then.
               window: [0, HERO_LANDS],
             },

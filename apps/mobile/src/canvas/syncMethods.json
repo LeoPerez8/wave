@@ -32,6 +32,7 @@
   "WaveNative.getDefaultMusicFolder",
   "WaveNative.hasAllFilesAccess",
   "WaveNative.hasLaunchTheme",
+  "WaveNative.hideFlightEnds",
   "WaveNative.partyScreenAwake",
   "WaveNative.phoneCountry",
   "WaveNative.postInviteNotification",

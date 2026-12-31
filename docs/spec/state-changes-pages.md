@@ -52,8 +52,8 @@ rows and the player.
     meanwhile, show once the flight has landed.
   - A flight that can't meet this is dropped for the standard transition.
 - **The portrait becomes the artist page.** The portrait tapped in a list grows into the page's top
-  photo and the name grows into its place, while the page fades in over the list. Back takes them
-  home.
+  photo and the name grows into its place, while the page fades in over the list. On Back the
+  photo flies home alone and the name fades with the page, so it is never read twice.
   - Only with the artist's picture already on the phone. One still online and an initial open the page
     as before: the tap never waits for a picture.
   - The photo and its shade are one piece with the page's proportions from the first step, so its foot
