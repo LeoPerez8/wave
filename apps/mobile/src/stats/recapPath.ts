@@ -3,6 +3,12 @@ import { RADIUS, type OverlayRect } from "@wave/core";
 import { mix } from "@/motion/flightPath";
 import { sceneStep } from "@/motion/sceneStep";
 
+/** Over `recapCardAt`: a worklet takes what it calls with it as it is defined. */
+export const recapPosterShownAt = (progress: number): number => {
+  "worklet";
+  return sceneStep(progress, 0.35, 0.75);
+};
+
 /** The card growing from [from] to the first poster at [to], its art giving way to the poster. */
 export const recapCardAt = (
   progress: number,
@@ -29,11 +35,6 @@ export const recapArtScale = (
 ): number => {
   "worklet";
   return Math.max(box.width / (from.right - from.left), box.height / (from.bottom - from.top));
-};
-
-export const recapPosterShownAt = (progress: number): number => {
-  "worklet";
-  return sceneStep(progress, 0.35, 0.75);
 };
 
 /** Where a poster has a cover: its middle in the window, its side, tilt and whether it's a circle. */
