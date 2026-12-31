@@ -107,10 +107,8 @@ function Arriving({
     };
   }, [key]);
   // As a flight's own ends, it hears only of its removal: a deeper page freezing it isn't one.
-  useInsertionEffect(() => {
-    if (opened.key === "") return;
-    return () => closePage(opened.route, opened.key);
-  }, [opened]);
+  // Android holds every page that fades in until it's told how this one goes, flight or not (`access`).
+  useInsertionEffect(() => () => closePage(opened.route, opened.key), [opened]);
   const style = useAnimatedStyle(() => ({ opacity: shown.get() }));
   return (
     // As one picture: faded view by view, a mini player that both screens draw would dim on the way.

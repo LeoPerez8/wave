@@ -301,6 +301,20 @@ test("a Recap goes down, as one opened without a flight", async () => {
   assert.deepEqual(told.closes, [[`recap/[id]-${flight}`, "fade_from_bottom"]]);
 });
 
+test("a page that fades in with no flight tells Android how it closes, so it isn't held (#3358)", async () => {
+  await act(async () => {
+    tree = create(
+      createElement(
+        PageArrival,
+        { route: { key: "access-1", name: "access", params: {} }, animation: "fade" } as never,
+        createElement(Page),
+      ),
+    );
+  });
+  await back();
+  assert.deepEqual(told.closes, [["access-1", "default"]]);
+});
+
 const android = (path: string) =>
   readFileSync(
     new URL(`../../node_modules/react-native-screens/android/src/main/${path}`, import.meta.url),
