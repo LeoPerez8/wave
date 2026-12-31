@@ -137,3 +137,36 @@ test("the rows Find narrows a list to glide to their places, and none fades in",
   await show("b", { scope: "songs", arrives: false, query: "x" });
   assert.equal(glides(), false, "a read under the same words just lands");
 });
+
+test("as Find is cleared what comes back waits, out of sight, for the rows there to make room (#3358)", async () => {
+  await show("Asbtc", { scope: "songs", query: "" });
+  await show("bc", { scope: "songs", arrives: false, query: "x" });
+  await show("c", { scope: "songs", arrives: false, query: "xy" });
+  await show("Asbtc", { scope: "songs", query: "" });
+  assert.equal(glides(), true);
+  assert.equal(fading("Asbtc"), "Asbt", "from the commit that mounts them");
+  const shows = () => arrivals.arrivalOf("A")!.opacity.get();
+  pass(120);
+  assert.equal(shows(), 0, "the found song is all but in its place");
+  pass(90);
+  assert.equal(shows(), 0.5);
+  pass(90);
+  assert.equal(fading("Asbtc"), "");
+});
+
+test("a row that joins is out of sight in its first commit, before any effect", async () => {
+  const seen: number[] = [];
+  const options: Options = {};
+  function Rows({ rows }: { rows: readonly string[] }) {
+    const now = useRowArrivals(rows, keyOf, options);
+    seen.push(now.arrivalOf("x")?.opacity.get() ?? 1);
+    return null;
+  }
+  let list!: ReactTestRenderer;
+  await act(async () => {
+    list = create(createElement(Rows, { rows: ["a"] }));
+  });
+  await act(async () => list.update(createElement(Rows, { rows: ["a", "x"] })));
+  assert.equal(seen.at(-1), 0);
+  await act(async () => list.unmount());
+});

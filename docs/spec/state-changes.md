@@ -49,7 +49,8 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   comes by itself, as release dates arrive, does the same. Until the new rows are in, they take no touch.
   - The owner's condition: it costs the list nothing. Rows walking to their places
     needed a screenful of copies at the tap, too much for 2,600 songs (#3358).
-- **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
+- **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in,
+  as Find is cleared only once the others have made room. More
   songs at once, as a scan or a sync brings, are another list and change at once.
 - **The sort card's highlight (#3338).** One highlight slides to the choice touched, and the words
   change colour exactly where it passes. A finger can go on over the choices, with a tick for each. The
@@ -129,16 +130,16 @@ left edge.
 
 ## The Queue (#3328)
 
-- **The next song rises to the top.** The first row of Up Next lifts out and becomes the Queue's
-  header, over the song leaving it, and the rows under it move up a place. It goes the same way when
-  a song ends, is skipped, or that row is tapped. A jump further down, a step back and a list
-  scrolled away from that row change the header as before, since nothing in sight became it.
-- **A removed song's cover waits in the toast**, beside Undo, so what Undo brings back is in sight.
-  Undo opens the row in its place and sends the cover home. Several at once are a stack of three,
-  the first on top. A row out of sight takes its cover over the edge on its side.
+- **The list changes under a picture of itself (#3358).** Another song playing, a removal, its Undo
+  or a shuffle: the picture fades off the new rows, and nothing else in the list moves. With no row
+  in sight to move, or one being dragged, the change just shows.
+  - The next song used to rise into the header, and a removed cover to fly to the toast. Neither could
+    be made clean on a busy phone, so both went.
+- The header's cover and words swap at once, never waiting for the list. The old ones stay until the
+  new ones are there.
+- **A removed song's cover is in the toast**, beside Undo. Several at once are a stack of three.
   - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
-- The queue changes at once and the motion follows it. Another skip or removal takes over from where
-  the last one is, and scrolling the list shows its rows as they are.
+- Another skip or removal goes straight to the newest queue.
 
 ## A held lyric (#3329)
 

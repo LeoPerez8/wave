@@ -29,23 +29,31 @@ const queue = () => {
   const hold = makeQueueHold();
   const did: string[] = [];
   let faded = () => {};
-  hold.holds(() => void did.push("stop"), {
-    cover: async () => {
-      did.push("cover");
-      return true;
+  let plain = false;
+  hold.holds(
+    () => void did.push("stop"),
+    {
+      cover: async () => {
+        did.push("cover");
+        return true;
+      },
+      fade: () => {
+        did.push("fade");
+        return new Promise((done) => {
+          faded = done;
+        });
+      },
+      drop: () => void did.push("drop"),
     },
-    fade: () => {
-      did.push("fade");
-      return new Promise((done) => {
-        faded = done;
-      });
-    },
-    drop: () => void did.push("drop"),
-  });
+    () => plain,
+  );
   return {
     hold,
     did,
     held: () => hold.held.get(),
+    plainly: (now: boolean) => {
+      plain = now;
+    },
     fades: async () => {
       faded();
       await settled();
@@ -118,4 +126,37 @@ test("a turn that begins while another's picture fades isn't ended by it", async
   assert.equal(held(), true);
   hold.drop();
   assert.equal(held(), false);
+});
+
+test("the next song or a removal gives the list back as its rows start to show (#3358)", async () => {
+  const { hold, did, held, fades } = queue();
+  await hold.turn.take();
+  assert.equal(held(), true);
+  void hold.turn.give();
+  assert.deepEqual([held(), did.at(-1)], [false, "fade"]);
+  await hold.turn.take();
+  assert.deepEqual([held(), did.at(-1)], [true, "cover"], "a second one doesn't wait for the fade");
+  void hold.turn.give();
+  await fades();
+  assert.equal(held(), false);
+});
+
+test("a Queue put away during the fade drops the picture", async () => {
+  const { hold, did } = queue();
+  await hold.turn.take();
+  void hold.turn.give();
+  hold.drop();
+  assert.equal(did.at(-1), "drop");
+});
+
+test("a change that moves nothing in sight neither holds nor covers the list (#3358)", async () => {
+  const { hold, did, held, plainly } = queue();
+  plainly(true);
+  await hold.turn.take();
+  await hold.turn.give();
+  assert.deepEqual([held(), did], [false, []]);
+  hold.ask(true);
+  await hold.turn.take();
+  assert.equal(held(), true, "a shuffle always does");
+  hold.drop();
 });
