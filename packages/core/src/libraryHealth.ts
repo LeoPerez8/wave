@@ -862,20 +862,25 @@ const stopOf = (
 /**
  * The state after the run ended [end], over the [health] counted after it: done, every song it
  * was sent was looked up; stopped on failures in a row, the row whose service didn't answer says
- * so; cancelled or failed, the rows are as before the run. [since] is what another run was sent
- * while this one was counted, which that run goes on with.
+ * so; cancelled or failed, the rows are as before the run. The songs it [failed] at weren't looked
+ * up, so Fix offers them again. [since] is what another run was sent while this one was counted,
+ * which that run goes on with.
  */
 export const healthRunEnded = (
   state: HealthRunState,
   health: LibraryHealth,
   end: HealthRunEnd,
-  since: HealthIds = {},
+  { failed = {}, since = {} }: { readonly failed?: HealthIds; readonly since?: HealthIds } = {},
 ): HealthRunState => {
   const lookedUp: { [P in HealthProblem]?: readonly number[] } = { ...state.lookedUp };
   if (end === "done")
     for (const problem of ONLINE_PROBLEMS)
       if (state.sent[problem] !== undefined)
         lookedUp[problem] = union(lookedUp[problem], state.sent[problem]);
+  for (const problem of ONLINE_PROBLEMS) {
+    const lost = new Set(failed[problem]);
+    if (lost.size > 0) lookedUp[problem] = lookedUp[problem]?.filter((id) => !lost.has(id)) ?? [];
+  }
   const stopped =
     typeof end === "object"
       ? (stopOf(state, health, end.unreachable) ?? state.stopped)

@@ -23,6 +23,8 @@ import {
   type SongTagOutcome,
   missingProblems,
   problemsLost,
+  fillingOnly,
+  ONLINE_PROBLEMS,
   tagLookupsToast,
   unreachableServices,
   type TagLookupStop,
@@ -91,6 +93,10 @@ interface FixRun {
   saving: boolean;
   readonly picked: Promise<void>;
   songs: TaggableSong[];
+  /** How many of [songs] it has started on. */
+  taken: number;
+  /** Files queued a second time, for the genre asked for after they were taken. */
+  readonly again: Set<string>;
   readonly given: Set<string>;
   readonly results: Result[];
   skipped: number;
@@ -149,18 +155,30 @@ export const onFixSongsRunEnd = (listener: (end: HealthRunEnd) => void): (() => 
   };
 };
 
-type LookedListener = (path: string, lost: readonly FixProblem[]) => void;
+type LookedListener = (
+  path: string,
+  lost: readonly FixProblem[],
+  problems: readonly FixProblem[],
+) => void;
 const lookedListeners = new Set<LookedListener>();
 
 /**
- * Calls [listener] with each file a run is done with, wherever it was started, and the problems it
- * failed at (Core's `problemsLost`).
+ * Calls [listener] with each file a run is done with, wherever it was started, the problems it
+ * failed at (Core's `problemsLost`) and those it is done with: a genre to replace asked for once
+ * the file was taken is done on its own, later.
  */
 export const onSongLookedUp = (listener: LookedListener): (() => void) => {
   lookedListeners.add(listener);
   return () => {
     lookedListeners.delete(listener);
   };
+};
+
+/** The problems [run] is done with once it has looked up [song]. */
+const settledBy = (run: FixRun, song: TaggableSong): readonly FixProblem[] => {
+  const all = ONLINE_PROBLEMS as readonly FixProblem[];
+  if (!run.again.has(song.path)) return all;
+  return all.filter((problem) => (problem === "genre") === !!song.genreReplacement);
 };
 
 /** How [outcome] ended, as Library Health reads it. */
@@ -228,18 +246,28 @@ const keepAttempts = (
  * joining meanwhile wait for the next pass (`fixAll`).
  */
 const pass = async (run: FixRun): Promise<RunOutcome> => {
+  const end = run.songs.length;
+  let health = false;
+  // Read as each is taken: a genre to replace can join a song still waiting.
+  const waiting = function* () {
+    for (let i = run.results.length - run.previous.length; i < end; i++) {
+      const song = run.songs[i]!;
+      run.taken = i + 1;
+      health = run.healthPaths.has(song.path);
+      yield song;
+    }
+  };
   const exit = await appRuntime.runPromiseExit(
     fixEachSong(
-      run.songs.slice(run.results.length - run.previous.length),
+      waiting(),
       (song, outcome, answered) => {
-        const health = run.healthPaths.has(song.path);
         if (outcome.kind === "updated" && health) countFixedFile(song.path);
         keepAttempts(song, outcome, answered, health);
         if (outcome.kind !== "failed" && outcome.instrumental && health)
           instrumentals.add(song.path);
         run.results.push({ title: song.title, outcome });
         const lost = problemsLost(song, outcome, answered);
-        for (const tell of lookedListeners) tell(song.path, lost);
+        for (const tell of lookedListeners) tell(song.path, lost, settledBy(run, song));
         showProgress(run);
       },
       run.healthPaths,
@@ -313,11 +341,41 @@ const summarize = (run: FixRun, outcome: RunOutcome): LibraryLookupSummary =>
       };
 
 /**
+ * Gives [run] the genre to replace of [songs] it already holds: on the song's own entry while it
+ * waits, or on another at the end, for the genre alone. Returns how many it added there.
+ */
+const joinReplacements = (run: FixRun, songs: readonly TaggableSong[]): number => {
+  if (songs.length === 0) return 0;
+  const places = new Map(run.songs.map((song, i) => [song.path, i]));
+  let added = 0;
+  for (const { genreReplacement, ...song } of songs) {
+    const place = places.get(song.path) ?? -1;
+    const entry = run.songs[place];
+    if (entry?.genreReplacement) continue;
+    run.healthPaths.add(song.path);
+    if (entry !== undefined && place >= run.taken)
+      run.songs[place] = { ...entry, genreReplacement };
+    else {
+      run.songs.push({ ...fillingOnly(song, []), genreReplacement });
+      run.again.add(song.path);
+      added += 1;
+    }
+  }
+  return added;
+};
+
+/**
  * Adds those of [songs] Fix Song can do something for that [run] doesn't hold
  * yet to it, counting the others as skipped; resolves how many it added.
  */
 const join = (run: FixRun, songs: readonly TaggableSong[], health = false): number => {
   const { fix, skipped } = songsToFix(songs, run.given);
+  const added =
+    fix.length +
+    joinReplacements(
+      run,
+      health ? songs.filter((song) => song.genreReplacement && run.given.has(song.path)) : [],
+    );
   for (const song of songs) run.given.add(song.path);
   // One push at a time: spreading a whole Library's songs into one call can overflow the stack.
   for (const song of fix) {
@@ -325,8 +383,8 @@ const join = (run: FixRun, songs: readonly TaggableSong[], health = false): numb
     if (health) run.healthPaths.add(song.path);
   }
   run.skipped += skipped;
-  if (fix.length > 0) showProgress(run);
-  return fix.length;
+  if (added > 0) showProgress(run);
+  return added;
 };
 
 /**
@@ -460,6 +518,8 @@ const startRun = async (
       picked = resolve;
     }),
     songs: [],
+    taken: 0,
+    again: new Set(),
     given: new Set(saved?.paths),
     results: saved?.results ?? [],
     skipped: saved?.skipped ?? 0,

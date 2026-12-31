@@ -5509,6 +5509,7 @@ export {
   type HealthRepair,
   type HealthRepairs,
   type RepairLabel,
+  type RepairSongs,
 } from "./healthRepairs.ts";
 export {
   storageSliceAt,
