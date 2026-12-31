@@ -1,3 +1,4 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { LiquidSwap } from "@/motion/Liquid";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { countInteraction } from "@/lib/interactionCounts";
@@ -29,7 +30,6 @@ import {
 import { View, useWindowDimensions } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
-  Easing,
   LayoutAnimationConfig,
   type SharedValue,
   useAnimatedStyle,
@@ -42,12 +42,12 @@ import { scheduleOnRN } from "react-native-worklets";
 
 import { Artwork } from "@/catalog/Artwork";
 import { CELL, grid } from "@/catalog/grid";
-import { useMiniPlayerHeight, useTabBarTop } from "@/chrome/chrome";
+import { useMiniPlayerHeight, useOverTabBar, useTabBarTop } from "@/chrome/chrome";
+import { ChromeGlass } from "@/chrome/ChromeGlass";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { PlayerRoomRelease } from "@/chrome/playerRoom";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
-import { Glass } from "@/glass/Glass";
 import { NativeWaveGhost } from "@/glass/waveGlass";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useBounceSpring } from "@/motion/bounce";
@@ -74,7 +74,7 @@ import {
 } from "@/nowPlaying/playerMorph";
 import type { Rect } from "@/nowPlaying/playerMorphGeometry";
 import { windowRelativePillTop } from "@/nowPlaying/playerMorphGeometry";
-import { useUiTap } from "@/nowPlaying/uiTap";
+import { UI_TAP_FACE, useUiTap } from "@/nowPlaying/uiTap";
 import { useLongPressDelayMs } from "@/settings/longPressDelay";
 
 import { skipToNext, skipToPrevious, togglePlayPause } from "./actions";
@@ -84,7 +84,7 @@ import { useMiniPlayerArrival } from "./miniPlayerArrival";
 import { HELD_UP_SATURATION, keepsLast, miniCover, miniLines } from "./miniPlayerSong";
 import { MINI_ART, MINI_ART_INSET, ART_RADIUS, MINI_END, MINI_PLAY } from "./miniPlayerShape";
 import { openingPillId } from "./openingPill";
-import { useOpeningSong } from "./openingSong";
+import { useAwaitedSong, useOpeningSong } from "./openingSong";
 import { swipeCarries, swipeCarriesFor } from "./miniPlayerSwipe";
 import { subscribeQueueAndTracks } from "./playingThumbnail";
 import { playbackState, type PlaybackState } from "./Player";
@@ -99,8 +99,6 @@ const GHOST_INSET = CELL / 2;
 
 /** Horizontal travel before the drag takes over from a tap, in dp. */
 const DRAG_SLOP = CELL * 1.5;
-
-const EASE_OUT = Easing.out(Easing.exp);
 
 const skip = (direction: SkipDirection): Promise<void> =>
   direction === "next" ? skipToNext() : skipToPrevious();
@@ -142,6 +140,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const ground = useThemeColor("background");
   const surface = useThemeColor("surface");
   const bottom = useTabBarTop();
+  const overTabBar = useOverTabBar();
   const { height: windowHeight } = useWindowDimensions();
   const height = useMiniPlayerHeight();
   const radius = fullRadius(height);
@@ -154,11 +153,12 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
   const focused = useIsFocused();
   const covered = useNowPlayingShown();
   const active = focused && !covered && !reduceMotion;
-  const {
-    present,
-    style: arrival,
-    contents,
-  } = useMiniPlayerArrival({ loaded: shown, awaited: song === "awaited", active, height });
+  const { present, style: arrival } = useMiniPlayerArrival({
+    loaded: shown,
+    awaited: song === "awaited",
+    active,
+    height,
+  });
 
   // Now Playing grows out of the pill of the screen in sight, and goes back into it (#3267).
   const place = useRef<Rect | null>(null);
@@ -226,9 +226,9 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
     const out = direction === "next" ? -widthRef.current : widthRef.current;
     offset.set(
       withSequence(
-        withTiming(out, { duration: MOTION_MS.skipOut, easing: EASE_OUT }),
+        withTiming(out, { duration: MOTION_MS.skipOut, easing: easeOutExpo }),
         withTiming(-out / 3, { duration: 0 }),
-        withTiming(0, { duration: MOTION_MS.skipIn, easing: EASE_OUT }),
+        withTiming(0, { duration: MOTION_MS.skipIn, easing: easeOutExpo }),
       ),
     );
   };
@@ -304,7 +304,6 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
 
   const contentStyle = useAnimatedStyle(() => ({
     opacity:
-      contents.get() *
       (1 - Math.min(1, Math.abs(offset.get()) / width.get()) * 0.8) *
       miniContentsOpacity(sheetOffset.get(), sheetHeight.get(), reduceMotion),
     transform: [{ translateX: offset.get() }],
@@ -339,7 +338,7 @@ export const MiniPlayer = memo(function MiniPlayer({ backdropId, onOpen }: Props
               width.set(measured);
             }}
           >
-            <Glass backdropId={backdropId} cornerRadius={radius} />
+            <ChromeGlass backdropId={backdropId} cornerRadius={radius} lowest={!overTabBar} />
             <View className="flex-1 overflow-hidden" style={{ borderRadius: radius }}>
               <GestureDetector gesture={pan}>
                 <Animated.View className="flex-1 flex-row items-center" style={contentStyle}>
@@ -405,7 +404,7 @@ type SongProps = {
 
 /** What the song's part draws. */
 type ShownSong = {
-  readonly item: NonNullable<PlaybackState["item"]>;
+  readonly item: Pick<NonNullable<PlaybackState["item"]>, "id" | "title" | "artist">;
   readonly cover: string | undefined;
   readonly playing: boolean;
   readonly notice: string | null;
@@ -463,8 +462,17 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
   }));
   // The pill sinks away with the song it had.
   const [lastSong] = useState(() => keepsLast<ShownSong>());
+  // Until its queue is back, the song Wave was left on: the loaded one takes its place unseen.
+  const awaited = useAwaitedSong();
   const song = lastSong(
-    loaded === null ? null : { item: loaded, cover, playing: plays, notice: trouble },
+    loaded !== null
+      ? { item: loaded, cover, playing: plays, notice: trouble }
+      : awaited && {
+          item: awaited,
+          cover: awaited.cover ?? undefined,
+          playing: false,
+          notice: null,
+        },
   );
   if (song === null) return null;
   const { item, playing, notice } = song;
@@ -475,6 +483,7 @@ const MiniPlayerSong = memo(function MiniPlayerSong({
     <>
       <GestureDetector gesture={tap}>
         <Press
+          {...UI_TAP_FACE}
           accessibilityRole="button"
           accessibilityLabel={strings.playbackText.nowPlayingValueValue(title, subtitle)}
           accessibilityHint={strings.playbackText.opensNowPlaying}

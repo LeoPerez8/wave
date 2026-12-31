@@ -270,26 +270,46 @@ export const moveTo = (spot: Spot, place: Place, scale: number): Move => {
 
 const WHOLE = { window: [0, 1], ease: "inOut" } as const;
 
-/** How far along their path the cover and lines are with the page [turned] to the Queue. */
+/** How far along its path the cover is with the page [turned] to the Queue. */
 export const turnedAt = (turned: number): number => {
   "worklet";
   return flightAt(turned, WHOLE);
 };
 
 /**
- * Moves one of the player's shared parts, at rest at [from], to its place in the Queue's header
- * ([to]) as the page is [turned] of the way there: its own page has slid that share of [width] to
- * the left, which this undoes. Both spots are where they rest on the screen.
+ * What fades over the pages' turn. The header's cover comes in under the player's, which then
+ * leaves: they are in one place all along. The words don't travel: the player's are gone before
+ * the Queue's rows are near them, and the header's come once the cover is out of their way.
+ */
+export const TURN_FADES = {
+  playerWords: [0, 0.3],
+  headerCover: [0.7, 0.78],
+  playerCover: [0.78, 0.86],
+  headerWords: [0.8, 0.95],
+} as const;
+
+/** Moves [own], one end of the turn, to where the cover is, its page [slid] dp from its rest. */
+const turnTo = (own: Spot, slid: number, turned: number, from: Spot, to: Spot): Move => {
+  "worklet";
+  const at = turnedAt(turned);
+  const place = { x: lerp(from.x, to.x, at) - slid, y: lerp(from.y, to.y, at), scale: 1 };
+  return moveTo(own, place, lerp(from.size, to.size, at) / own.size);
+};
+
+/**
+ * Moves the player's cover, at rest at [from], to its place in the Queue's header ([to]) as the
+ * page is [turned] of the way there: its own page has slid that share of [width] to the left,
+ * which this undoes. Both spots are where they rest on the screen.
  */
 export const turnMove = (turned: number, width: number, from: Spot, to: Spot): Move => {
   "worklet";
-  const at = turnedAt(turned);
-  const place = {
-    x: lerp(from.x, to.x, at) + turned * width,
-    y: lerp(from.y, to.y, at),
-    scale: 1,
-  };
-  return moveTo(from, place, lerp(from.size, to.size, at) / from.size);
+  return turnTo(from, -turned * width, turned, from, to);
+};
+
+/** The same place for the header's own cover, whose page is still to the right of it. */
+export const headerTurnMove = (turned: number, width: number, from: Spot, to: Spot): Move => {
+  "worklet";
+  return turnTo(to, (1 - turned) * width, turned, from, to);
 };
 
 /** The cover's corner before its own scale, so what shows goes from [from] to [to] evenly. */

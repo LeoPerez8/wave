@@ -14,6 +14,7 @@ import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CoverArrival, loadFade } from "./CoverArrival";
+import { drawnLately, rememberDrawn } from "./drawnLately";
 import { MONOGRAM_SHARE, monogramVariant } from "./monogramType";
 
 /** What an artist image needs: the artist's name and image (see `ArtistRow`). */
@@ -44,6 +45,8 @@ type Props = {
   /** The lead portrait of a shared print waits for both lookup and decoding. */
   awaitingPhoto?: boolean;
   onReady?: ((uri: string | undefined) => void) | undefined;
+  /** Only passed by for now (`usePassedBy`): the initial, unless its photo is still in memory. */
+  waiting?: boolean | undefined;
 };
 
 /**
@@ -61,11 +64,12 @@ export function ArtistImage({
   loadingPicture,
   awaitingPhoto,
   onReady,
+  waiting = false,
 }: Props) {
   const fill = useThemeColor("fill");
   const photo = useArtistPhoto(artist.name);
   const inCapture = useInCapture();
-  const uri = artist.placeholder
+  const found = artist.placeholder
     ? undefined
     : artworkUri(
         { ...artist, photo },
@@ -75,6 +79,7 @@ export function ArtistImage({
             ? PixelRatio.getPixelSizeForLayoutSize(size)
             : "thumbnail",
       );
+  const uri = waiting && !drawnLately(found) ? undefined : found;
   const circle = { width: size, height: size, borderRadius: square ? 0 : fullRadius(size) };
   const arrives = useArrival(artist.name, uri !== undefined);
   const captured = useCapturedImage(uri);
@@ -112,7 +117,10 @@ export function ArtistImage({
       // decoding it again (#1556). expo-image's default skips Glide's memory cache.
       cachePolicy={address.startsWith("content://") ? "memory" : "memory-disk"}
       transition={fade}
-      onLoad={loaded}
+      onLoad={() => {
+        rememberDrawn(address);
+        loaded?.();
+      }}
       // List rows are recycled; the key stops the previous artist's image flashing.
       recyclingKey={address}
       style={[circle, { backgroundColor: ground }]}
@@ -132,7 +140,11 @@ export function ArtistImage({
       photoOf(uri, { ground: fill, fade: loadFade(uri) })
     );
   if (!crossfades) return picture;
-  return <Crossfade swapKey={uri ?? (loadingPicture ? "loading" : "initial")}>{picture}</Crossfade>;
+  return (
+    <Crossfade opaque swapKey={uri ?? (loadingPicture ? "loading" : "initial")}>
+      {picture}
+    </Crossfade>
+  );
 }
 
 /** The person glyph's stroke on an empty circle: decorative art, finer than any icon role. */

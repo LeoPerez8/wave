@@ -60,7 +60,7 @@ test("full screen gives the posters their new room in one go and moves them ther
 });
 
 test("a grown cover leaves only once it is back, and at once with Remove animations", () => {
-  const cover = { draw: () => "cover", from: undefined };
+  const cover = { draw: () => "cover", from: undefined, edge: undefined };
   let gone = 0;
   const onGone = () => gone++;
   const draw = (open: boolean) =>
@@ -86,5 +86,34 @@ test("a grown cover leaves only once it is back, and at once with Remove animati
   act(() => tree.update(draw(false)));
   assert.equal(gone, 2);
   phone.reduced = false;
+  act(() => tree.unmount());
+});
+
+test("a cover grows from the picture its poster has, and the whole one comes over it once loaded", () => {
+  const drawn: { size: number; ready?: ((uri: string | undefined) => void) | undefined }[] = [];
+  const cover = {
+    draw: (size: number, fit: string, ready?: (uri: string | undefined) => void) => {
+      drawn.push({ size, ready });
+      return createElement("cover", { size, fit } as never);
+    },
+    from: { x: 90, y: 200, size: 84, angle: 0, round: true },
+    edge: 84,
+    open: true,
+  };
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(CoverGrowing, { cover, ground: "#000", onGone: () => {} }));
+  });
+  const covers = () =>
+    tree.root.findAllByType("cover" as never).map(({ props }) => [props.size, props.fit]);
+  assert.deepEqual(covers(), [[84, "cover"]]);
+  act(() =>
+    (globalThis as unknown as { __waveTimingDone: (done: boolean) => void }).__waveTimingDone(true),
+  );
+  assert.equal(covers().length, 2);
+  assert.deepEqual(covers()[1]!.slice(1), ["contain"]);
+  resetTimedAnimations();
+  act(() => drawn.at(-1)!.ready!("file:///cover.jpg"));
+  assert.equal(timedAnimations(), 1, "it comes in only once its picture has loaded");
   act(() => tree.unmount());
 });

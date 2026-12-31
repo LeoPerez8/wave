@@ -251,6 +251,16 @@ export const selectPlayableSongs = (db: LibraryDatabase, ids: readonly number[])
         sql`WHERE "tracks"."id" IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
       );
 
+/** The Library's songs with these ids, missing songs included, in no particular order. */
+export const selectLibrarySongs = (db: LibraryDatabase, ids: readonly number[]): TrackRow[] =>
+  ids.length === 0
+    ? []
+    : songRows(
+        db,
+        "library",
+        sql`WHERE "tracks"."id" IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+      );
+
 /** The names of the artists each of the songs [ids] credits, primary first, by song id. */
 export const selectSongArtists = (
   db: LibraryDatabase,

@@ -14,7 +14,6 @@ const [{ FilterPill }] = await loadWithStubs<[typeof import("./FilterPill.tsx")]
     "@/theme/useThemeColor": { useThemeColor: "name => name" },
   }),
   "react-native": stubModule(`
-    export const View = "view";
     export const StyleSheet = { flatten: style => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) };
   `),
   "react-native-reanimated": stubModule(`
@@ -58,8 +57,9 @@ const inspect = async (appearance?: "search" | "discography", selected = true) =
   });
   const button = tree.root.findByType("button");
   const check = tree.root.findAll((node) => (node.type as unknown) === "check")[0];
-  const checkWrap = tree.root.findAllByType("animatedView" as never)[0];
-  const checkStyle = Object.assign({}, ...[checkWrap?.props.style].flat(Infinity).filter(Boolean));
+  const [row, checkWrap] = tree.root
+    .findAllByType("animatedView" as never)
+    .map((view) => Object.assign({}, ...[view.props.style].flat(Infinity).filter(Boolean)));
   const labelStyle = Object.assign(
     {},
     ...[tree.root.findByType("text").props.style].flat(Infinity).filter(Boolean),
@@ -69,7 +69,9 @@ const inspect = async (appearance?: "search" | "discography", selected = true) =
     background: style.backgroundColor,
     ink: labelStyle.color,
     check: check?.props.color,
-    checkWidth: checkStyle.width,
+    checkWidth: checkWrap?.width,
+    checkOpacity: checkWrap?.opacity,
+    moved: row.transform[0].translateX + 0,
     selected: button.props.accessibilityState.selected,
   };
   await act(() => tree.unmount());
@@ -82,6 +84,8 @@ test("filter pills keep their accent choice by default and Search opts into neut
     ink: "on-accent",
     check: "on-accent",
     checkWidth: 24,
+    checkOpacity: 1,
+    moved: 0,
     selected: true,
   });
   assert.deepEqual(await inspect("search"), {
@@ -89,13 +93,17 @@ test("filter pills keep their accent choice by default and Search opts into neut
     ink: "foreground",
     check: "accent",
     checkWidth: 24,
+    checkOpacity: 1,
+    moved: 0,
     selected: true,
   });
   assert.deepEqual(await inspect("search", false), {
     background: "fill",
     ink: "secondary",
     check: "accent",
-    checkWidth: 0,
+    checkWidth: 24,
+    checkOpacity: 0,
+    moved: -12,
     selected: false,
   });
 });
@@ -106,6 +114,8 @@ test("Discography shows its single choice in neutral ink without a check", async
     ink: "foreground",
     check: undefined,
     checkWidth: undefined,
+    checkOpacity: undefined,
+    moved: 0,
     selected: true,
   });
   assert.deepEqual(await inspect("discography", false), {
@@ -113,6 +123,8 @@ test("Discography shows its single choice in neutral ink without a check", async
     ink: "secondary",
     check: undefined,
     checkWidth: undefined,
+    checkOpacity: undefined,
+    moved: 0,
     selected: false,
   });
 });

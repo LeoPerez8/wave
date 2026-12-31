@@ -26,36 +26,36 @@ export const parseKnownRecaps = (
 export const storedKnownRecaps = (periods: readonly RecapPeriod[] | undefined): string | null =>
   periods === undefined ? null : JSON.stringify(periods.map(recapId));
 
-/** Home keeps this card, or no card, until the next visit. */
+/** The card Home shows, or no card. */
 export interface HomeRecap {
-  readonly visible: boolean;
   readonly period: RecapPeriod | null;
 }
 
 export interface HomeRecapInput {
   readonly available: readonly RecapPeriod[] | undefined;
   readonly dismissed: readonly string[];
-  readonly visible: boolean;
 }
 
-export const startHomeRecap = ({ available, dismissed, visible }: HomeRecapInput): HomeRecap => ({
-  visible,
+export const startHomeRecap = ({ available, dismissed }: HomeRecapInput): HomeRecap => ({
   // December's monthly Recap comes out after the year. Only years compete on mobile Home.
   period: recapToAnnounce(available?.filter((period) => period.kind === "year") ?? [], dismissed),
 });
 
 /**
- * Only returning to Home adopts newly available Recaps. Pending reads reserve
- * no space. A return announcing the Recap Home already shows keeps the same
- * period, so Home has nothing new to draw.
+ * Home takes a newly available Recap only while it's out of sight, so the card is there from the
+ * first frame of the return: taken on the return itself, it came in over a Home already on screen
+ * and pushed it down (#3358). Pending reads reserve no space. The Recap Home already shows keeps
+ * the same period, so Home has nothing new to draw.
  */
-export const homeRecapVisibility = (state: HomeRecap, input: HomeRecapInput): HomeRecap => {
-  if (state.visible === input.visible) return state;
-  if (!input.visible) return { ...state, visible: false };
+export const homeRecapVisibility = (
+  state: HomeRecap,
+  { visible, ...input }: HomeRecapInput & { readonly visible: boolean },
+): HomeRecap => {
+  if (visible) return state;
   const next = startHomeRecap(input);
   const same =
     next.period === null
       ? state.period === null
       : state.period !== null && recapId(next.period) === recapId(state.period);
-  return same ? { visible: true, period: state.period } : next;
+  return same ? state : next;
 };

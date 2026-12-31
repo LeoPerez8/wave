@@ -1,5 +1,5 @@
 import IconChartBar from "@tabler/icons-react-native/IconChartBar";
-import { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import { FadeIn, FadeOut, ReduceMotion } from "react-native-reanimated";
 import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -15,6 +15,7 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import { MotionSlot } from "@/motion/MotionSlot";
+import { rowTransition } from "@/motion/rowTransition";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
 import { SongList } from "@/songs/SongList";
 import { useDiscovery } from "@/stats/discovery";
@@ -23,7 +24,6 @@ import { useRankedSongRows } from "@/stats/StatsViews";
 
 const PREVIEW = 5;
 const context = { kind: "stats", id: "discovery" } as const;
-const rankLayout = LinearTransition.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System);
 const rankEnter = FadeIn.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System);
 const rankExit = FadeOut.duration(MOTION_MS.tabSwitch).reduceMotion(ReduceMotion.System);
 type Ranking = "songs" | "artists";
@@ -149,7 +149,7 @@ export default function StatsDiscoveryScreen() {
       <SongList<Row>
         {...listProps}
         animated
-        itemLayoutAnimation={rankLayout}
+        itemLayoutAnimation={rowTransition}
         itemEntering={rankEnter}
         itemExiting={rankExit}
         className="flex-1"

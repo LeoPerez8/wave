@@ -47,7 +47,7 @@ const [
     "react-native-reanimated": stubModule(`
  export * from "${countingReanimated}";
  export { default } from "${countingReanimated}";
- export const FadeIn = {duration:()=>({reduceMotion:()=>({})})}, FadeOut=FadeIn, ReduceMotion={Never:0};
+ const fade={delay:()=>fade,duration:()=>fade,reduceMotion:()=>fade}; export const FadeIn=fade, FadeOut=fade, ReduceMotion={Never:0};
  export const useReducedMotion = () => globalThis.waveImportStatus.reduced;
  `),
     "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'gray'"),

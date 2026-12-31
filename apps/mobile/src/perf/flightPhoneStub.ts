@@ -23,6 +23,13 @@ const motionStub = stubModule(`
     export const layoutDuration = motionDuration, useReducedMotion = () => globalThis.__flightPhone.scale === 0;
   `);
 
+// The test's clock never stalls, and moves as far at once as the test says.
+const clockStub = stubModule(`
+    import { withTiming } from "react-native-reanimated";
+    export const onFlightClock = (to, duration, _, done) => withTiming(to, { duration }, done);
+    export const onceMounted = run => run();
+  `);
+
 export const flightStubs = {
   // The real rows and pages: what flies is under test.
   ...Object.fromEntries(Object.entries(nativeStubs()).filter(([name]) => !(name in stillFlights))),
@@ -47,10 +54,12 @@ export const flightStubs = {
     export const interpolate = (at, [from, to], [low, high]) =>
       low + (high - low) * Math.min(1, Math.max(0, (at - from) / (to - from)));
     export const ReduceMotion = {};
+    export class Keyframe {}
     export const interpolateColor = (at, _, [from, to]) => at < 0.5 ? from : to;
     const mix = (from, to, at) => typeof to === "number" ? from + (to - from) * at
       : Object.fromEntries(Object.keys(to).map(key => [key, mix(from[key], to[key], at)]));
     export const withTiming = (to, { duration }, done) => ({ timing: true, to, duration, done });
+    export const withDelay = (wait, timing) => ({ ...timing, wait });
     export const makeMutable = value => {
       const put = next => { value = next; };
       const self = {
@@ -62,7 +71,8 @@ export const flightStubs = {
           let spent = 0;
           running.set(self, ms => {
             spent += ms;
-            const at = next.duration > 0 ? Math.min(1, spent / next.duration) : 1;
+            const ran = Math.max(0, spent - (next.wait ?? 0));
+            const at = next.duration > 0 ? Math.min(1, ran / next.duration) : 1;
             if (at === 1) running.delete(self);
             put(mix(from, next.to, at));
             if (at === 1) next.done?.(true);
@@ -76,6 +86,8 @@ export const flightStubs = {
     export const createAnimatedComponent = component => component;
     export default { View: props => createElement("view", props), createAnimatedComponent };
   `),
+  "./flightClock": clockStub,
+  "@/motion/flightClock": clockStub,
   "./motionDuration": motionStub,
   "@/motion/motionDuration": motionStub,
   "@/chrome/chromeReach": stubModule(

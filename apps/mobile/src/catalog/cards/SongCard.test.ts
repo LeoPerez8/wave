@@ -17,7 +17,7 @@ const [{ SongCard }] = await loadWithStubs<[typeof import("./SongCard.tsx")]>(
     "@/theme/useThemeColor": stubModule('export const useThemeColor=()=>"black";'),
     "../Artwork": stubModule('export const Artwork="Artwork";'),
     "../CheckCell": stubModule(
-      'export const TileCheck="TileCheck",CheckSpace="CheckSpace",useCheck=checked=>checked===undefined?undefined:{checked};',
+      'export const TileCheck="TileCheck",CheckSpace="CheckSpace",useCheck=checked=>checked===undefined?undefined:{checked},useRowCheck=()=>({});',
     ),
     "@/localisation/localisation": stubModule(
       'export const useLocalisation=()=>({strings:{library:{songLabel:(a,b)=>a+", "+b}}});',

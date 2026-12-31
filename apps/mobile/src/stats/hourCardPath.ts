@@ -1,7 +1,7 @@
 import { RADIUS, type OverlayRect } from "@wave/core";
 
 import { grid } from "@/catalog/grid";
-import { mix } from "@/motion/flightPath";
+import { flightAt, mix } from "@/motion/flightPath";
 import { sceneStep } from "@/motion/sceneStep";
 
 /** The square's corner as it leaves. */
@@ -9,8 +9,14 @@ const SQUARE_RADIUS = 3;
 /** A cover's size as it comes out, as a share of its own. */
 const COVER_FROM = 0.25;
 
-/** When the songs begin to come out, as a share of the card's opening. */
-export const SONGS_FROM = 0.36;
+/** The card's own part of the opening. The rest is its songs', which are read once it is whole. */
+export const CARD_SHARE = 0.45;
+
+/** Fast from the first frame, so the tap is answered at once (#3358). */
+const leaves = (progress: number, end: number): number => {
+  "worklet";
+  return flightAt(progress, { window: [0, end], ease: "out" });
+};
 
 /** The square on its way to a card [width] by [height] at the origin, and how much of a card it is. */
 export const hourCardAt = (
@@ -20,24 +26,27 @@ export const hourCardAt = (
   height: number,
 ) => {
   "worklet";
-  const at = sceneStep(progress, 0.02, 0.62);
+  const at = leaves(progress, 1);
   return {
     left: mix(square.left, 0, at),
-    top: mix(square.top, 0, sceneStep(progress, 0.02, 0.5)),
+    top: mix(square.top, 0, leaves(progress, 0.85)),
     width: mix(square.right - square.left, width, at),
     height: mix(square.bottom - square.top, height, at),
     borderRadius: mix(SQUARE_RADIUS, RADIUS.recap, at),
-    card: sceneStep(progress, 0.08, 0.5),
+    card: at,
   };
 };
 
 /** How much of the card's room under the map is open: it is whole before the card is. */
 export const hourRoomAt = (progress: number): number => {
   "worklet";
-  return sceneStep(progress, 0, 0.6);
+  return leaves(progress, 0.95);
 };
 
-/** The cover of row [index] on its way out of the middle of the card to its place at [left], [top]. */
+/**
+ * The cover of row [index] on its way out of the middle of the card to its place at [left], [top].
+ * In a full card it gives way to the row's own, the same picture in the same place.
+ */
 export const hourCoverAt = (
   filled: number,
   index: number,
@@ -50,7 +59,7 @@ export const hourCoverAt = (
   const at = sceneStep(filled, start, 0.47 + 0.0625 * index);
   const half = grid.rowCover / 2;
   return {
-    opacity: sceneStep(filled, start, start + 0.12),
+    opacity: filled === 1 ? 0 : sceneStep(filled, start, start + 0.12),
     transform: [
       { translateX: mix(middle.x - half, left, at) },
       { translateY: mix(middle.y - half, top, at) },
@@ -65,3 +74,12 @@ export const hourRowAt = (filled: number, index: number): number => {
   const start = 0.47 + 0.0625 * index;
   return sceneStep(filled, start, start + 0.28);
 };
+
+/**
+ * How far the page scrolls for a card ending at [bottom] to be whole over [floor], where the chrome
+ * begins: never so far that [row], the top of its square, goes over [ceiling].
+ */
+export const hourCardScroll = (
+  { bottom, row }: { readonly bottom: number; readonly row: number },
+  { ceiling, floor }: { readonly ceiling: number; readonly floor: number },
+): number => Math.max(0, Math.min(bottom - floor, row - ceiling));

@@ -14,11 +14,13 @@ export function TimedCover({
   address,
   recyclingKey,
   onLoad,
+  onError,
   ...image
-}: Omit<ImageProps, "source" | "recyclingKey" | "cachePolicy" | "onLoad"> & {
+}: Omit<ImageProps, "source" | "recyclingKey" | "cachePolicy" | "onLoad" | "onError"> & {
   address: string;
   recyclingKey: string;
   onLoad: () => void;
+  onError?: (() => void) | undefined;
 }) {
   const load = useRef<CoverLoad | undefined>(undefined);
   const shown = useRef<{ key: string; address: string } | undefined>(undefined);
@@ -46,7 +48,10 @@ export function TimedCover({
         if (source.url !== replaced.current) load.current?.loaded(source.url, cacheType);
         onLoad();
       }}
-      onError={() => load.current?.failed()}
+      onError={() => {
+        load.current?.failed();
+        onError?.();
+      }}
     />
   );
 }

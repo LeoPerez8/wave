@@ -20,7 +20,7 @@ test("a legacy open still announces, and a dismissal survives restart for only t
   const year = { kind: "year", year: 2026 } as const;
   const nextYear = { kind: "year", year: 2027 } as const;
   const visit = (available: (typeof year | typeof nextYear)[]) =>
-    startHomeRecap({ available, dismissed: settings.getDismissedRecaps(), visible: true }).period;
+    startHomeRecap({ available, dismissed: settings.getDismissedRecaps() }).period;
   assert.deepEqual(visit([year]), year);
   settings.dismissRecap(year);
   assert.equal(visit([year]), null);

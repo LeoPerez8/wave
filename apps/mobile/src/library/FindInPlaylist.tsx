@@ -44,15 +44,13 @@ import { appRuntime } from "./runtime";
  * down, so the field waits above the page header until the list is pulled
  * down, as in Apple Music (unless Keep Find Field Visible pins it).
  */
-const FIND_FIELD_HEIGHT = grid.row + CELL;
-/** How far over the list the line under a pinned field is. */
-export const FIND_LINE_ABOVE = CELL;
+export const FIND_FIELD_HEIGHT = grid.row + CELL;
 
 /** Where a list whose field sits under its tabs opens: at its top, the field in its tab. */
 const IN_TAB = { initialOffset: 0, minHeight: undefined } as const;
 
 /** What finds a Library song: its title, artist and album. */
-export const librarySongText = (song: SongRow): PlaylistFindText => song;
+const librarySongText = (song: SongRow): PlaylistFindText => song;
 
 /** What finds a song credited by its artists (YT Music's, an import's): title, artists, album. */
 const creditedText = (song: {
@@ -145,7 +143,8 @@ export interface FindInList<T = unknown> {
  * so its rows stay put as the field leaves or rejoins it. Off ([findable]
  * false), nothing is prepared and the list shows whole. [inTab]: the field
  * sits in the list under a page's tabs (the artist page's), not over its head,
- * so the list opens at its top and Keep Find Field Visible doesn't pin it.
+ * so the list opens at its top, Keep Find Field Visible doesn't pin it, and clearing the query
+ * leaves the list where it is: nothing over the field came or went.
  * [indexing] says when the index may be built (`FindIndexing`).
  */
 export function useFindInList<T>(
@@ -216,18 +215,21 @@ export function useFindInList<T>(
   const saved = useRef<number | null>(null);
   const [restore, setRestore] = useState<{ readonly y: number } | null>(null);
   const current = useRef("");
-  const onChange = useCallback((next: string) => {
-    const was = hasFindQuery(current.current);
-    const is = hasFindQuery(next);
-    if (!was && is) saved.current = scroll.current.offset();
-    if (was && !is && saved.current !== null) {
-      setRestore({ y: saved.current });
-      saved.current = null;
-    }
-    current.current = next;
-    setQueried(true);
-    setQuery(next);
-  }, []);
+  const onChange = useCallback(
+    (next: string) => {
+      const was = hasFindQuery(current.current);
+      const is = hasFindQuery(next);
+      if (!inTab && !was && is) saved.current = scroll.current.offset();
+      if (was && !is && saved.current !== null) {
+        setRestore({ y: saved.current });
+        saved.current = null;
+      }
+      current.current = next;
+      setQueried(true);
+      setQuery(next);
+    },
+    [inTab],
+  );
   const clear = useCallback(() => {
     if (current.current === "") return;
     saved.current = null;

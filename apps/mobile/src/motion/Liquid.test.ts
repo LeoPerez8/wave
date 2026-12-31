@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, useEffect } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { loadWithStubs, nativeStubs, stubModule } from "../perf/renderHarness.ts";
 
@@ -190,6 +190,31 @@ test("a rapid second change retargets the moving edge, and ignores the first com
     assert.deepEqual(labels(), ["Updated", "C"]);
     finish(host().props.sequence);
     assert.deepEqual(labels(), ["C"]);
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("a cover stays mounted as its page loses and gains the screen, and changes at once meanwhile", () => {
+  // The mini player's went blank for as long as the next page took to open (#3358).
+  let tree!: ReactTestRenderer;
+  const mounts: string[] = [];
+  const Cover = ({ name }: { name: string }) => {
+    useEffect(() => void mounts.push("cover"), []);
+    return createElement("text", null, name);
+  };
+  const mini = (identity: string, disabled: boolean) =>
+    createElement(LiquidSwap, { identity, disabled }, createElement(Cover, { name: identity }));
+  act(() => void (tree = create(mini("a", false))));
+  try {
+    act(() => tree.update(mini("a", true)));
+    act(() => tree.update(mini("b", true)));
+    const texts = () => tree.root.findAllByType("text" as never).map((text) => text.props.children);
+    assert.deepEqual(texts(), ["b"], "nothing leaves over it");
+    act(() => tree.update(mini("b", false)));
+    assert.deepEqual(mounts, ["cover"]);
+    act(() => tree.update(mini("c", false)));
+    assert.deepEqual(texts(), ["b", "c"]);
   } finally {
     act(() => tree.unmount());
   }

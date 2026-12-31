@@ -8,11 +8,11 @@ export const SPINE_MAX_FONT_SCALE = 1.3;
 export const SPINE_PLACE_WIDTH = CELL * 5;
 
 /** A place's letter, year or month, as the spine draws it. */
-export function SpineWord({ active, children }: { active: boolean; children: string }) {
+export function SpineWord({ children }: { children: string }) {
   return (
     <Text
       variant="spine"
-      tone={active ? "accent" : "secondary"}
+      tone="secondary"
       maxFontSizeMultiplier={SPINE_MAX_FONT_SCALE}
       className="text-center"
     >

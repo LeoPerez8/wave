@@ -6,7 +6,7 @@ import { Uniwind } from "uniwind";
 import { persistedSetting } from "@/lib/persistedSetting";
 import { WaveNative } from "@/native/waveNative";
 
-import { revealing } from "./revealTheme";
+import { revealing, settleReveal } from "./revealTheme";
 import { touchReveal } from "./themeReveal";
 
 const followers = new Set<(appearance: Appearance) => void>();
@@ -46,6 +46,7 @@ export const followAppearance = (follower: (appearance: Appearance) => void): vo
 
 /** Picks System, Light or Dark; the new scheme spreads over the app from the finger. */
 export const setAppearance = (value: Appearance): void => {
+  settleReveal();
   if (value !== appearance.get()) revealing(touchReveal(), () => appearance.set(value));
 };
 

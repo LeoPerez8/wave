@@ -30,6 +30,9 @@ interface Scope {
   scrolls: number[];
   /** What the size pill was handed to show. */
   pill: { get: () => { percent: number; holding: boolean; from: number } | null } | null;
+  /** The picture over the lyrics: whether Android gives one, and what it was told. */
+  pictures: boolean;
+  picture: string[];
 }
 const SCOPE_KEY = "__waveLyricsPinch";
 const scope = (): Scope => {
@@ -42,6 +45,8 @@ const scope = (): Scope => {
     offset: 0,
     scrolls: [],
     pill: null,
+    pictures: true,
+    picture: [],
   });
 };
 scope();
@@ -51,19 +56,39 @@ const [{ PinchableLyrics, useLyricsScaleStyles, useLyricsScaleValue }] = await l
   [typeof import("./LyricsPinch.tsx")]
 >([import.meta.resolve("./LyricsPinch.tsx")], {
   ...nativeStubs(),
+  "@/motion/motionDuration": stubModule(
+    "export const layoutDuration = ms => ms, timingConfig = duration => ({ duration });",
+  ),
+  "@/motion/listPicture": stubModule(`
+    const { picture } = ${shared};
+    export const listPicture = () => ({
+      cover: async () => { picture.push("cover"); return ${shared}.pictures; },
+      fade: async () => { picture.push("fade"); },
+      drop: () => { picture.push("drop"); },
+    });
+  `),
   "@/native/drawnTextSizes": stubModule("export const useDrawnTextSizes=()=>[0,2]"),
   "react-native-reanimated": stubModule(`
     import { useState, createElement } from ${react};
     export const makeMutable = initial => {
       let value = initial;
-      return { get: () => value, set: next => { value = next; } };
+      return {
+        get: () => value,
+        set: next => {
+          value = next?.to ?? next;
+          next?.done?.(true);
+        },
+      };
     };
     export const useSharedValue = initial => useState(() => makeMutable(initial))[0];
     export const useAnimatedProps = read => read();
-    export const useAnimatedStyle = read => read();
+    // Read as it's drawn, so a test sees where the lines are now.
+    export const useAnimatedStyle = read => Object.assign(read, read());
+    export const withTiming = (to, _config, done) => ({ to, done });
     export const useScrollOffset = () => ({ get: () => ${shared}.offset, set: () => {} });
     export const scrollTo = (_ref, _x, y) => { ${shared}.scrolls.push(y); ${shared}.offset = y; };
-    export const useAnimatedRef = () => useState(() => ({ name: "laid" }))[0];
+    let refs = 0;
+    export const useAnimatedRef = () => useState(() => ({ name: refs++ % 2 ? "body" : "laid" }))[0];
     export const measure = ref => ${shared}.measured[ref.name] ?? null;
     const ScrollView = props => createElement("scroll", props);
     const View = props => createElement("animated-view", props);
@@ -91,6 +116,7 @@ const [{ PinchableLyrics, useLyricsScaleStyles, useLyricsScaleValue }] = await l
     const set = next => { kept = next; for (const listener of listeners) listener(); };
     ${shared}.setKept = set;
     export const setLyricsScale = set;
+    export const keptLyricsScale = () => kept;
     export const useLyricsScale = () =>
       useSyncExternalStore(listener => { listeners.add(listener); return () => listeners.delete(listener); }, () => kept);
   `),
@@ -154,15 +180,42 @@ test("a size arriving mid-pinch doesn't move the lyrics; the pinch's size is kep
   const { renderer, scale } = await render();
   try {
     const pinch = scope().pinch!;
+    pinch.onUpdate({ scale: 1, focalY: 10 });
     pinch.onUpdate({ scale: 1.4, focalY: 10 });
-    const pinched = scale();
-    assert.ok(pinched > 1, "the pinch grew the lyrics");
 
     await act(() => scope().setKept!(0.8));
-    assert.equal(scale(), pinched, "mid-pinch, the arriving size is skipped");
+    assert.equal(scale(), 1, "mid-pinch, the arriving size is skipped");
 
     await act(() => pinch.onFinalize());
-    assert.equal(scale(), pinched, "the pinch's size is the one kept");
+    assert.equal(scale(), 1.4, "the pinch's size is the one kept");
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("lyrics that go away mid-pinch leave the next ones to follow the kept size", async () => {
+  await act(() => scope().setKept!(1));
+  const first = await render();
+  scope().pinch!.onUpdate({ scale: 1, focalY: 10 });
+  await act(() => first.renderer.unmount());
+  const { renderer, scale } = await render();
+  try {
+    await act(() => scope().setKept!(1.5));
+    assert.equal(scale(), 1.5);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("lyrics that swap mid-pinch take the size that came while it was held", async () => {
+  await act(() => scope().setKept!(1));
+  const { renderer, scale } = await render();
+  try {
+    scope().pinch!.onUpdate({ scale: 1, focalY: 10 });
+    await act(() => scope().setKept!(0.8));
+    assert.equal(scale(), 1);
+    await act(() => renderer.update(createElement("nothing")));
+    assert.equal(scale(), 0.8);
   } finally {
     await act(() => renderer.unmount());
   }
@@ -221,36 +274,119 @@ test("the scroll view's native gesture yields to the pinch, whatever way the fin
   }
 });
 
-test("the sung line holds still while lines rewrap as they grow, not where the scale alone puts it", async () => {
+for (const pictured of [true, false])
+  test(`the lyrics scale as one while pinched, and wrap at the new size ${pictured ? "under a picture of the old one" : "out of sight without a picture"} as they're let go`, async () => {
+    await act(() => scope().setKept!(1));
+    frames = [];
+    const state = scope();
+    state.offset = 300;
+    state.scrolls = [];
+    state.pictures = pictured;
+    state.picture.length = 0;
+    // The sung line sits 600 px into the lyrics, the lines start at 100, all laid out at 1.
+    state.measured = { laid: { pageY: -250, height: 1000 }, sung: { pageY: 350, height: 1 } };
+    const ended: boolean[] = [];
+    const { renderer, scale } = await render({
+      sungTop: { get: () => 600 } as never,
+      linesTop: { get: () => 100 } as never,
+      sungLine: { name: "sung" } as never,
+      onPinchEnd: (sung) => ended.push(sung),
+    });
+    const lines = () => {
+      const styles = renderer.root
+        .findAllByType("animated-view" as never)
+        .map((view) => Object.assign({}, ...[view.props.style].flat().map(read)));
+      return styles.find((style) => style.opacity !== undefined);
+    };
+    const read = (style: unknown) => (typeof style === "function" ? style() : style);
+    try {
+      const area = renderer.root.find((node) => typeof node.props.onLayout === "function");
+      area.props.onLayout({ nativeEvent: { layout: { height: 1000 } } });
+
+      state.pinch!.onUpdate({ scale: 2, focalY: 500 });
+      state.pinch!.onUpdate({ scale: 3, focalY: 500 });
+      assert.deepEqual(
+        lines().transform,
+        [{ translateY: -300 }, { scale: 1.5 }],
+        "around the sung line, from where the fingers were when it began",
+      );
+      assert.equal(scale(), 1, "nothing is laid out");
+      assert.deepEqual(state.scrolls, [], "and nothing scrolls");
+
+      state.pinch!.onFinalize();
+      assert.equal(lines().transform[1].scale, 1.5, "they stay as they are until it's there");
+      await act(async () => {});
+      assert.equal(lines().opacity, pictured ? 1 : 0);
+      assert.deepEqual(state.picture, ["cover"]);
+      assert.equal(scale(), 1.5);
+      assert.deepEqual(lines().transform, [{ translateY: 0 }, { scale: 1 }]);
+      state.pinch!.onUpdate({ scale: 3, focalY: 500 });
+      assert.equal(lines().transform[1].scale, 1, "a pinch waits for the lines");
+      runFrames(2);
+      assert.deepEqual(state.scrolls, [], "they aren't laid out yet");
+
+      // Laid out at 1.5, rewrapped lines above it pushed it 400 px down, not 250.
+      state.measured.laid = { pageY: -250, height: 1500 };
+      state.measured.sung = { pageY: 750, height: 1 };
+      assert.ok(runFrames(100) < 100);
+      assert.equal(state.scrolls.at(-1), 700, "the line is back where it was on screen");
+      assert.equal(lines().opacity, 1);
+      assert.deepEqual(state.picture, ["cover", "fade"], "it fades once they are in place");
+      assert.deepEqual(ended, [true]);
+    } finally {
+      state.pictures = true;
+      await act(() => renderer.unmount());
+    }
+  });
+
+test("lyrics that go away while their picture is taken leave none behind", async () => {
+  await act(() => scope().setKept!(1));
+  const { renderer, scale } = await render();
+  const state = scope();
+  state.pinch!.onUpdate({ scale: 1, focalY: 10 });
+  state.pinch!.onUpdate({ scale: 1.4, focalY: 10 });
+  state.picture.length = 0;
+  state.pinch!.onFinalize();
+  await act(() => renderer.unmount());
+  await act(async () => {});
+  assert.deepEqual(state.picture, ["cover", "drop"]);
+  assert.equal(scale(), 1);
+});
+
+test("without a sung line the words between the fingers come back under them", async () => {
   await act(() => scope().setKept!(1));
   frames = [];
   const state = scope();
   state.offset = 300;
   state.scrolls = [];
-  // The sung line sits 600 px into the lyrics, the lines start at 100, all laid out at 1.
-  state.measured = { laid: { pageY: -250, height: 1000 }, sung: { pageY: 350, height: 1 } };
-  const { renderer } = await render({
-    sungTop: { get: () => 600 } as never,
-    linesTop: { get: () => 100 } as never,
-    sungLine: { name: "sung" } as never,
-  });
+  state.measured = { laid: { pageY: 0, height: 1000 }, body: { pageY: 0, height: 2100 } };
+  const { renderer } = await render({ linesTop: { get: () => 100 } as never });
   try {
-    const area = renderer.root.find((node) => typeof node.props.onLayout === "function");
-    area.props.onLayout({ nativeEvent: { layout: { height: 1000 } } });
-
-    state.pinch!.onUpdate({ scale: 1.5, focalY: 500 });
-    // The layout hasn't caught up: the scale guesses the line's place, 500 px below the
-    // first line growing to 750.
-    assert.equal(state.scrolls.at(-1), 550);
-
-    // Laid out at 1.5, rewrapped lines above it pushed it 400 px down, not 250.
-    state.measured.laid = { pageY: -550, height: 1500 };
-    state.measured.sung = { pageY: 450, height: 1 };
-    runFrames(1);
-    assert.equal(state.scrolls.at(-1), 700, "the line is back where it was on screen");
-
+    state.pinch!.onUpdate({ scale: 1, focalY: 200 });
+    state.pinch!.onUpdate({ scale: 1.5, focalY: 200 });
     await act(() => state.pinch!.onFinalize());
-    assert.ok(runFrames(100) < 100, "the lyrics stop following once the line holds still");
+    // Lines that wrap more made the lyrics twice as tall at 1.5: 400 px of them are 800 now.
+    state.measured = { laid: { pageY: 0, height: 1500 }, body: { pageY: 0, height: 4100 } };
+    runFrames(10);
+    assert.equal(state.scrolls.at(-1), 700);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("lyrics that never report their new layout come back all the same", async () => {
+  await act(() => scope().setKept!(1));
+  frames = [];
+  const state = scope();
+  state.measured = { laid: { pageY: 0, height: 1000 } };
+  const ended: boolean[] = [];
+  const { renderer } = await render({ onPinchEnd: (sung) => ended.push(sung) });
+  try {
+    state.pinch!.onUpdate({ scale: 1, focalY: 10 });
+    state.pinch!.onUpdate({ scale: 1.4, focalY: 10 });
+    await act(() => state.pinch!.onFinalize());
+    assert.ok(runFrames(100) < 60);
+    assert.deepEqual(ended, [false]);
   } finally {
     await act(() => renderer.unmount());
   }

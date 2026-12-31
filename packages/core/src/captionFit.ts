@@ -74,7 +74,7 @@ export const playShuffleScale = (
     fontScale,
   );
 
-/** What the tab bar's [names] scale by, each with [room] in its own tab: the longest decides for all. */
+/** What the tab bar's [names] or a week's days scale by, each with [room] of its own: the longest decides for all. */
 export const tabNameScale = (
   names: readonly string[],
   { room, fontScale }: { readonly room: number; readonly fontScale: number },

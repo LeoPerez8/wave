@@ -19,8 +19,6 @@ const [{ StatsTotal }] = await loadWithStubs<[typeof import("./StatsTotal.tsx")]
     [url, curve, import.meta.resolve("./CurveFill.tsx")],
     /^(?:react|@wave\/core|\.\/ListeningCurve|\.\/chartActions|\.\/CurveFill|\.\/curveGeometry)$/,
     {
-      "@/motion/FlightLayer": { FlightEnd: '"flightEnd"' },
-      "./weekFlight": { CURVE_PART: '"curve"' },
       "react-native": {
         Platform: "{get OS(){return globalThis.__curveSettings.os}}",
         View: '"view"',

@@ -39,7 +39,7 @@ import {
   lazy,
   Suspense,
 } from "react";
-import { View } from "react-native";
+import { PixelRatio, View } from "react-native";
 import Animated, {
   LayoutAnimationConfig,
   ReduceMotion,
@@ -80,6 +80,7 @@ import { CoverPress } from "./CoverPress";
 import { CoverSwap } from "./CoverSwap";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
 import { PartyCoverScreen, useParty } from "@/party/party";
+import { MINI_ART } from "@/playback/miniPlayerShape";
 import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
 import { playerTrouble } from "@/playback/playbackStores";
@@ -89,6 +90,7 @@ import {
   CoverShadow,
   MorphingPart,
   useCoverCorner,
+  useCoverDrawn,
   useSongDrawn,
   useTurnsToQueue,
 } from "./playerMorph";
@@ -228,6 +230,13 @@ function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: Artwork
     };
   });
   const size = Math.max(0, Math.min(box.width, box.height));
+  // The mini player's own picture of it, already in memory, lies under it until it loads (#3358).
+  const small =
+    streamed === null
+      ? artworkUri(uri, PixelRatio.getPixelSizeForLayoutSize(MINI_ART))
+      : (streamed.thumb ?? undefined);
+  const under = small === uri ? undefined : small;
+  const drawn = useCoverDrawn(under ?? uri);
   // A large cover's corner, from the thumbnail's.
   const corner = useCoverCorner(size);
   // A party's QR code takes the cover's place until Show Cover (#48).
@@ -253,11 +262,12 @@ function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: Artwork
         corner,
       ]}
     >
-      {streamed !== null && streamed.thumb !== null ? (
+      {under !== undefined ? (
         <Image
-          key={`thumb-${streamed.key}`}
-          source={{ uri: streamed.thumb }}
-          cachePolicy={coverCache(streamed.thumb)}
+          key={`thumb-${streamed?.key ?? under}`}
+          source={{ uri: under }}
+          cachePolicy={coverCache(under)}
+          onLoad={drawn}
           style={{ position: "absolute", width: size, height: size }}
           contentFit="cover"
           accessibilityIgnoresInvertColors
@@ -276,6 +286,8 @@ function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: Artwork
           style={{ width: size, height: size }}
           contentFit="cover"
           transition={catchUp ? 0 : 240}
+          onLoad={drawn}
+          onError={drawn}
           recyclingKey={uri}
           accessibilityIgnoresInvertColors
         />
@@ -414,6 +426,7 @@ const useVisibleTrackId = (shown: boolean) =>
   );
 
 function useNowPlayingStar(): {
+  trackId: string | null;
   song: string | null;
   favorite: boolean;
   disabled: boolean;
@@ -430,7 +443,7 @@ function useNowPlayingStar(): {
     if (addOnly || !favorite) starPop.ask(target.trackId);
     void nowPlayingSongActions.star(target, addOnly).catch(songActionFailed);
   };
-  return { song: target?.trackId ?? null, favorite, disabled: target === null, star };
+  return { trackId, song: target?.trackId ?? null, favorite, disabled: target === null, star };
 }
 
 /** How small the star starts its pop from as it fills. */
@@ -444,7 +457,7 @@ const STAR_POP_FROM = 0.6;
 function FavoriteStar({ title }: { title: string }) {
   const { strings } = useLocalisation();
   const reduceMotion = useReducedMotion();
-  const { song, favorite, disabled, star } = useNowPlayingStar();
+  const { trackId, song, favorite, disabled, star } = useNowPlayingStar();
   const sparks = useRef<() => void>(null);
   const scale = useSharedValue(1);
   useEffect(() => {
@@ -482,6 +495,9 @@ function FavoriteStar({ title }: { title: string }) {
               size={ICON.button.size}
               color={highlight}
               swapKey="star"
+              blend={favorite ? "covers" : "uncovers"}
+              // The next song's star shows at once: only this song's own star fades (#3358).
+              owner={trackId ?? undefined}
               strokeWidth={ICON.button.stroke}
             />
           </Animated.View>
@@ -671,18 +687,6 @@ export function PlayerView({ item, details }: Props) {
       {words}
     </Carried>
   );
-  const carryAlbum = (words: ReactNode) => (
-    <Carried
-      part="album"
-      song={item.id}
-      draw={{ text: album, weight: 300 }}
-      size={BODY_SIZE}
-      colour={secondary}
-      style={{ alignSelf: "flex-start", maxWidth: "100%" }}
-    >
-      {words}
-    </Carried>
-  );
   const direct = (
     <MetaLink
       wrap={carryArtist}
@@ -793,6 +797,7 @@ export function PlayerView({ item, details }: Props) {
             style={adder === undefined ? NO_ADDER : { width: ADDER_COLUMN }}
           >
             <Crossfade
+              opaque
               active={visible}
               swapKey={adder === undefined ? "none" : `${adder.name} ${adder.photoUrl ?? ""}`}
             >
@@ -805,8 +810,7 @@ export function PlayerView({ item, details }: Props) {
             {notice === null ? (
               <MetaLink
                 label={album}
-                wrap={carryAlbum}
-                fly={() => flyToAlbum(item.id, currentTrackId)}
+                fly={() => flyToAlbum(item.id)}
                 open={openPlayingAlbum}
                 hint={strings.playbackText.opensTheAlbum}
                 timingKind="albumLink"

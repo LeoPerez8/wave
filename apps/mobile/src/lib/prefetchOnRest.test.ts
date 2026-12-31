@@ -41,6 +41,7 @@ const [{ prefetchOnRest, navigateAdopting, restPrefetchReporting }, { router }] 
       },
     };
   `),
+      "@/motion/pageFlight": stubModule(`export const opensUnseen = () => false;`),
       "@/log/appLog": stubModule(`export const appLog = () => {};`),
       "@/perf/perf": stubModule(`export const PERF_ENABLED = true;`),
     },

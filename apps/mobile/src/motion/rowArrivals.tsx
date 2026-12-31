@@ -1,6 +1,7 @@
 import { MOTION_MS } from "@wave/core";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Animated, {
+  makeMutable,
   useSharedValue,
   withTiming,
   type LayoutAnimationFunction,
@@ -32,7 +33,8 @@ const sameKeys = (one: readonly string[], other: readonly string[]): boolean =>
  *
  * - [scope] is what the list shows (a tab): in another one every row fades in and none glides.
  * - [fresh] "still": in another scope the rows just land (a search as it's typed).
- * - [arrives] false, before or after the change: it just lands (a first read from the phone).
+ * - [arrives] false, before or after the change: every row just lands (a first read from the phone,
+ *   what Find narrows the list to and what clearing it brings back).
  *
  * Give the list `moveRow` as its `itemLayoutAnimation`, wrap each row with `decorateRow` (or use
  * `arrivalOf` on a wrapper it has), and put `decorateRow` in its `extraData`.
@@ -44,47 +46,60 @@ export function useRowArrivals<T>(
     scope,
     fresh = "fade",
     arrives = true,
-  }: { scope?: string | undefined; fresh?: "fade" | "still"; arrives?: boolean } = {},
+  }: {
+    scope?: string | undefined;
+    fresh?: "fade" | "still";
+    arrives?: boolean;
+  } = {},
 ) {
   const reduced = useReducedMotion();
-  const opacity = useSharedValue(1);
-  const gliding = useSharedValue(true);
-  const arriving = useMemo(() => ({ opacity }), [opacity]);
+  /** Until when the rows glide: scrolling, which also moves cells, is outside that moment. */
+  const until = useSharedValue(0);
   const keys = useMemo(() => (arrives ? items.map(keyOf) : NO_KEYS), [arrives, items, keyOf]);
-  const [batch, setBatch] = useState({ keys, scope, arrives, added: NONE });
+  const [batch, setBatch] = useState(() => ({
+    keys,
+    scope,
+    arrives,
+    added: NONE,
+    /** Another for each fade: its rows are out of sight from the commit that mounts them. */
+    arriving: { opacity: makeMutable(1) },
+  }));
   const moved = scope !== batch.scope;
   if (moved || arrives !== batch.arrives || !sameKeys(keys, batch.keys)) {
-    const lands = !arrives || !batch.arrives || (moved && fresh === "still");
+    const lands = reduced || !arrives || !batch.arrives || (moved && fresh === "still");
     const added = lands ? NONE : arrivedKeys(moved ? [] : batch.keys, keys);
+    const fades = added.size > 0;
+    // Rows leaving or changing order don't cut short a fade the others are in.
+    const goesOn = !lands && !moved && !fades;
     setBatch({
       keys,
       scope,
       arrives,
-      // Rows leaving or changing order don't cut short a fade the others are in.
-      added: !lands && !moved && added.size === 0 ? batch.added : added,
+      added: goesOn ? batch.added : added,
+      arriving: fades ? { opacity: makeMutable(0) } : batch.arriving,
     });
   }
-  const { added } = batch;
-  const previous = useRef({ added, scope });
+  const { added, arriving } = batch;
+  const previous = useRef({ added, scope, arrives });
   useLayoutEffect(() => {
     const before = previous.current;
-    previous.current = { added, scope };
-    gliding.set(arrives && before.scope === scope);
+    previous.current = { added, scope, arrives };
+    until.set(
+      arrives && before.arrives && before.scope === scope
+        ? Date.now() + motionDuration(MOTION_MS.skipIn)
+        : 0,
+    );
     if (before.added === added) return;
-    if (reduced || added.size === 0) {
-      opacity.set(1);
-      return;
-    }
-    opacity.set(0);
-    opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
-  }, [keys, added, scope, arrives, reduced, opacity, gliding]);
+    if (added.size === 0) return;
+    arriving.opacity.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tabSwitch))));
+  }, [keys, added, arriving, scope, arrives, until]);
   // Legend List owns the positions. Its animated container stays installed whatever the setting.
   const moveRow = useCallback<LayoutAnimationFunction>(
     (frame) => {
       "worklet";
-      return reduced || !gliding.get() ? STILL : rowTransition(frame);
+      return reduced || Date.now() >= until.get() ? STILL : rowTransition(frame);
     },
-    [reduced, gliding],
+    [reduced, until],
   );
   const arrivalOf = useCallback(
     (key: string) => (added.has(key) ? arriving : undefined),

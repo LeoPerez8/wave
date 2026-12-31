@@ -20,7 +20,6 @@ import {
 } from "react";
 import { usePanGesture } from "react-native-gesture-handler";
 import {
-  Easing,
   scrollTo,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -31,6 +30,7 @@ import {
 } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { grid } from "@/catalog/grid";
 import { liftedTop } from "@/catalog/liftedRow";
 import { useListScroll } from "@/lib/useListScroll";
@@ -53,11 +53,10 @@ const AUTOSCROLL_EDGE = grid.row;
 /** Auto-scroll speed at the very edge, in dp per second. */
 const AUTOSCROLL_SPEED = grid.row * 12;
 
-const EASE_OUT = Easing.out(Easing.exp);
 /** Rows stepping aside. Like every `withTiming`, it jumps under the system's reduce-motion setting. */
-const STEP_ASIDE = { duration: MOTION_MS.rowRemoval, easing: EASE_OUT };
+const STEP_ASIDE = { duration: MOTION_MS.rowRemoval, easing: easeOutExpo };
 /** The dropped row settling into its slot. */
-const SETTLE = { duration: 120, easing: EASE_OUT };
+const SETTLE = { duration: 120, easing: easeOutExpo };
 
 /**
  * The live drag, on the UI thread. Places are slots (Core's `reorderSlot`): the rows' indexes,
@@ -142,6 +141,8 @@ export type DragRows = {
    * Returns the call that lets it go.
    */
   readonly placeRow: (key: string, place: (index: number) => void) => () => void;
+  /** Told that the row a finger may be dragging is no longer mounted. */
+  readonly unmounted: (key: string) => void;
 };
 
 /**
@@ -462,6 +463,31 @@ export function useRowDrag({
     [session, aside, lifted, waiting, translation, headingOffset],
   );
 
+  // Its row went while the song stayed (another order drew it anew, `useOrderFade`): no gesture is
+  // left to end the drag, so it ends here, with no move.
+  const letGo = useCallback(
+    (key: string) => {
+      // A song that left the list ends its drag as it began (`abandon`).
+      if (!keysNow.current.includes(key)) return;
+      scheduleOnUI(() => {
+        "worklet";
+        if (session.get()?.key === key || waiting.get() === key)
+          cancelDrag(session, aside, lifted, waiting, translation);
+      });
+      headingOffset.set(0);
+      setDrag((current) => (current?.key === key ? null : current));
+    },
+    [session, aside, lifted, waiting, translation, headingOffset],
+  );
+  const unmounted = useCallback(
+    (key: string) =>
+      scheduleOnUI(() => {
+        "worklet";
+        if (session.get()?.key === key || waiting.get() === key) scheduleOnRN(letGo, key);
+      }),
+    [session, waiting, letGo],
+  );
+
   const trackOffset = useCallback((offset: SharedValue<number>) => {
     const tracked = rows.current;
     tracked.add(offset);
@@ -501,6 +527,7 @@ export function useRowDrag({
       retarget,
       trackOffset,
       placeRow,
+      unmounted,
     }),
     [
       rowHeight,
@@ -517,6 +544,7 @@ export function useRowDrag({
       retarget,
       trackOffset,
       placeRow,
+      unmounted,
     ],
   );
 
@@ -558,6 +586,7 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
     retarget,
     trackOffset,
     placeRow,
+    unmounted,
   } = rowDrag;
   const offset = useSharedValue(0);
   const rowIndex = useSharedValue(index);
@@ -590,6 +619,7 @@ export function useDraggedRow(rowDrag: DragRows, key: string, index: number, ena
   // the list moves it as its keys change (`placeRow`), whether or not the row renders again.
   useLayoutEffect(() => place(index, true), [place, index]);
   useLayoutEffect(() => placeRow(key, place), [placeRow, key, place]);
+  useLayoutEffect(() => () => unmounted(key), [unmounted, key]);
 
   // Rows glide aside as the drop target moves.
   useAnimatedReaction(

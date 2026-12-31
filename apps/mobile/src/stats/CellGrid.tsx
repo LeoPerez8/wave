@@ -6,7 +6,7 @@ import {
   type HabitCell,
   type OverlayRect,
 } from "@wave/core";
-import { useRef, useState, type ComponentRef } from "react";
+import { memo, useLayoutEffect, useRef, useState, type ComponentRef } from "react";
 import {
   StyleSheet,
   View,
@@ -52,8 +52,16 @@ export function CellRing({
   radius: number;
 }) {
   const [grid, setGrid] = useState<Size | null>(null);
+  const room = useRef<ComponentRef<typeof View>>(null);
+  // Before it's painted, so the ring answers the tap in its first frame.
+  useLayoutEffect(() => {
+    const at = measureRectNow(room.current);
+    if (at) setGrid({ width: at.right - at.left, height: at.bottom - at.top });
+  }, []);
   return (
     <View
+      ref={room}
+      collapsable={false}
       pointerEvents="none"
       style={StyleSheet.absoluteFill}
       onLayout={({ nativeEvent }) => setGrid(nativeEvent.layout)}
@@ -90,6 +98,46 @@ function SlidingRing({ at, radius }: { at: OverlayRect; radius: number }) {
   );
 }
 
+/** The squares themselves, which a tap doesn't draw again. */
+const Squares = memo(function Squares({
+  cells,
+  cellHeight,
+  radius,
+}: {
+  cells: readonly (HabitCell | null)[];
+  cellHeight: number | undefined;
+  radius: number;
+}) {
+  const [accent, background] = useThemeColor(["accent", "background"]);
+  const columns = Array.from({ length: cells.length / ROWS }, (_, column) =>
+    cells.slice(column * ROWS, (column + 1) * ROWS),
+  );
+  return (
+    <View pointerEvents="none" className="flex-row" style={{ gap: GAP }}>
+      {columns.map((column, at) => (
+        <View key={at} className="flex-1" style={{ gap: GAP }}>
+          {column.map((cell, row) => (
+            <View
+              key={row}
+              style={cellHeight === undefined ? { aspectRatio: 1 } : { height: cellHeight }}
+            >
+              {cell !== null && (
+                <View
+                  className="flex-1"
+                  style={{
+                    borderRadius: radius,
+                    backgroundColor: chartShade(accent, background, cell.shade),
+                  }}
+                />
+              )}
+            </View>
+          ))}
+        </View>
+      ))}
+    </View>
+  );
+});
+
 /**
  * A static grid of squares in shades of the theme's primary colour, down each column from Monday:
  * Habits' map of hours and calendar. A tap gives [onPress] the square under the finger, or the
@@ -122,16 +170,12 @@ export function CellGrid({
   /** [place] reads where that square is in the window now, for what opens from it. */
   onPress: (index: number, place: () => OverlayRect | undefined) => void;
 }) {
-  const [accent, background] = useThemeColor(["accent", "background"]);
   const size = useRef({ width: 0, height: 0 });
   /** Where the finger went down: a browser's press doesn't say where it was. */
   const touched = useRef({ x: 0, y: 0, at: 0 });
   const [reading, setReading] = useState<number | null>(null);
   const read = reading ?? start;
   const openable = cells.map((cell) => cell !== null && opens(cell));
-  const columns = Array.from({ length: cells.length / ROWS }, (_, column) =>
-    cells.slice(column * ROWS, (column + 1) * ROWS),
-  );
   const grid = useRef<ComponentRef<typeof View>>(null);
   const press = (index: number) =>
     onPress(index, () => {
@@ -183,28 +227,7 @@ export function CellGrid({
           if (index !== null) press(index);
         }}
       >
-        <View pointerEvents="none" className="flex-row" style={{ gap: GAP }}>
-          {columns.map((column, at) => (
-            <View key={at} className="flex-1" style={{ gap: GAP }}>
-              {column.map((cell, row) => (
-                <View
-                  key={row}
-                  style={cellHeight === undefined ? { aspectRatio: 1 } : { height: cellHeight }}
-                >
-                  {cell !== null && (
-                    <View
-                      className="flex-1"
-                      style={{
-                        borderRadius: radius,
-                        backgroundColor: chartShade(accent, background, cell.shade),
-                      }}
-                    />
-                  )}
-                </View>
-              ))}
-            </View>
-          ))}
-        </View>
+        <Squares cells={cells} cellHeight={cellHeight} radius={radius} />
         {selected !== null && <CellRing index={selected} count={cells.length} radius={radius} />}
       </Press>
     </View>

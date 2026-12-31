@@ -21,9 +21,12 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.provider.Settings
+import android.view.ViewGroup
 import androidx.core.view.WindowInsetsControllerCompat
 import com.facebook.react.bridge.LifecycleEventListener
 import com.facebook.react.bridge.ReactContext
+import com.swmansion.rnscreens.PageClose
+import com.swmansion.rnscreens.Screen
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.events.OnActivityResultPayload
 import expo.modules.kotlin.exception.Exceptions
@@ -225,6 +228,8 @@ class WaveNativeModule : Module() {
       Prop("presented") { view: TabSurface, shown: Boolean -> view.present(shown) }
       Prop("drawsHidden") { view: TabSurface, enabled: Boolean -> view.drawHidden(enabled) }
     }
+
+    View(BackExclusionView::class) { Name("BackExclusion") }
 
     Function("hasAllFilesAccess") { Environment.isExternalStorageManager() }
 
@@ -464,6 +469,19 @@ class WaveNativeModule : Module() {
     }
     /** The phone's preferred languages, in order: Wave's per-app language when set, else the system's. */
     Function("preferredLanguages") { PreferredLanguages.read(context) }
+    /** Called in React's commit that removes the page, on its thread, so the pop finds it. */
+    Function("closePageWith") { route: String, animation: String ->
+      PageClose.set(
+        route,
+        when (animation) {
+          "none" -> Screen.StackAnimation.NONE
+          "fade_from_bottom" -> Screen.StackAnimation.FADE_FROM_BOTTOM
+          else -> Screen.StackAnimation.DEFAULT
+        },
+      )
+    }
+    /** The closing page can go; [covers]: what flies home from it is drawn over its places. */
+    Function("releasePage") { route: String, covers: Boolean -> PageClose.release(route, covers) }
     /** What Android draws text at, by size, at a font scale. */
     Function("drawnTextSizes") { fontScale: Double, largest: Int ->
       drawnTextSizes(context, fontScale.toFloat(), largest)
@@ -892,24 +910,35 @@ class WaveNativeModule : Module() {
     Function("hasLaunchTheme") { LaunchThemeStore.isSaved(context) }
 
     /** Captures the current frame in memory and reveals the next applied theme from a swatch. */
-    AsyncFunction("revealThemeAt") { x: Double, y: Double, durationMs: Double ->
-      val activity = appContext.currentActivity ?: return@AsyncFunction false
-      ThemeReveal.fromPoint(activity, x, y, durationMs)
+    AsyncFunction("revealThemeAt") { x: Double, y: Double, durationMs: Double, promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
+      ThemeReveal.fromPoint(activity, x, y, durationMs) { promise.resolve(it) }
     }.runOnQueue(Queues.MAIN)
 
     /**
      * The same for a Look: [opening], the next colours grow out of its card (a rect in window dp and
      * its corner radius) until they fill the screen; else the ones showing shrink back into it.
      */
-    AsyncFunction("revealThemeFromCard") { card: List<Double>, opening: Boolean, durationMs: Double ->
-      val activity = appContext.currentActivity ?: return@AsyncFunction false
-      if (card.size != 5) return@AsyncFunction false
+    AsyncFunction("revealThemeFromCard") { card: List<Double>, opening: Boolean, durationMs: Double, promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
+      if (card.size != 5) return@AsyncFunction promise.resolve(false)
       val (left, top, right, bottom, radius) = card.map { it.toFloat() }
-      ThemeReveal.fromCard(activity, RevealCard(left, top, right, bottom, radius), opening, durationMs)
+      ThemeReveal.fromCard(activity, RevealCard(left, top, right, bottom, radius), opening, durationMs) { promise.resolve(it) }
     }.runOnQueue(Queues.MAIN)
 
     /** The colours a reveal waits for are committed: it runs. */
     AsyncFunction("playThemeReveal") { ThemeReveal.play() }.runOnQueue(Queues.MAIN)
+
+    /** Puts a picture of a list over it, for the list to change underneath. */
+    AsyncFunction("coverList") { list: ViewGroup, promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(false)
+      ListPicture.cover(activity, list) { promise.resolve(it) }
+    }.runOnQueue(Queues.MAIN)
+
+    /** The list's change is committed: the picture fades, and this answers once it's gone. */
+    AsyncFunction("uncoverList") { durationMs: Double, promise: Promise ->
+      ListPicture.uncover(durationMs) { promise.resolve(null) }
+    }.runOnQueue(Queues.MAIN)
 
     /** Saves Core's `launchTheme` for the next cold start and picks its splash (Android 13+). */
     AsyncFunction("setLaunchTheme") { theme: Map<String, Any?> ->

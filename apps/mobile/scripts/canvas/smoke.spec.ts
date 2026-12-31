@@ -36,6 +36,32 @@ test("a boot error shown in the frame fails with the scenario's name", async () 
     );
   }
 });
+
+test("a request to another site is answered here, so the site can't fail the smoke (#3358)", async () => {
+  const asked: string[] = [];
+  const page = createServer((_req, res) => {
+    const other = `http://localhost:${(page.address() as { port: number }).port}/other`;
+    asked.push(_req.url ?? "");
+    res.setHeader("Content-Type", "text/html");
+    res.end(
+      `<script>fetch("${other}").then((r) => {
+        if (r.status !== 503) throw new Error("it was reached");
+        document.documentElement.dataset.canvasReady = "true";
+      })</script>`,
+    );
+  });
+  await new Promise<void>((resolve) => page.listen(0, resolve));
+  const { port } = page.address() as { port: number };
+  try {
+    await smokeScenarios(browser, `http://127.0.0.1:${port}`, [
+      { name: "asks-outside", route: "/search", shows: "Search" },
+    ]);
+    assert.ok(!asked.includes("/other"));
+  } finally {
+    await new Promise<void>((resolve) => page.close(() => resolve()));
+  }
+});
+
 after(async () => {
   await browser?.close();
 });

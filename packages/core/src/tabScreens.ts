@@ -86,8 +86,7 @@ const WEAK_PHONE_TAB_SCREENS: TabScreens = { ...DEFAULT_TAB_SCREENS, freeze: tru
 /**
  * The effects whose default keeps a phone's hidden tabs: its measured frame-time [verdict]
  * (#1357), never the owner's Full glass (#1538), which brings the glass back but not the cost
- * of an unfrozen tab's return. The tab slide follows it too (#1653): a phone measured weak shows
- * a tapped tab at once, Full glass on or not. A phone not measured yet keeps the full effects'
+ * of an unfrozen tab's return. Search's glyph flight follows it too. A phone not measured yet keeps the full effects'
  * default, as it draws them.
  */
 export const tabScreensEffects = (verdict: EffectsVerdict | null): PhoneEffects =>

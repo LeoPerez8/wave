@@ -5,6 +5,7 @@
  */
 import type { GenreView } from "@wave/core";
 
+import { madeUpPortrait } from "./madeUpPicture";
 import { madeUpSongsChanged, saveMadeUpSongs } from "./madeUpSongs";
 import { releaseNoticeSaid } from "./screenScenarios";
 import type { CanvasScenario } from "./scenarios";
@@ -43,12 +44,8 @@ const GENRES: readonly (readonly [tag: string, artist: string, songs: number])[]
   ["Soul & Funk", "Second Set", 15],
 ];
 
-/** Saves the made-up Library and shows Genres in [view], whichever a scenario before left. */
-const openGenres = async (view: GenreView): Promise<void> => {
-  await releaseNoticeSaid();
-  const { genreView } = await import("@/library/genreView");
-  genreView.set(view);
-  await saveMadeUpSongs(
+const saveGenreSongs = (): Promise<unknown> =>
+  saveMadeUpSongs(
     "Genre families",
     GENRES.flatMap(([genre, artist, songs]) =>
       Array.from({ length: songs }, (_, at) => ({
@@ -61,6 +58,35 @@ const openGenres = async (view: GenreView): Promise<void> => {
       })),
     ),
   );
+
+/** Saves the made-up Library and shows Genres in [view], whichever a scenario before left. */
+const openGenres = async (view: GenreView): Promise<void> => {
+  await releaseNoticeSaid();
+  const { genreView } = await import("@/library/genreView");
+  genreView.set(view);
+  await saveGenreSongs();
+  await madeUpSongsChanged();
+};
+
+/** The same Library's artists, each with a made-up photo on the phone. */
+const openPhotographedArtists = async (): Promise<void> => {
+  await releaseNoticeSaid();
+  await saveGenreSongs();
+  await (await import("./madeUpLibrary")).madeUpSongsLookedUp();
+  const { canvasDatabase } = await import("./canvasDatabase");
+  const { artistPhotos } = await import("@wave/client/db/schema");
+  const { identityKey } = await import("@wave/core");
+  const { eq } = await import("drizzle-orm");
+  for (const [place, [, artist]] of GENRES.entries()) {
+    const path = madeUpPortrait(place);
+    canvasDatabase()
+      .db.update(artistPhotos)
+      .set({ outcome: "found", path, thumbPath: path })
+      .where(eq(artistPhotos.artistKey, identityKey(artist)))
+      .run();
+  }
+  const { appRuntime } = await import("@/library/runtime");
+  await appRuntime.runPromise((await import("@/library/artistPhotos")).loadArtistPhotos);
   await madeUpSongsChanged();
 };
 
@@ -134,4 +160,12 @@ export const GENRE_FAMILY_SCENARIOS: readonly CanvasScenario[] = [
     "families",
     () => find("funk"),
   ),
+  {
+    name: "artists-with-photos",
+    shows:
+      "The same Library's artists with photos on the phone: a tap flies one to its page (#3358).",
+    route: "/library/artists",
+    target: null,
+    open: openPhotographedArtists,
+  },
 ];

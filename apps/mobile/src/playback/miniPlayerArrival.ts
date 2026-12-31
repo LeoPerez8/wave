@@ -1,19 +1,18 @@
 import { MOTION_MS } from "@wave/core";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
-
-const EASE_OUT = Easing.out(Easing.exp);
 
 /**
  * The pill rising into place with the first song and sinking away with the last. [present] stays
  * true until it has sunk, and a song that loads meanwhile raises it from where it is. Out of
  * sight, or with animations removed ([active] false), it is there or gone at once.
  *
- * As Wave opens it holds its place, empty, for the [awaited] song (#3325), which [contents] fades
- * in. One that doesn't come lets it sink.
+ * As Wave opens it is in its place with the [awaited] song (#3325), which sinks with it if its
+ * queue doesn't come back.
  */
 export function useMiniPlayerArrival({
   loaded,
@@ -26,8 +25,7 @@ export function useMiniPlayerArrival({
   active: boolean;
   height: number;
 }) {
-  const empty = awaited && active;
-  const shown = loaded || empty;
+  const shown = loaded || awaited;
   const [sinking, setSinking] = useState(false);
   const [was, setWas] = useState(shown);
   if (was !== shown) {
@@ -49,7 +47,7 @@ export function useMiniPlayerArrival({
     reveal.set(
       withTiming(
         target,
-        { ...timingConfig(motionDuration(MOTION_MS.skipIn)), easing: EASE_OUT },
+        { ...timingConfig(motionDuration(MOTION_MS.skipIn)), easing: easeOutExpo },
         (finished) => {
           "worklet";
           if (finished && target === 0) scheduleOnRN(sunk);
@@ -58,19 +56,9 @@ export function useMiniPlayerArrival({
     );
   }, [shown, active, reveal]);
 
-  const contents = useSharedValue(empty ? 0 : 1);
-  const wasEmpty = useRef(empty);
-  useLayoutEffect(() => {
-    const before = wasEmpty.current;
-    wasEmpty.current = empty;
-    if (empty) contents.set(0);
-    else if (before && loaded && active)
-      contents.set(withTiming(1, timingConfig(motionDuration(MOTION_MS.tileCrossfade))));
-    else if (before || !active) contents.set(1);
-  }, [empty, loaded, active, contents]);
   const style = useAnimatedStyle(() => ({
     opacity: reveal.get(),
     transform: [{ translateY: (1 - reveal.get()) * height }],
   }));
-  return { present: shown || sinking, style, contents };
+  return { present: shown || sinking, style };
 }

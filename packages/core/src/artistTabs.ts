@@ -137,6 +137,11 @@ export interface ArtistTabsInput<
   readonly songsOnly?: boolean;
   /** The artist's songs in the page's order (`artistSongOrder`'s). */
   readonly songs: readonly S[];
+  /**
+   * The Library's page of an artist with songs, before it's read: the tabs it will have stand in
+   * their places over an empty list.
+   */
+  readonly unread?: boolean;
   /** Whether YouTube Music's Popular list is known: the song heading reads Popular, else Songs. */
   readonly popularKnown: boolean;
   /**
@@ -296,22 +301,24 @@ export const artistTabItems = <
   );
   const tabs: ArtistTabEntry[] = [
     TAB_ENTRIES.artistHome,
-    ...(discography.length > 0 ? [TAB_ENTRIES.discography] : []),
-    ...(input.inLibrary.offered || input.libraryAlbums ? [TAB_ENTRIES.inLibrary] : []),
+    ...(input.unread || discography.length > 0 ? [TAB_ENTRIES.discography] : []),
+    ...(input.unread || input.inLibrary.offered || input.libraryAlbums
+      ? [TAB_ENTRIES.inLibrary]
+      : []),
     ...(about.length > 0 ? [TAB_ENTRIES.about] : []),
   ];
   const tab = tabs.some((entry) => entry.tab === input.chosen) ? input.chosen : tabs[0]!.tab;
+  if (input.unread && tab !== "about") return { tabs, tab, items: [], play: songs };
   if (tab === "inLibrary") {
     const { rows } = input.inLibrary;
     const { found } = input;
-    // A query narrows the songs under the field: Your albums and the count step aside. Local rows are available while online songs load.
+    // A query narrows the songs under the field, and what's over it stays: nothing moves the field
+    // as it's typed in. Local rows are available while online songs load.
     const items: ArtistTabItem<S, R, A, C>[] = [
-      ...(found === null && input.libraryAlbums
+      ...(input.libraryAlbums
         ? [{ type: "section" as const, label: HEADING.yourAlbums }, { type: "albums" as const }]
         : []),
-      ...(found === null
-        ? [{ type: "countedSection" as const, label: HEADING.yourSongs, count: rows.length }]
-        : []),
+      { type: "countedSection", label: HEADING.yourSongs, count: rows.length },
       ...songItems<S, R, A, C>({ songs: rows, found, settled: true }),
     ];
     return { tabs, tab, items, play: rows };
@@ -319,13 +326,12 @@ export const artistTabItems = <
   if (tab !== "popular")
     return { tabs, tab, items: tab === "about" ? about : discography, play: songs };
   const items: ArtistTabItem<S, R, A, C>[] = [];
-  const overview = input.found === null;
-  if (overview && (input.libraryAlbums || input.inLibrary.offered)) {
+  if (input.libraryAlbums || input.inLibrary.offered) {
     items.push({ type: "librarySummary" });
     if (input.libraryAlbums) items.push({ type: "albums" });
   }
   items.push(...songItems<S, R, A, C>({ ...input, pageCount: input.pageCount ?? 1 }));
-  if (overview) {
+  if (input.found === null) {
     const covers: C[] = [];
     for (const row of discography) {
       if (row.type === "covers") covers.push(...row.covers);

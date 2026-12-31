@@ -48,6 +48,7 @@ Object.assign(globalThis, {
     invites: [{ id: "drive", playlistName: "Road trip", from: { name: "Ana" }, songCount: 23 }],
     inviteActions: [] as string[],
     catalogueOf,
+    path: makeExternalStore("/playlists/playlist/1"),
     language: "en",
     layout: "list",
     read: "ready",
@@ -76,6 +77,13 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
     {
       ...nativeStubs(),
       "@/lib/backgroundWork": stubModule("export const freeTurn = async () => {}"),
+      "@/catalog/albumOpening": stubModule(
+        "export const useFlightRows = (...given) => ((globalThis.playlistRenderTest.opening = given), {});",
+      ),
+      "@/components/ScreenHeader": stubModule("export const useOverlayHeaderHeight = () => 80;"),
+      "@/motion/lateContent": stubModule("export const useLateContent = () => undefined;"),
+      "@/motion/FlightLayer": stubModule("export const useFlightLanded = () => true;"),
+      "@/motion/pageFlight": stubModule("export const usePageFlight = () => '';"),
       "./releaseAnswers": stubModule(
         "export const releaseAnswers=globalThis.playlistRenderTest.answers",
       ),
@@ -130,7 +138,11 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const useDraggedRow=()=>({}),useRowDrag=()=>({drag:globalThis.playlistRenderTest.drag??null,rowDrag:{rowHeight:48}})",
       ),
       "@/chrome/chrome": stubModule("export const useChromeInset=()=>36"),
-      "@/library/routes": stubModule("export const useCurrentPath=()=>null"),
+      "@/library/routes": stubModule(
+        `import { useSyncExternalStore } from ${JSON.stringify(import.meta.resolve("react"))};
+        const { path } = globalThis.playlistRenderTest;
+        export const useCurrentPath=()=>useSyncExternalStore(path.subscribe,path.get),currentPath=path.get;`,
+      ),
       "@/playback/actions": stubModule("export const playPlaylist=()=>null"),
       "@/playback/ActionsMenu": stubModule(
         "export const openTrackActions=()=>{},openUnsearchedActions=()=>{},openPlaylistActions=p=>globalThis.playlistRenderTest.menuIds.push(p.id)",
@@ -157,7 +169,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const explainUnavailable=()=>null,openUnavailableEntryActions=()=>null",
       ),
       "./FindInPlaylist": stubModule(
-        `import {createElement, Fragment} from ${JSON.stringify(import.meta.resolve("react"))}; export const FindFrame="frame",FindHead=props=>createElement(Fragment,null,props.lead,props.header),entryText=()=>null,useFindInList=shown=>globalThis.playlistRenderTest.filter ? {shown:shown.slice(1),found:[1]} : ({shown,found:null}),useFindInLegendList=(_,shown)=>useFindInList(shown)`,
+        `import {createElement, Fragment} from ${JSON.stringify(import.meta.resolve("react"))}; export const FindFrame="frame",FIND_FIELD_HEIGHT=64,FindHead=props=>createElement(Fragment,null,props.lead,props.header),entryText=()=>null,useFindInList=shown=>globalThis.playlistRenderTest.filter ? {shown:shown.slice(1),found:[1]} : ({shown,found:null}),useFindInLegendList=(_,shown)=>useFindInList(shown)`,
       ),
       "./playlists": stubModule(
         "export const emptyPlaylistRow=()=>{},movePlaylistItem=()=>{},removePlaylistItems=()=>{}",
@@ -299,6 +311,41 @@ test("an owned playlist's songs move and leave it, under Add Songs", async () =>
   assert.ok(list.onSongRemove);
   assert.ok(addsSongs(list));
   assert.ok(list.dragSelect);
+});
+
+const harness = globalThis as unknown as {
+  playlistRenderTest: {
+    path: { set: (path: string) => void };
+    opening: [string, number, number, (index: number) => number];
+  };
+};
+
+test("the songs a flight waits for start under the head and Add Songs (#3358)", async () => {
+  await listOf(playlistAbilities("notOwned"), { entries: kept });
+  const [, bare] = harness.playlistRenderTest.opening;
+  await listOf(playlistAbilities("owned"), { entries: kept });
+  const [, above, , heightOf] = harness.playlistRenderTest.opening;
+  assert.equal(above - bare, 48, "Add Songs is a row over them");
+  // Under Back's row, a cover as wide as the page and its lines.
+  assert.ok(bare > 80 + 400 - 48 + 100, String(bare));
+  assert.equal(heightOf(0), 48);
+});
+
+test("a playlist left on its tab doesn't render as another page opens (#3358)", async () => {
+  let tree: ReactTestRenderer | undefined;
+  await act(() => {
+    tree = create(
+      createElement(PlaylistItems, {
+        ...songs,
+        abilities: playlistAbilities("owned"),
+        entries: kept,
+      }),
+    );
+  });
+  const before = counts.get("PlaylistItems");
+  await act(() => harness.playlistRenderTest.path.set("/library/artist/1"));
+  assert.equal(counts.get("PlaylistItems"), before);
+  await act(() => tree!.unmount());
 });
 
 test("a lifted row leaves its title the room its own row does (#2741)", async () => {
@@ -775,8 +822,8 @@ test("filtering moves a surviving song in the viewport without animating parked 
         filter?: boolean;
         reduce?: boolean;
         list: ListProps & {
-          itemLayoutAnimation: (bounds: Record<string, number>) => {
-            animations: { originY?: number };
+          motion: {
+            moves: (bounds: Record<string, number>) => { animations: { originY?: number } };
           };
         };
       };
@@ -802,7 +849,7 @@ test("filtering moves a surviving song in the viewport without animating parked 
     tree = create(page());
   });
   try {
-    const move = shared.list.itemLayoutAnimation;
+    const move = shared.list.motion.moves;
     const first = shared.list.decorateRow(
       createElement("row"),
       shared.list.data[0],

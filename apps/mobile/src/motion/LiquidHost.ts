@@ -11,7 +11,12 @@ export interface LiquidMix {
 
 export interface LiquidProps extends ViewProps {
   durationMs: number;
+  /** A finger drags between its three children: the page in place is the second. */
   direct?: boolean;
+  /** Which page is in place, and which was when the finger dragged: a drag of another shows nothing. */
+  page?: number;
+  dragPage?: number;
+  /** How far the next page has come, or below zero the one before. */
   dragAmount?: number;
   dragSpeed?: number;
   dragFocus?: number;

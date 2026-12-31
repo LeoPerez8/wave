@@ -55,6 +55,7 @@ import {
 import { PARTY_SCENARIOS } from "./partyScenarios";
 import { PINNED_PLAYLIST_SCENARIOS } from "./pinnedPlaylistScenarios";
 import { queueRestored } from "./playlistQueue";
+import { PLAYER_TO_QUEUE_SCENARIOS } from "./playerToQueueScenarios";
 import { PROBABLE_GENRE_SCENARIOS } from "./probableGenreScenarios";
 import { removeDownloadsScenarios } from "./removeDownloadsScenarios";
 import { STATS_GENRE_SCENARIOS } from "./statsGenreScenarios";
@@ -130,6 +131,7 @@ export const CANVAS_SCENARIOS: readonly CanvasScenario[] = [
   ...LIBRARY_EDITOR_SCENARIOS,
   ...LIBRARY_HEALTH_SCENARIOS,
   ...PARTY_SCENARIOS,
+  ...PLAYER_TO_QUEUE_SCENARIOS,
   ...PINNED_PLAYLIST_SCENARIOS,
   ...STATS_TOTAL_SCENARIOS,
   ...STATS_MAIN_SCENARIOS,

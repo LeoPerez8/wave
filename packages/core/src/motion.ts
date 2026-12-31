@@ -17,7 +17,7 @@ export const MOTION_MS = {
   playerControl: 170,
   /** The Now Playing artwork trading across a directional curved boundary. */
   artworkSwap: 390,
-  /** A press's sink and dim, a card or toast coming in, the A–Z spine's curve. */
+  /** A press's sink and dim, a card or toast coming in, the A–Z spine's bubble. */
   tap: 140,
   /**
    * A row leaving its list (a swipe action that removes it, a reorder stepping aside), a toast
@@ -63,22 +63,14 @@ export const MOTION_MS = {
   coverToLyrics: 560,
   /** The same three flying to Share Song's card and back. */
   coverToShare: 640,
-  /** Stats' podium bar growing into the top of its genre's page, and back. */
-  barToGenre: 760,
-  /** Home's seven days spreading into Stats' curve, and back. */
-  weekToCurve: 820,
-  /** A day of Habits' calendar opening into Listening History, and back. */
-  dayToHistory: 620,
   /** An hour of Habits' map growing into the card of its songs, and back. */
   hourToCard: 860,
-  /** A decade's bar in Taste splitting into its page's covers, and back. */
-  barToCovers: 900,
   /** The Recap hour and weekday flipping on their station board until they stop. */
   stationBoard: 3000,
   /** A Recap's card growing into its first poster, and back. */
-  cardToPoster: 700,
-  /** Now Playing's cover, song, artist and album flying to the album's page. */
-  playerToAlbum: 720,
+  cardToPoster: 800,
+  /** Now Playing's cover flying to the album's page. */
+  playerToAlbum: 540,
   /** The Search button's glyph flying into the field and drawing its underline, and back. */
   searchGlyph: 520,
   /** Recognize's bars spreading along Search's field and going down to its card, and back. */
@@ -87,27 +79,17 @@ export const MOTION_MS = {
   nameCompleted: 260,
   /** A tapped Search filter sliding to the front of the pills, and its section rising. */
   filterToFront: 420,
-  /** How much later each pill makes room for it than the one before. */
-  filterStagger: 20,
   /** A genre family's bar splitting into its genres' bars, and closing again. */
   familySplit: 760,
   /** A tapped portrait growing into the artist page's photo, and back. */
-  portraitToPage: 620,
-  /** A tapped row's name growing into its page's title, and back. */
-  rowToPage: 560,
-  /** A tapped playlist's covers parting, growing and joining as its page's cover, and back. */
+  portraitToPage: 700,
+  /** A tapped playlist's cover growing into its page's, and back. */
   mosaicToPage: 680,
-  /** A song list's rows in sight walking to a new order, and its index changing with them. */
-  rowsWalk: 640,
   /** An accepted invite's bar folding into your picture, which then rises to the members line. */
   inviteFold: 340,
   inviteRise: 560,
   /** An accepted party request going down to its place in the queue. */
   requestAccepted: 760,
-  /** The next song rising from the first row of Up Next to the Queue's header. */
-  nextSong: 720,
-  /** A removed song's cover going to wait in the toast, and back to its row. */
-  coverToToast: 640,
   /** A held lyric line becoming the title of its note, and back to its place. */
   verseToNote: 620,
   /** The trail round a held skip button running to the mark a jump lit. */

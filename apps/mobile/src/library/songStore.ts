@@ -49,6 +49,7 @@ import {
   selectPartyFiles,
   selectLibraryLookupSongs,
   selectLibraryHealthSongs,
+  selectLibrarySongs,
   selectPlayableSongs,
   selectSongGenres,
   selectSongWithVideo,
@@ -187,6 +188,10 @@ export interface SongStore {
   readonly songsByIds: (
     ids: readonly number[],
   ) => Effect.Effect<readonly PlayableSongRow[], LibraryStoreError>;
+  /** The Library's songs with these ids, missing songs included, in no particular order: a ranking's. */
+  readonly librarySongs: (
+    ids: readonly number[],
+  ) => Effect.Effect<readonly SongRow[], LibraryStoreError>;
   /** The YouTube video id each of the songs [ids] was downloaded from, by song id (those with one). */
   readonly videoIds: (
     ids: readonly number[],
@@ -347,6 +352,7 @@ export const songStore = (
 
     songsByIds: (ids) =>
       attempt("read queued songs", (db) => selectPlayableSongs(db, ids).filter(songHasFile)),
+    librarySongs: (ids) => attempt("read a ranking's songs", (db) => selectLibrarySongs(db, ids)),
     videoIds: (ids) => attempt("read the songs' video ids", (db) => selectVideoIds(db, ids)),
     recordingKeys: (ids) =>
       attempt("read the songs' recording keys", (db) => selectRecordingKeys(db, ids)),

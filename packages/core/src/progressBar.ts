@@ -694,6 +694,31 @@ const curve = (
 };
 
 /**
+ * [shape] on a screen of [pixels] per dp: places to the pixel, heights to a quarter of one. The bar
+ * is drawn again only when this changes, a few times a second while a song just plays.
+ */
+export const progressBarOnPixels = (shape: ProgressBarShape, pixels: number): ProgressBarShape => {
+  "worklet";
+  const place = (dp: number): number => Math.round(dp * pixels) / pixels;
+  const fine = (dp: number): number => Math.round(dp * pixels * 4) / (pixels * 4);
+  const { packet } = shape;
+  return {
+    width: shape.width,
+    join: Math.min(shape.width, place(shape.join)),
+    tail: place(shape.tail),
+    dotRadius: fine(shape.dotRadius),
+    stroke: fine(shape.stroke),
+    lift: fine(shape.lift),
+    fill: Math.round(shape.fill * 32) / 32,
+    wake: place(shape.wake),
+    packet:
+      packet === null
+        ? null
+        : { at: place(packet.at), height: fine(packet.height), reach: place(packet.reach) },
+  };
+};
+
+/**
  * The two SVG paths, meeting at the dot, with their centre line at y = 0. Resting stretches are
  * shorthand; only what moves is computed.
  */

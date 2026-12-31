@@ -19,7 +19,7 @@ import { useYtArtistAnswer } from "./artistSection";
 import { albumAskAgainWhenBack, albumOpening, type AlbumAskAgain } from "./albumOpening";
 import { artistOpeningRequest } from "@wave/client/ytArtistFetch";
 import { askYtMusic } from "./askYtMusic";
-import { useLoadedLibraryFinder } from "./libraryFinder";
+import { useBuiltLibraryFinder } from "./libraryFinder";
 
 type Load = YtReleaseLoad<NativeYtSong>;
 
@@ -104,7 +104,7 @@ export const useYtAlbumSection = (
     retryArtist: false,
   };
   const work = albumOpening(state, context);
-  const find = useLoadedLibraryFinder(work.finder);
+  const find = useBuiltLibraryFinder(work.finder);
   const view = albumOpening(state, context, find).view;
 
   // The artist is asked for on its own once a visit.

@@ -1,7 +1,7 @@
-import { memo, useContext, useRef, type ComponentRef, type ReactNode } from "react";
+import { memo, useContext, useRef, type ComponentRef } from "react";
 import { Image, View } from "react-native";
 
-import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import type { SharedValue } from "react-native-reanimated";
 import { Svg, Circle, Defs, LinearGradient, Path, Rect, Stop } from "react-native-svg";
 import { PlainText } from "@/components/Text";
 import {
@@ -23,18 +23,17 @@ import { useArtistPhotosEnabled } from "@/settings/artistPhotos";
 import { usePlayedArtist } from "./PlayedEntityViews";
 import type { StatsTaste } from "./taste";
 import type { CoverIdentity } from "@/catalog/songArtwork";
-import { FlightEnd, useFlightProgress } from "@/motion/FlightLayer";
-import { sceneStep } from "@/motion/sceneStep";
 import { ImageCaptureContext, useCapturedImage, type ImageCapture } from "@/share/imageCapture";
 import { measureRectNow } from "@/motion/measureRect";
 import type { LoadedRecap } from "./Stats";
 import type { CoverPlace } from "./recapPath";
+import type { DrawCover } from "./recapViewerMotion";
 import { StationFlaps } from "./StationBoard";
 import { stationBoard } from "./stationFlaps";
 import { useRecapFieldImage, useRecapPosterTint } from "./recapFields";
 
 const GROUND = "#101116";
-type Expand = (cover: (size: number) => ReactNode, from: CoverPlace | undefined) => void;
+type Expand = (cover: DrawCover, from: CoverPlace | undefined) => void;
 type Taste = Pick<StatsTaste, "age" | "decades">;
 
 function posterContent(recap: LoadedRecap) {
@@ -199,7 +198,7 @@ function posterLayout(
       </View>
     );
   const picture = (
-    render: (edge: number, fit: "cover" | "contain") => ReactNode,
+    render: DrawCover,
     x: number,
     y: number,
     size: number,
@@ -219,10 +218,7 @@ function posterLayout(
         <ExpandButton
           label={label}
           onPress={(middle) =>
-            expand(
-              (size) => render(size, "contain"),
-              middle && { ...middle, size: size * scale, angle, round },
-            )
+            expand(render, middle && { ...middle, size: size * scale, angle, round })
           }
         />
       )}
@@ -238,11 +234,12 @@ function posterLayout(
     round = false,
   ) =>
     picture(
-      (edge, fit) => (
+      (edge, fit, onReady) => (
         <Artwork
           fit={fit}
           radius={RADIUS.none}
           identity={identity}
+          onReady={onReady}
           {...(identity && lead)}
           uri={uri}
           size={edge}
@@ -370,10 +367,12 @@ function RankedPortrait({
   item,
   edge,
   fit,
+  onReady,
 }: {
   item: NonNullable<Content["artist"]>["item"];
   edge: number;
   fit: "cover" | "contain";
+  onReady: Parameters<DrawCover>[2];
 }) {
   const photos = useArtistPhotosEnabled();
   const { image, awaitingPhoto } = usePlayedArtist(item, photos);
@@ -388,7 +387,7 @@ function RankedPortrait({
       shareScale
       square
       awaitingPhoto={awaitingPhoto}
-      onReady={lead?.onReady}
+      onReady={lead?.onReady ?? onReady}
     />
   );
 }
@@ -409,8 +408,8 @@ function ArtistPoster({
   return (
     <>
       {picture(
-        (edge, fit) => (
-          <RankedPortrait item={artist.item} edge={edge} fit={fit} />
+        (edge, fit, onReady) => (
+          <RankedPortrait item={artist.item} edge={edge} fit={fit} onReady={onReady} />
         ),
         -23,
         -45,
@@ -739,62 +738,14 @@ function PosterField({ tint }: { tint: RecapTint }) {
   );
 }
 
-/** The period's name once the card's headline has landed on it. Unseen, [name] marks the place. */
-function LandingName({
-  flight,
-  name,
-  scale,
-  ink,
-  children,
-}: {
-  flight: string;
-  name: string;
-  scale: number;
-  ink: string;
-  children: ReactNode;
-}) {
-  const progress = useFlightProgress(flight, 1, true);
-  const arrives = useAnimatedStyle(() => ({ opacity: sceneStep(progress.get(), 0.76, 0.92) }));
-  return (
-    <>
-      <View
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
-        style={{ position: "absolute", right: 21 * scale, top: 18 * scale }}
-      >
-        <FlightEnd flight={flight} part="title" size={19 * scale} fixed colour={ink} stays>
-          <PlainText
-            allowFontScaling={false}
-            className="font-sans font-bold text-on-recap"
-            style={{
-              opacity: 0,
-              fontSize: 19 * scale,
-              lineHeight: 19 * 1.22 * scale,
-              letterSpacing: -19 * 0.025 * scale,
-              includeFontPadding: false,
-            }}
-          >
-            {name}
-          </PlainText>
-        </FlightEnd>
-      </View>
-      <Animated.View style={[{ position: "absolute", inset: 0 }, arrives]}>
-        {children}
-      </Animated.View>
-    </>
-  );
-}
-
 function PosterHeading({
   layout,
   period,
   allTime,
-  flight,
 }: {
   layout: Layout;
   period: LoadedRecap["period"];
   allTime: boolean;
-  flight: string;
 }) {
   const { strings } = useLocalisation();
   const { box, line, scale, ink } = layout;
@@ -814,13 +765,7 @@ function PosterHeading({
         <WaveMark size={25 * scale} colour={ink} />
       </View>
       {line(strings.home.title, 51, 18, 70, 19)}
-      {flight === "" ? (
-        name
-      ) : (
-        <LandingName flight={flight} name={recapTitle(period, strings)} scale={scale} ink={ink}>
-          {name}
-        </LandingName>
-      )}
+      {name}
     </View>
   );
 }
@@ -832,7 +777,6 @@ export const RecapPoster = memo(function RecapPoster({
   width,
   taste,
   onExpandCover,
-  flight = "",
   board,
 }: {
   recap: LoadedRecap;
@@ -840,8 +784,6 @@ export const RecapPoster = memo(function RecapPoster({
   width: number;
   taste?: Taste | undefined;
   onExpandCover?: Expand | undefined;
-  /** The flight whose card grows into this poster. */
-  flight?: string | undefined;
   /** How far the hour's station board has come (`useStationBoard`); stopped without it. */
   board?: SharedValue<number> | undefined;
 }) {
@@ -888,7 +830,7 @@ export const RecapPoster = memo(function RecapPoster({
         <AlbumPoster layout={layout} content={content} title={titles[5]!} tint={tint} />
       )}
       {index === 0 && <SummaryPoster content={content} layout={layout} ink={ink} />}
-      <PosterHeading layout={layout} period={recap.period} allTime={index === 4} flight={flight} />
+      <PosterHeading layout={layout} period={recap.period} allTime={index === 4} />
     </View>
   );
 });

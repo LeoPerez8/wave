@@ -29,7 +29,8 @@ export function HomeRecap({
   // The next shelf brings its own gap. Collapse that too, leaving one cell under the title.
   return (
     <View style={{ marginTop: CELL, marginBottom: -SECTION_GAP }}>
-      <MotionSlot>
+      {/* A slot of its own per Recap: only a dismissal moves its height, never a card arriving. */}
+      <MotionSlot key={id}>
         {period !== null && id !== gone && (
           <Announcement
             key={id}

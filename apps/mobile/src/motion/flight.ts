@@ -1,15 +1,15 @@
 import { MOTION_MS, type OverlayRect } from "@wave/core";
-import { makeExternalStore } from "@wave/client/externalStore";
 import type { ReactElement } from "react";
 import { Dimensions } from "react-native";
-import { Easing, makeMutable, withTiming, type SharedValue } from "react-native-reanimated";
+import { Easing, makeMutable, type SharedValue } from "react-native-reanimated";
 import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { chromeReach } from "@/chrome/chromeReach";
 
-import { flightAt } from "./flightPath";
+import { onceMounted, onFlightClock } from "./flightClock";
+import { COVERS_IN } from "./flightPath";
 import { measureRectNow, type Measurable } from "./measureRect";
-import { motionDuration, timingConfig } from "./motionDuration";
+import { motionDuration } from "./motionDuration";
 
 /**
  * A flight carries a cover, a portrait, a title or a shape from one place to another, drawn once
@@ -40,7 +40,8 @@ import { motionDuration, timingConfig } from "./motionDuration";
  * - A text's view hugs its words; its left edge and its middle are what line up.
  *
  * An interrupted flight turns round from where it is. A part missing a place, off screen at its
- * source or whose image isn't ready hides nothing: its destination fades in. With Remove
+ * source or whose image isn't ready hides nothing: its destination fades in. Without its `lead`
+ * the whole flight gives way, so the rest never flies round something missing. With Remove
  * animations nothing flies and `startFlight` does nothing, so a caller never checks for it.
  */
 
@@ -60,8 +61,8 @@ export interface FlightPlace {
   readonly size?: number | undefined;
   /** Its text ignores the phone's own text size there, as an image's does. */
   readonly fixed?: boolean | undefined;
-  /** Its text never wraps there, however tall the box it sits in. */
-  readonly oneLine?: boolean | undefined;
+  /** A text's weight at the source, when it isn't the one it lands with. */
+  readonly weight?: 400 | 500 | 600 | undefined;
   /** A text's or shape's colour there, when it changes on the way. */
   readonly colour?: string | undefined;
   /** 1 when left out: 0 for a shape that is only there while it flies. */
@@ -70,7 +71,12 @@ export interface FlightPlace {
 
 export type FlightDrawing =
   /** [preview] is a smaller copy already in memory, drawn under the image until it's decoded. */
-  | { readonly image: string; readonly preview?: string | undefined }
+  | {
+      readonly image: string;
+      readonly preview?: string | undefined;
+      /** Drawn over it and stretched with it, showing from the first steps: a scrim. */
+      readonly cover?: (() => ReactElement) | undefined;
+    }
   | {
       readonly text: string;
       readonly weight?: 300 | 400 | 500 | 600 | undefined;
@@ -84,9 +90,15 @@ export type FlightDrawing =
   | { readonly shape: string }
   /**
    * Anything else (a glyph, a wrapped verse), laid out at `from`'s box and stretched to `to`'s. One
-   * that [waits] calls `onDrawn` once it shows, as an image does by itself.
+   * that [waits] calls `onDrawn` once it shows, as an image does by itself. A picture that grows is
+   * laid out as a square of [side], its larger end: Android draws a half-faded copy at the size it is
+   * laid out at, and stretched it is soft.
    */
-  | { readonly node: (copy: FlightCopy) => ReactElement; readonly waits?: boolean | undefined };
+  | {
+      readonly node: (copy: FlightCopy) => ReactElement;
+      readonly waits?: boolean | undefined;
+      readonly side?: number | undefined;
+    };
 
 export interface FlightCopy {
   readonly progress: SharedValue<number>;
@@ -96,10 +108,20 @@ export interface FlightCopy {
 export interface FlightPart {
   readonly draw: FlightDrawing;
   readonly from: FlightPlace;
+  /**
+   * It goes out and doesn't come home once landed, but gives way with its page: a text's copy and its
+   * page's own can't trade places in one frame there, and would be read twice.
+   */
+  readonly outward?: boolean | undefined;
   /** Left out when a `FlightEnd` on the next screen is the destination. */
   readonly to?: FlightPlace | undefined;
   /** The part of the flight it moves in, of 0 to 1; all of it when left out. */
   readonly window?: readonly [number, number] | undefined;
+  /**
+   * Landed, at the end of its window, it fades over its `FlightEnd`, which shows under it from then
+   * on: what the copy covered comes in, and the swap can't be seen. Back begins the same way.
+   */
+  readonly dissolves?: boolean | undefined;
   /** How far its path arcs up at the middle, in dp. */
   readonly lift?: number | undefined;
   /**
@@ -112,15 +134,24 @@ export interface FlightPart {
   };
   /** How far its path swings to the right at the middle, in dp. */
   readonly swing?: number | undefined;
-  /** The part it never touches: it dips under that one's foot first, and stays there as it grows. */
-  readonly under?: string | undefined;
 }
 
 export interface FlightPlan {
   readonly parts: Readonly<Record<string, FlightPart>>;
+  /** The part without which nothing flies. */
+  readonly lead?: string | undefined;
+  /** How long its destination may take to come, in ms. */
+  readonly landWithin?: number | undefined;
+  /** How long the page it opens waits for it to leave before fading in alone, in ms. */
+  readonly takeOffWithin?: number | undefined;
   /** How long the whole way takes at Android's normal animation scale. */
   readonly ms?: number | undefined;
   readonly ease?: "inOut" | "out" | undefined;
+  /**
+   * Its copies stay mounted, unseen, while its page is the last one open: Back starts with the same
+   * pictures, loaded already.
+   */
+  readonly keeps?: boolean | undefined;
   /** Its sources scroll under the floating chrome: one the chrome covers isn't flown. */
   readonly underChrome?: boolean | undefined;
   /** It arrived at its destination, or back home. */
@@ -146,8 +177,6 @@ export interface Flight {
   readonly born: number;
   readonly ms: number;
   readonly progress: SharedValue<number>;
-  /** How much of its copies shows: all of them, but as `fadeFlight` takes them away. */
-  readonly shown: SharedValue<number>;
   /** How far it had come as it turned round; 0 until it does. */
   readonly turned: SharedValue<number>;
   /**
@@ -158,6 +187,8 @@ export interface Flight {
   readonly towards: "from" | "to";
   /** Tells this leg's timers and completion from an earlier one's. */
   readonly leg: number;
+  /** Counts its ways there and back; one that turns round midway is still the same. */
+  readonly trip: number;
   readonly parts: Readonly<Record<string, PartState>>;
 }
 
@@ -165,22 +196,78 @@ export interface Flight {
 const LAND_WITHIN_MS = 400;
 /** A copy not drawn by then stays out of the flight, so a slow image never holds it. */
 const DRAW_WITHIN_MS = 100;
+/**
+ * The same for a flight that stays on its screen, with no page opening to cover the wait: about two
+ * frames, or the tap would seem to have done nothing (#3358).
+ */
+const DRAW_IN_PLACE_WITHIN_MS = 32;
 /** Flights kept to fly home: as many as the pushed screens kept (`docs/spec/performance.md`). */
 const KEPT = 8;
 
 /** Every flight by its key, the one started last at the end. */
-export const flights = makeExternalStore<ReadonlyMap<string, Flight>>(new Map());
+let all: ReadonlyMap<string, Flight> = new Map();
+let told = all;
+const listeners = new Set<() => void>();
+export const flights = {
+  get: () => all,
+  subscribe: (listener: () => void): (() => void) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  },
+};
+
+/** Tells who follows them of what changed since the last time, once. */
+const tell = (): void => {
+  if (told === all) return;
+  told = all;
+  for (const listener of listeners) listener();
+};
+
+/** The one landed flight whose copies stay mounted: that of the page opened last. */
+export const keptFlight = (all: ReadonlyMap<string, Flight>): string | undefined => {
+  const last = [...all].filter(([, { stage }]) => stage === "resting").at(-1);
+  return last?.[1].plan.keeps ? last[0] : undefined;
+};
+
+/** Runs [run] once nothing is on its way: a page's deferred work, done mid-flight, stops it in sight. */
+export const afterFlights = (run: () => void): void => {
+  const busy = () =>
+    [...all.values()].some(({ stage }) => stage === "loading" || stage === "flying");
+  if (!busy()) return run();
+  const stop = flights.subscribe(() => {
+    if (busy()) return;
+    stop();
+    // The frame it lands in is still its own.
+    requestAnimationFrame(run);
+  });
+};
 
 let legs = 0;
 
-const put = (key: string, flight: Flight | undefined): void => {
-  const next = new Map(flights.get());
+const covers = new Map<string, (covered: boolean) => void>();
+/**
+ * Runs [run] once the copies of [key], on its way home, cover what they left: it can go, and only
+ * then do they move. With false if they never will.
+ */
+export const onceCovered = (key: string, run: (covered: boolean) => void): void =>
+  void covers.set(key, run);
+const tellCovered = (key: string, covered: boolean): void => {
+  const run = covers.get(key);
+  covers.delete(key);
+  run?.(covered);
+};
+
+/** [later]: whoever changes it tells of it, with what else changes in the same moment. */
+const put = (key: string, flight: Flight | undefined, later = false): void => {
+  const next = new Map(all);
   if (flight === undefined) {
     if (!next.delete(key)) return;
+    tellCovered(key, false);
   } else next.set(key, flight);
   let resting = [...next].filter(([, { stage }]) => stage === "resting");
   for (; resting.length > KEPT; resting = resting.slice(1)) next.delete(resting[0]![0]);
-  flights.set(next);
+  all = next;
+  if (!later) tell();
 };
 
 const measure = (at: FlightSpot): OverlayRect | undefined => {
@@ -206,13 +293,8 @@ const measureSource = ({ from }: FlightPart, plan: FlightPlan): OverlayRect | un
 };
 
 /** A text on more than one line has no one line to travel as. */
-const wraps = (
-  { draw }: FlightPart,
-  { size, fixed, oneLine }: FlightPlace,
-  rect: OverlayRect,
-): boolean =>
+const wraps = ({ draw }: FlightPart, { size, fixed }: FlightPlace, rect: OverlayRect): boolean =>
   "text" in draw &&
-  !oneLine &&
   size !== undefined &&
   rect.bottom - rect.top > 2 * size * (fixed ? 1 : Dimensions.get("window").fontScale);
 
@@ -246,6 +328,19 @@ const arrive = (key: string, leg: number): void => {
   flight.plan.onEnd?.(flight.towards);
 };
 
+/** The copies cover what they left. The page gives it up in the frame they move in, or sooner. */
+const covered = (key: string, leg: number, landed: number): void => {
+  const flight = flights.get().get(key);
+  if (flight?.leg !== leg) return;
+  tellCovered(key, true);
+  scheduleOnUI(goOn, flight.progress, 0, flight.ms * landed, key, leg);
+};
+
+/** They already did, on the way out. */
+const whole = (key: string, leg: number): void => {
+  if (flights.get().get(key)?.leg === leg) tellCovered(key, true);
+};
+
 interface TakeOff {
   readonly now: () => OverlayRect;
   readonly tookOff: SharedValue<OverlayRect>;
@@ -256,7 +351,33 @@ const takeOffs = (parts: Flight["parts"]): TakeOff[] =>
     now === undefined || tookOff === undefined ? [] : [{ now, tookOff }],
   );
 
-/** Moves [progress] on to [goal] from where it is, in the share of [ms] the rest of the way takes. */
+/** Where the way back begins: where its lead landed, when that has dissolved into the page since. */
+const leavesAt = ({ lead }: FlightPlan, parts: Flight["parts"]): number => {
+  const part = lead === undefined ? undefined : parts[lead];
+  return part?.dissolves ? (part.window?.[1] ?? 1) : 1;
+};
+
+const goOn = (
+  progress: SharedValue<number>,
+  goal: number,
+  ms: number,
+  key: string,
+  leg: number,
+): void => {
+  "worklet";
+  progress.set(
+    // Linear: each copy eases along its own path, so the way back is the same path reversed.
+    onFlightClock(goal, ms, Easing.linear, (finished) => {
+      if (finished) scheduleOnRN(arrive, key, leg);
+    }),
+  );
+};
+
+/**
+ * Moves [progress] on to [goal] from where it is, in the share of [ms] the rest of the way takes. One
+ * going back from past where its lead [landed] first covers its end, in place, and waits there for
+ * the page to have let go of it (`covered`).
+ */
 const advance = (
   progress: SharedValue<number>,
   goal: number,
@@ -264,21 +385,32 @@ const advance = (
   key: string,
   leg: number,
   turned: SharedValue<number>,
+  landed: number,
   sources: readonly TakeOff[],
 ): void => {
   "worklet";
-  if (goal === 0) turned.set(progress.get());
+  if (goal === 0) {
+    turned.set(progress.get());
+    if (progress.get() === 1) progress.set(Math.min(1, landed + COVERS_IN));
+    const covering = Math.max(0, progress.get() - landed);
+    if (landed < 1 && covering > 0) {
+      progress.set(
+        onFlightClock(landed, ms * covering, Easing.linear, (finished) => {
+          if (finished) scheduleOnRN(covered, key, leg, landed);
+        }),
+      );
+      return;
+    }
+    scheduleOnRN(whole, key, leg);
+  }
+  // Going out again it lands as it does the first time.
+  else if (turned.get() === 1) turned.set(progress.get());
   else if (progress.get() === 0) for (const { now, tookOff } of sources) tookOff.set(now());
-  const left = ms * Math.abs(goal - progress.get());
-  progress.set(
-    // Linear: each copy eases along its own path, so the way back is the same path reversed.
-    withTiming(goal, { ...timingConfig(left), easing: Easing.linear }, (finished) => {
-      if (finished) scheduleOnRN(arrive, key, leg);
-    }),
-  );
+  goOn(progress, goal, ms * Math.abs(goal - progress.get()), key, leg);
 };
 
 const run = (key: string, flight: Flight): void => {
+  if (flight.towards === "to") tellCovered(key, false);
   const flying: Flight = { ...flight, stage: "flying", leg: ++legs };
   put(key, flying);
   scheduleOnUI(
@@ -289,27 +421,75 @@ const run = (key: string, flight: Flight): void => {
     key,
     flying.leg,
     flying.turned,
+    leavesAt(flying.plan, flying.parts),
     takeOffs(flying.parts),
   );
+};
+
+/** Whether the part [plan] can't do without can fly, and with [drawn] is on screen too. */
+const hasLead = ({ lead }: FlightPlan, parts: Flight["parts"], drawn = false): boolean => {
+  if (lead === undefined) return true;
+  const part = parts[lead];
+  return part !== undefined && canCarry(part) && (!drawn || part.drawn);
+};
+
+/**
+ * [key] can't leave in time. A page then opens without it but keeps it as landed, so Back still flies
+ * home by a picture that has loaded since; any other ends.
+ */
+export const giveUpFlight = (key: string): void => {
+  const flight = flights.get().get(key);
+  if (
+    flight?.stage !== "loading" ||
+    flight.towards === "from" ||
+    flight.plan.lead === undefined ||
+    !hasLead(flight.plan, flight.parts)
+  ) {
+    endFlight(key);
+    return;
+  }
+  flight.progress.set(1);
+  arrive(key, flight.leg);
 };
 
 /** Takes off once every copy that can fly is drawn, or [late] with those that are. */
 const takeOff = (key: string, leg: number, late: boolean): void => {
   const flight = flights.get().get(key);
   if (flight?.stage !== "loading" || flight.leg !== leg) return;
-  if (!late && Object.values(flight.parts).some((part) => canCarry(part) && !part.drawn)) return;
+  const led = hasLead(flight.plan, flight.parts, late);
+  if (late && !led) {
+    giveUpFlight(key);
+    return;
+  }
+  if (!led || (!late && Object.values(flight.parts).some((part) => canCarry(part) && !part.drawn)))
+    return;
   run(key, {
     ...flight,
     parts: mapParts(flight, (part) => (part.drawn ? part : { ...part, toNow: undefined })),
   });
 };
 
-const load = (key: string, flight: Flight): void => {
+/** Whether every part of [plan] says itself where it goes: no other screen has to come for it. */
+const staysOnScreen = ({ parts }: FlightPlan): boolean =>
+  Object.values(parts).every(({ to }) => to !== undefined);
+
+/** After the commit under way, in which the other ends of a page land too: one render for them all. */
+const takeOffSoon = (key: string, leg: number): void =>
+  queueMicrotask(() => {
+    takeOff(key, leg, false);
+    tell();
+  });
+
+const load = (key: string, flight: Flight, later = false): void => {
   const leg = ++legs;
-  put(key, { ...flight, stage: "loading", leg });
-  // The other ends of a page land in the same commit as the first.
-  queueMicrotask(() => takeOff(key, leg, false));
-  setTimeout(() => takeOff(key, leg, true), DRAW_WITHIN_MS);
+  put(key, { ...flight, stage: "loading", leg, trip: flight.trip + 1 }, later);
+  takeOffSoon(key, leg);
+  const leaveWithin = (ms: number) =>
+    // A busy phone may owe this thread the news of a copy already drawn: that is heard first.
+    setTimeout(() => setTimeout(() => takeOff(key, leg, true), 0), ms);
+  if (staysOnScreen(flight.plan)) leaveWithin(DRAW_IN_PLACE_WITHIN_MS);
+  else if (flight.towards === "from") leaveWithin(DRAW_WITHIN_MS);
+  else onceMounted(() => leaveWithin(DRAW_WITHIN_MS));
 };
 
 /** Sends the parts of [plan] on their way. Call it as the tap happens, before the push. */
@@ -329,11 +509,11 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
     born: ++legs,
     ms: motionDuration(plan.ms ?? MOTION_MS.artworkSwap),
     progress: makeMutable(0),
-    shown: makeMutable(1),
     turned: makeMutable(0),
     stage: "waiting",
     towards: "to",
     leg: ++legs,
+    trip: 0,
     parts: Object.fromEntries(
       Object.entries(plan.parts).map(([name, part]) => {
         const fromRect = measureSource(part, plan);
@@ -356,7 +536,7 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
     return;
   }
   put(key, flight);
-  setTimeout(() => dropWaiting(key, flight.leg), LAND_WITHIN_MS);
+  setTimeout(() => dropWaiting(key, flight.leg), plan.landWithin ?? LAND_WITHIN_MS);
 };
 
 /** Forgets a flight whose destination didn't come: that of [leg], or whichever waits. */
@@ -377,14 +557,15 @@ export const landFlight = (key: string, name: string, to: FlightPlace): void => 
     parts: { ...flight.parts, [name]: next },
   });
   if (flight.stage === "waiting") {
-    if (rect !== undefined) load(key, place(withTo({ ...part, to }, rect)));
+    if (rect !== undefined) load(key, place(withTo({ ...part, to }, rect)), true);
     // Refused: nothing on the page waits for it, unless another end lands in this same commit.
     else if (measured !== undefined) queueMicrotask(() => dropWaiting(key, flight.leg));
     return;
   }
   if (flight.towards === "from" || rect === undefined) return;
   if (flight.stage === "loading") {
-    put(key, place(withTo({ ...part, to }, rect)));
+    put(key, place(withTo({ ...part, to }, rect)), true);
+    takeOffSoon(key, flight.leg);
     return;
   }
   const known = part.toRect;
@@ -408,34 +589,26 @@ const retarget = (
   ms: number,
 ): void => {
   "worklet";
-  toNow.set(withTiming({ ...rect }, timingConfig(ms * (1 - progress.get()))));
+  toNow.set(onFlightClock({ ...rect }, ms * (1 - progress.get()), Easing.inOut(Easing.quad)));
 };
 
-/** Whether what [key] brings as [name] is a text that [reads] so. */
-export const flightBrings = (
-  key: string,
-  name: string,
-  reads: (text: string) => boolean,
-): boolean => {
-  const draw = flights.get().get(key)?.parts[name]?.draw;
-  return draw !== undefined && "text" in draw && reads(draw.text);
-};
-
-/** Leaves [name] out of what flies home: its destination no longer shows what came. */
-export const dropPart = (key: string, name: string): void => {
-  const flight = flights.get().get(key);
-  if (flight === undefined || !(name in flight.parts)) return;
-  const { [name]: _, ...parts } = flight.parts;
-  put(key, { ...flight, parts });
-};
-
-/** The copy of [name] is on screen (`FlightLayer`). */
+/** The copy of [name] is on screen (`FlightLayer`), or ready to be, while it waits to know where to. */
 export const flightDrawn = (key: string, name: string): void => {
   const flight = flights.get().get(key);
   const part = flight?.parts[name];
-  if (flight?.stage !== "loading" || part === undefined || part.drawn) return;
-  put(key, { ...flight, parts: { ...flight.parts, [name]: { ...part, drawn: true } } });
+  if (flight === undefined || part === undefined || part.drawn) return;
+  if (flight.stage === "flying") return;
+  // Nothing shows it: only the takeoff it may bring is told.
+  put(key, { ...flight, parts: { ...flight.parts, [name]: { ...part, drawn: true } } }, true);
   takeOff(key, flight.leg, false);
+};
+
+/** The copy of [name] was unmounted: on the way back it has to load again. */
+export const flightUndrawn = (key: string, name: string): void => {
+  const flight = flights.get().get(key);
+  const part = flight?.parts[name];
+  if (flight?.stage !== "resting" || !part?.drawn) return;
+  put(key, { ...flight, parts: { ...flight.parts, [name]: { ...part, drawn: false } } });
 };
 
 /**
@@ -454,16 +627,18 @@ export const returnFlight = (
     run(key, { ...flight, towards: "from" });
     return true;
   }
+  const ready = keptFlight(flights.get()) === key;
   const home = mapParts(flight, (part, name) => ({
     ...withTo(part, (part.to && measure(part.to.at)) ?? part.toRect),
     draw: draws?.[name] ?? part.draw,
-    fromRect: measureSource(part, flight.plan),
-    drawn: false,
+    fromRect: part.outward ? undefined : measureSource(part, flight.plan),
+    drawn: ready && part.drawn && draws?.[name] === undefined,
   }));
   if (
     flight.stage !== "resting" ||
     motionDuration(1) === 0 ||
-    !Object.values(home).some(canCarry)
+    !Object.values(home).some(canCarry) ||
+    !hasLead(flight.plan, home)
   ) {
     put(key, undefined);
     return false;
@@ -483,6 +658,10 @@ export const leaveFlight = (key: string): void => {
   queueMicrotask(() => {
     const now = flights.get().get(key);
     if (now === undefined || now.towards === "from") return;
+    // Its page only drew that place anew, with what it read since: the flight stays with it.
+    const drawnAnew = ([name, { to }]: [string, PartState]) =>
+      to !== undefined && to !== flight.parts[name]?.to;
+    if (Object.entries(now.parts).some(drawnAnew)) return;
     put(key, {
       ...now,
       parts: mapParts(now, (part, name) => {
@@ -506,51 +685,6 @@ export const settleFlight = (key: string): void =>
 /** Takes its copies away at once and forgets it. */
 export const endFlight = (key: string): void => put(key, undefined);
 
-const endLeg = (key: string, leg: number): void => {
-  if (flights.get().get(key)?.leg === leg) endFlight(key);
-};
-
-const fade = (shown: SharedValue<number>, ms: number, key: string, leg: number): void => {
-  "worklet";
-  shown.set(
-    withTiming(0, timingConfig(ms), (finished) => {
-      if (finished) scheduleOnRN(endLeg, key, leg);
-    }),
-  );
-};
-
-/** Ends it where its copies are, fading them: what they were going to has gone. */
-export const fadeFlight = (key: string): void => {
-  const flight = flights.get().get(key);
-  if (flight?.stage !== "flying") endFlight(key);
-  else scheduleOnUI(fade, flight.shown, motionDuration(MOTION_MS.tap), key, flight.leg);
-};
-
-/** Where and how large the copy of [name] is now, while it flies: what takes over starts there. */
-export const flightNow = (key: string, name: string): FlightPlace | undefined => {
-  const flight = flights.get().get(key);
-  const part = flight?.parts[name];
-  if (flight?.stage !== "flying" || part === undefined || !canCarry(part)) return undefined;
-  const { fromRect: from, window = [0, 1], lift = 0 } = part;
-  const { from: start, to: end = start } = part;
-  const to = part.toNow.get();
-  const at = flightAt(flight.progress.get(), { window, ease: flight.plan.ease ?? "inOut" });
-  const mix = (a: number, b: number) => a + (b - a) * at;
-  const up = lift * Math.sin(Math.PI * at);
-  return {
-    ...end,
-    at: {
-      left: mix(from.left, to.left),
-      right: mix(from.right, to.right),
-      top: mix(from.top, to.top) - up,
-      bottom: mix(from.bottom, to.bottom) - up,
-    },
-    radius: mix(start.radius ?? 0, end.radius ?? 0),
-    size: start.size && end.size ? mix(start.size, end.size) : undefined,
-    opacity: mix(start.opacity ?? 1, end.opacity ?? 1),
-  };
-};
-
 /** How an end of [name] shows now: itself, away while its copy flies, or fading in without one. */
 export const endLook = (
   flight: Flight | undefined,
@@ -564,6 +698,7 @@ export const endLook = (
     return end === "to" ? "fading" : "here";
   }
   // The end it leaves stays until the copy covers it; the one it goes to never shows early.
-  if (flight.stage === "loading" && flight.towards === end) return "away";
+  if (flight.stage === "loading" && flight.towards === end)
+    return end === "from" && part.fromRect === undefined ? "here" : "away";
   return "here";
 };

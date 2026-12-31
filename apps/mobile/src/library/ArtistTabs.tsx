@@ -27,8 +27,8 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { ArtistImage, type ArtistImageSource } from "@/catalog/ArtistImage";
-import { HeroScrim } from "@/catalog/artistFlight";
-import { HERO_NAME_SIZE, heroPlaces } from "@/catalog/artistHero";
+import { HeroScrim, useHeroArrival } from "@/catalog/artistFlight";
+import { HERO_NAME_SIZE, heroPhoto, OVER_PHOTO } from "@/catalog/artistHero";
 import { CELL, grid } from "@/catalog/grid";
 import {
   AlbumCardSkeleton,
@@ -45,6 +45,7 @@ import { useLocalisation } from "@/localisation/localisation";
 import { Crossfade } from "@/motion/Crossfade";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { FlightEnd } from "@/motion/FlightLayer";
+import type { Arrival } from "@/motion/lateContent";
 import { layoutDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import type { FollowTarget } from "@wave/client/db/follows";
 
@@ -55,16 +56,23 @@ export function ArtistHero({
   artist,
   loading = false,
   flight = "",
+  arrival,
+  playComes = false,
   onPlay,
 }: {
   artist: ArtistImageSource;
   loading?: boolean;
   /** The flight that opened the page (`usePageFlight`): the photo and name land here. */
   flight?: string;
+  /** What the page's read brings comes in with this. */
+  arrival?: Arrival | undefined;
+  /** Play and Shuffle's place is held, unseen, for a read that will bring songs. */
+  playComes?: boolean;
   onPlay: ((shuffle: boolean) => void) | null;
 }) {
   const { width } = useWindowDimensions();
-  const { height, photoTop, scrim } = heroPlaces(width);
+  const { height, top } = heroPhoto(width);
+  const arriving = useHeroArrival(flight);
   const unknownImage =
     loading && artist.thumbPath === null && artist.artworkPath === null && artist.imageUrl == null;
   return (
@@ -81,26 +89,28 @@ export function ArtistHero({
       <FlightEnd
         flight={flight}
         part="portrait"
-        style={{ position: "absolute", top: photoTop, left: 0 }}
+        style={{ position: "absolute", top: 0, left: 0, width, height, overflow: "hidden" }}
       >
-        <ArtistImage
-          artist={artist}
-          size={width}
-          large
-          square
-          loadingPicture={
-            unknownImage ? <HiddenSkeletonBox width={width} height={width} /> : undefined
-          }
-        />
+        <View style={{ marginTop: top }}>
+          <ArtistImage
+            artist={artist}
+            size={width}
+            large
+            square
+            loadingPicture={
+              unknownImage ? <HiddenSkeletonBox width={width} height={width} /> : undefined
+            }
+          />
+        </View>
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <HeroScrim />
+        </View>
       </FlightEnd>
       <View
-        pointerEvents="none"
-        style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: scrim.top }}
+        nativeID={OVER_PHOTO}
+        collapsable={false}
+        style={{ paddingHorizontal: grid.margin, alignItems: "center", gap: CELL }}
       >
-        <HeroScrim />
-        <FlightEnd flight={flight} part="scrim" style={StyleSheet.absoluteFill} />
-      </View>
-      <View style={{ paddingHorizontal: grid.margin, alignItems: "center", gap: CELL }}>
         <Crossfade
           swapKey={artist.name === "" ? "loading" : "name"}
           style={{ alignSelf: "stretch", alignItems: "center" }}
@@ -128,15 +138,24 @@ export function ArtistHero({
             </CompactTitleMark>
           )}
         </Crossfade>
-        <View style={{ marginTop: -CELL, alignSelf: "stretch" }}>
+        <Animated.View style={[{ marginTop: -CELL, alignSelf: "stretch" }, arriving]}>
           <MotionSlot>
-            {onPlay !== null && (
-              <View style={{ paddingTop: CELL, alignItems: "center" }}>
-                <PlayShuffle pills onPlay={() => onPlay(false)} onShuffle={() => onPlay(true)} />
-              </View>
+            {(onPlay !== null || playComes) && (
+              <Animated.View
+                pointerEvents={onPlay === null ? "none" : "auto"}
+                accessibilityElementsHidden={onPlay === null}
+                importantForAccessibility={onPlay === null ? "no-hide-descendants" : "auto"}
+                style={[{ paddingTop: CELL, alignItems: "center" }, arrival]}
+              >
+                <PlayShuffle
+                  pills
+                  onPlay={() => onPlay?.(false)}
+                  onShuffle={() => onPlay?.(true)}
+                />
+              </Animated.View>
             )}
           </MotionSlot>
-        </View>
+        </Animated.View>
       </View>
     </View>
   );

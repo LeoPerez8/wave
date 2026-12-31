@@ -59,7 +59,9 @@ export const followStreamedArtistLink = followArtistLink;`),
     "react-native-safe-area-context": stubModule(
       "export const useSafeAreaInsets = () => ({top:30,bottom:10,left:0,right:0});",
     ),
-    "react-native-worklets": stubModule("export const scheduleOnRN = fn => fn();"),
+    "react-native-worklets": stubModule(
+      "export const scheduleOnRN = fn => fn(), scheduleOnUI = (run, ...args) => run(...args);",
+    ),
   },
 );
 
@@ -221,13 +223,13 @@ test("stacked portraits travel outside the scroll clip and return from the scrol
   );
   const moving = tree.root
     .findAllByProps({ size: 46 })
-    .filter((image) => image.parent?.props.style?.transform);
+    .filter((image) => [image.parent?.props.style].flat().some((style) => style?.transform));
   assert.equal(moving.length, 3);
   const first = moving[0]!;
   const scroll = tree.root.findByProps({ scrollEventThrottle: 16 });
   assert.ok(!scroll.findAllByProps({ size: 46 }).includes(first));
   // Halfway from the credit (36,542) to the first row (60,104).
-  const transform = () => first.parent?.props.style.transform;
+  const transform = () => Object.assign({}, ...first.parent!.props.style).transform;
   assert.deepEqual(transform(), [{ translateX: 25 }, { translateY: 300 }, { scale: 35 / 46 }]);
   scroll.props.onScroll({ contentOffset: { y: 20 } });
   frame.pickerFrame = 0.25;

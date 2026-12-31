@@ -147,7 +147,7 @@ function PagedSongList({
   const { pages, version } = usePagedSongs(shownIds);
   useScreenContent(shownIds.length === 0 || pages.row(0) !== undefined || version > 0);
   const missing = useMemo(() => new Set(order.missing), [order]);
-  const spine = useSpineEntries(order.spine, list);
+  const spine = useSpineEntries(order.spine, list, { prepare: pages.prepare });
 
   // Selecting: the checked songs' full rows (what the actions need), and those
   // near the screen, read as they're needed and dropped when selecting ends.

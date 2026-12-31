@@ -10,6 +10,7 @@ import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CoverArrival, loadFade } from "./CoverArrival";
+import { drawnLately, rememberDrawn } from "./drawnLately";
 import { useShownCover, type CoverIdentity } from "./songArtwork";
 import { TimedCover } from "./TimedCover";
 
@@ -31,6 +32,10 @@ type Props = {
   hold?: boolean | undefined;
   /** A song row's: the app log says how long it took to show. */
   timed?: boolean | undefined;
+  /** Only passed by for now (`usePassedBy`): its placeholder, unless its picture is still in memory. */
+  waiting?: boolean | undefined;
+  /** Loading out of sight, to be shown whole once it has: with no fade as it loads. */
+  unseen?: boolean | undefined;
 };
 
 /** The note glyph's stroke on an empty cover: decorative art, finer than any icon role. */
@@ -46,11 +51,13 @@ function SharpCover({
   fit,
   radius,
   onLoad,
+  onError,
 }: {
   addresses: readonly string[];
   fit: "cover" | "contain";
   radius: number;
   onLoad: (address: string) => void;
+  onError: (address: string) => void;
 }) {
   const [failed, setFailed] = useState<readonly string[]>([]);
   const uri = addresses.find((address) => !failed.includes(address));
@@ -60,9 +67,13 @@ function SharpCover({
       source={{ uri }}
       // As the stored cover's below: a medium URI's fallback never stays on disk.
       cachePolicy={uri.startsWith("content://") ? "memory" : "memory-disk"}
-      transition={loadFade(uri)}
+      // Always over an online cover.
+      transition={loadFade(uri, addresses.at(-1))}
       onLoad={() => onLoad(uri)}
-      onError={() => setFailed((before) => [...before, uri])}
+      onError={() => {
+        setFailed((before) => [...before, uri]);
+        onError(uri);
+      }}
       style={[StyleSheet.absoluteFill, { borderRadius: radius }]}
       contentFit={fit}
       accessibilityIgnoresInvertColors
@@ -83,13 +94,23 @@ export function Artwork({
   onDrawn,
   hold = false,
   timed = false,
+  waiting = false,
+  unseen = false,
 }: Props) {
   const [tertiary, fill] = useThemeColor(["tertiary", "fill"]);
   const inCapture = useInCapture();
   const pixels = PixelRatio.getPixelSizeForLayoutSize(size);
   const given = artworkUri(input, inCapture || fit === "contain" ? "original" : pixels);
-  const found = useShownCover(given, identity, pixels, retry);
-  const { uri, stored } = hold ? { uri: found.address, stored: found.address } : found;
+  const waits = waiting && !drawnLately(given);
+  const found = useShownCover(
+    waits ? undefined : given,
+    waits ? undefined : identity,
+    pixels,
+    retry,
+  );
+  const { uri, stored, failed } = hold
+    ? { uri: found.address, stored: found.address, failed: undefined }
+    : found;
   const ready = useRef(onReady);
   useLayoutEffect(() => {
     ready.current = onReady;
@@ -100,7 +121,8 @@ export function Artwork({
   }, [uri, retry]);
   // A mosaic's covers all say the same of themselves, so none is known to be the one shown before.
   const arrives = useArrival(
-    identity === undefined || identity.isMosaic ? undefined : JSON.stringify(identity),
+    // A cover that says nothing of itself is known by its address, which only waiting keeps back.
+    identity === undefined ? given : identity.isMosaic ? undefined : JSON.stringify(identity),
     uri !== undefined,
   );
   const captured = useCapturedImage(uri);
@@ -137,6 +159,7 @@ export function Artwork({
     // Under a sharper cover the stored one stays put, and the kept file loads over both.
     const under = sharper.length > 0 && stored !== undefined ? stored : uri;
     const loaded = (address: string) => {
+      rememberDrawn(address);
       if (address === uri) onReady?.(uri);
       if (uri === stored && address === (sharper[0] ?? uri)) onDrawn?.(uri);
     };
@@ -150,7 +173,8 @@ export function Artwork({
           shown?.();
           loaded(under);
         },
-        transition: fade,
+        onError: under === uri ? failed : undefined,
+        transition: unseen ? undefined : fade,
         // List rows are recycled; the key stops the previous track's artwork flashing.
         recyclingKey: coverKey,
         style: { width: size, height: size, borderRadius: radius, backgroundColor: ground },
@@ -183,11 +207,14 @@ export function Artwork({
             addresses={under === uri ? sharper : [uri, ...sharper]}
             radius={radius}
             onLoad={loaded}
+            onError={(address) => {
+              if (address === uri) failed?.();
+            }}
           />
         </View>
       );
     };
-    if (!arrives || inCapture) return pictured(fill, loadFade(under));
+    if (!arrives || inCapture) return pictured(fill, loadFade(under, found.address));
     return (
       <CoverArrival placeholder={placeholder} size={size}>
         {(fade, shown) => pictured(undefined, fade, shown)}

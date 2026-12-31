@@ -1,17 +1,15 @@
 import { largeCoverRadius, MOTION_MS, RADIUS } from "@wave/core";
-import { useRef, useState, type ComponentRef, type ReactNode } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import { Dimensions, View } from "react-native";
-import Animated, { useAnimatedStyle, type SharedValue } from "react-native-reanimated";
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
-import { FOOTNOTE_SIZE } from "@/components/textVariants";
-import { flights, type FlightCopy } from "@/motion/flight";
-import { usePartAway } from "@/motion/flightSource";
-import { usePageFlight } from "@/motion/pageFlight";
-import { useRowPage } from "@/motion/rowPage";
+import { flights } from "@/motion/flight";
+import { useFlightSource, usePartAway } from "@/motion/flightSource";
+import { motionDuration, timingConfig } from "@/motion/motionDuration";
+import { startPageFlight, usePageFlight } from "@/motion/pageFlight";
 
 import { grid } from "./grid";
 import { Mosaic } from "./Mosaic";
-import { COVER_GROWS, partedCover } from "./mosaicParting";
 import { playlistPageSubject } from "./playlistPageSubject";
 
 /** The playlist page's cover, on a screen [width] wide. */
@@ -24,54 +22,65 @@ export interface OpensPlaylist {
   readonly covers: readonly string[];
 }
 
-interface Shown {
-  readonly name: string;
-  readonly nameSize: number;
-  /** Its count, when that is what its line says. */
-  readonly count: string | undefined;
-  readonly paths: readonly string[];
-  readonly size: number;
-  readonly radius: number;
-}
+/** The page's cover has landed by this share of the way, and then takes the copy's place. */
+const COVER_LANDS = 0.8;
+/** The page's own covers coming in over the row's, once loaded. */
+const SHARPENS_MS = 160;
 
 /**
- * A row or card whose four covers part, grow and join as the page's cover (`PlaylistCoverEnd`), the
- * name and the count going under them. A playlist with its own image, or one cover, grows whole.
+ * A row or card whose cover, its four together, grows into the page's (`PlaylistCover`). Without
+ * artwork there is nothing to grow. It listens to nothing until it's tapped.
  */
 export function usePlaylistSource(
   opens: OpensPlaylist | undefined,
-  { name, nameSize, count, paths, size, radius }: Shown,
+  { paths, size, radius }: { paths: readonly string[]; size: number; radius: number },
 ) {
   const cover = useRef<ComponentRef<typeof View>>(null);
-  // Without artwork there is nothing to grow.
   const target = paths.length === 0 ? undefined : opens;
-  const { key, ...page } = useRowPage(target && playlistPageSubject(target.id), {
-    ms: MOTION_MS.mosaicToPage,
-    lead: "cover",
-    window: COVER_GROWS,
-    under: "cover",
-    name: { text: name, size: nameSize },
-    count: count === undefined ? undefined : { text: count, size: FOOTNOTE_SIZE },
-    more: (from) => {
-      const covers = target?.covers ?? paths;
-      return {
-        cover: {
-          draw: {
-            waits: true,
-            node: (copy) => <MosaicCopy {...copy} small={paths} from={size} large={covers} />,
+  const { key, from, left } = useFlightSource(target?.id);
+  const fly = () => {
+    if (target === undefined) return;
+    const side = playlistCoverSize(Dimensions.get("window").width);
+    left(
+      startPageFlight(
+        playlistPageSubject(target.id),
+        {
+          ms: MOTION_MS.mosaicToPage,
+          underChrome: true,
+          keeps: true,
+          parts: {
+            cover: {
+              draw: {
+                waits: true,
+                side,
+                // Both from the tap on: once the page mounts, nothing here gets a turn until it has
+                // landed.
+                node: ({ onDrawn }) => (
+                  <GrownMosaic
+                    small={paths}
+                    from={size}
+                    large={target.covers}
+                    size={side}
+                    onReady={onDrawn}
+                  />
+                ),
+              },
+              from: { at: from(cover), radius },
+              window: [0, COVER_LANDS],
+              dissolves: true,
+            },
           },
-          from: { at: from(cover), radius },
-          window: COVER_GROWS,
         },
-      };
-    },
-  });
-  return { ...page, cover, coverAway: usePartAway(key, "cover") };
+        "cover",
+      ),
+    );
+  };
+  return { cover, coverAway: usePartAway(key, "cover"), fly };
 }
 
 /**
- * A playlist's covers [size] wide: the [small] ones the row showed, [from] wide, grown to it, until
- * the [large] ones have loaded over them.
+ * A playlist's covers [size] wide: the [small] ones the row showed, [from] wide, grown to it, and the
+ * [large] ones fading in over them once loaded.
  */
 function GrownMosaic({
   small,
@@ -83,141 +92,35 @@ function GrownMosaic({
 }: {
   small: readonly string[];
   from: number;
-  /** Undefined while they wait their turn. */
-  large: readonly string[] | undefined;
+  large: readonly string[];
   size: number;
   radius?: number | undefined;
   /** The small ones show. */
   onReady?: (() => void) | undefined;
 }) {
-  const [sharp, setSharp] = useState(false);
+  const sharp = useSharedValue(0);
+  const sharpens = useAnimatedStyle(() => ({ opacity: sharp.get() }));
   return (
     <View style={{ width: size, height: size, borderRadius: radius, overflow: "hidden" }}>
-      {!sharp && (
-        <View
-          style={{
-            position: "absolute",
-            transformOrigin: "top left",
-            transform: [{ scale: size / from }],
-          }}
-        >
-          <Mosaic owner="small" paths={small} size={from} radius={RADIUS.none} onReady={onReady} />
-        </View>
-      )}
-      {large !== undefined && (
-        <View style={{ opacity: sharp ? 1 : 0 }}>
-          <Mosaic
-            owner="head"
-            paths={large}
-            size={size}
-            radius={RADIUS.none}
-            onReady={() => setSharp(true)}
-          />
-        </View>
-      )}
-    </View>
-  );
-}
-
-const FOUR = [0, 1, 2, 3] as const;
-const WHOLE = [0] as const;
-
-/** The mosaic on its way, in a box the flight stretches from [from] to the page's cover. */
-function MosaicCopy({
-  small,
-  from,
-  large,
-  progress,
-  onDrawn,
-}: FlightCopy & { small: readonly string[]; from: number; large: readonly string[] }) {
-  const [size] = useState(() => playlistCoverSize(Dimensions.get("window").width));
-  const places = small.length < 4 ? WHOLE : FOUR;
-  const ready = useRef(new Set<number>());
-  // The large ones wait for the small to show, so the tap doesn't pay for them.
-  const [drawn, setDrawn] = useState(false);
-  const show = (place: number) => () => {
-    ready.current.add(place);
-    if (ready.current.size < places.length) return;
-    setDrawn(true);
-    onDrawn();
-  };
-  const mosaic = (place: number) => (
-    <GrownMosaic
-      small={small}
-      from={from}
-      large={drawn ? large : undefined}
-      size={size}
-      onReady={show(place)}
-    />
-  );
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        transformOrigin: "top left",
-        transform: [{ scale: from / size }],
-      }}
-    >
-      {places === WHOLE
-        ? mosaic(0)
-        : places.map((place) => (
-            <Parted key={place} place={place} from={from} size={size} progress={progress}>
-              {mosaic(place)}
-            </Parted>
-          ))}
-    </View>
-  );
-}
-
-/** One cover of the four, cut out of the whole mosaic. */
-function Parted({
-  place,
-  from,
-  size,
-  progress,
-  children,
-}: {
-  place: number;
-  from: number;
-  size: number;
-  progress: SharedValue<number>;
-  children: ReactNode;
-}) {
-  const half = size / 2;
-  const style = useAnimatedStyle(() => {
-    const { left, top, side, corner } = partedCover(progress.get(), place, from, size);
-    const scale = side / half;
-    return {
-      borderRadius: corner / scale,
-      transform: [{ translateX: left }, { translateY: top }, { scale }],
-    };
-  });
-  return (
-    <Animated.View
-      style={[
-        {
-          position: "absolute",
-          left: 0,
-          top: 0,
-          width: half,
-          height: half,
-          overflow: "hidden",
-          transformOrigin: "top left",
-        },
-        style,
-      ]}
-    >
       <View
         style={{
           position: "absolute",
-          left: place % 2 === 0 ? 0 : -half,
-          top: place < 2 ? 0 : -half,
+          transformOrigin: "top left",
+          transform: [{ scale: size / from }],
         }}
       >
-        {children}
+        <Mosaic owner="small" paths={small} size={from} radius={RADIUS.none} onReady={onReady} />
       </View>
-    </Animated.View>
+      <Animated.View needsOffscreenAlphaCompositing style={sharpens}>
+        <Mosaic
+          owner="head"
+          paths={large}
+          size={size}
+          radius={RADIUS.none}
+          onReady={() => sharp.set(withTiming(1, timingConfig(motionDuration(SHARPENS_MS))))}
+        />
+      </Animated.View>
+    </View>
   );
 }
 

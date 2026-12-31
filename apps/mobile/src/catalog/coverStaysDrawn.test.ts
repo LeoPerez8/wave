@@ -14,7 +14,12 @@ interface NativeImage {
   key: string;
   drawn: string | undefined;
   onError: (() => void) | undefined;
-  onLoad: (() => void) | undefined;
+  onLoad: ((event?: { cacheType: string; source: { url: string } }) => void) | undefined;
+  transition: { duration: number; skipOnCacheHit?: string } | undefined;
+  /** When the last fade over this view ends: until then the view behind it is still going out. */
+  fadesUntil: number;
+  /** Whether the picture shows, its fades over. */
+  visible: boolean;
 }
 const phone = {
   images: new Set<NativeImage>(),
@@ -31,6 +36,8 @@ const phone = {
   albumCovers: new Map<string, string>(),
   /** The settled turn cover recovery waits for. */
   turn: Promise.withResolvers<void>(),
+  /** The phone's clock, in ms. */
+  now: 0,
 };
 Object.assign(globalThis, { __phone: phone });
 
@@ -42,8 +49,8 @@ const stubs = {
   "expo-image": stubModule(`
     import { createElement, useLayoutEffect, useState } from ${react};
     const phone = globalThis.__phone;
-    export const Image = ({ source: { uri }, recyclingKey: key, onError, onLoad, style }) => {
-      const [image] = useState(() => ({}));
+    export const Image = ({ source: { uri }, recyclingKey: key, onError, onLoad, style, transition }) => {
+      const [image] = useState(() => ({ fadesUntil: 0, visible: true }));
       useLayoutEffect(() => {
         phone.images.add(image);
         return () => { phone.images.delete(image); };
@@ -56,7 +63,7 @@ const stubs = {
           for (const other of phone.images)
             if (other !== image && other.drawn === uri) image.drawn = uri;
         }
-        Object.assign(image, { uri, key, onError, onLoad });
+        Object.assign(image, { uri, key, onError, onLoad, transition });
       });
       return createElement("image", { image, style });
     };
@@ -136,8 +143,14 @@ const drawn = () => Array.from(phone.images, (image) => image.drawn);
 const arrive = () => {
   for (const image of phone.images) {
     if (image.drawn === image.uri) continue;
+    // `onResourceReady`: the picture goes into the view behind. A fade sends the other view to
+    // nothing; with none the new picture is only set opaque, and a fade still running on its view
+    // takes it to nothing (expo-image 58 cancels a fade only on the view it empties).
+    const fade = image.transition?.duration ?? 0;
+    image.visible = fade > 0 || phone.now >= image.fadesUntil;
+    if (fade > 0) image.fadesUntil = phone.now + fade;
     image.drawn = image.uri;
-    image.onLoad?.();
+    image.onLoad?.({ cacheType: "none", source: { url: image.uri } });
   }
 };
 const fail = (uri: string) =>
@@ -165,6 +178,7 @@ beforeEach(() => {
   phone.broken.clear();
   phone.albumCovers.clear();
   phone.ytMusic = true;
+  phone.now += 10_000;
 });
 afterEach(async () => {
   await act(() => screen?.unmount());
@@ -580,5 +594,84 @@ test("with YT Music off a kept file shows and its online address is never asked 
   await settle();
   assert.deepEqual(phone.loads, [file("a")]);
   await fail(file("a"));
-  assert.deepEqual(phone.loads, [file("a")], "not even once the file can't load");
+  assert.ok(!phone.loads.some((uri) => uri.startsWith("http")), "nor once the file can't load");
+});
+
+for (const [view, props] of [
+  ["a song row's", { identity: { title: "One", artist: "x" }, size: 40, timed: true }],
+  ["an album page's", { size: 200 }],
+  ["a sharpened", { size: 200, sharp: true }],
+] as const)
+  test(`${view} cover stays drawn when its kept file lands while it fades in (#3358)`, async () => {
+    phone.kept.set(url("a"), file("a"));
+    await show(createElement(Artwork, { uri: url("a"), ...props }));
+    await act(() => arrive());
+    phone.now += 60;
+    await settle();
+    await act(() => arrive());
+    assert.equal(drawn().at(-1), file("a"));
+    assert.ok(
+      views().every(({ visible }) => visible),
+      "the fade it cut short doesn't take it away",
+    );
+  });
+
+test("a cover found late stays drawn when its file lands while it fades in (#3358)", async () => {
+  const identity = { title: "One", artist: "x" };
+  await show(createElement(Artwork, { uri: undefined, identity, size: 40 }));
+  await show(createElement(Artwork, { uri: url("a"), identity, size: 40 }));
+  await act(() => arrive());
+  phone.now += 60;
+  phone.kept.set(url("a"), file("a"));
+  await show(createElement(Artwork, { uri: url("a"), identity, size: 40, retry: 1 }));
+  await settle();
+  await act(() => arrive());
+  assert.deepEqual(drawn(), [file("a")]);
+  assert.ok(views().every(({ visible }) => visible));
+});
+
+test("a kept file that can't load goes back to the online cover and isn't chosen again (#3358)", async () => {
+  phone.kept.set(url("v"), file("v"));
+  phone.broken.add(file("v"));
+  const row = (key: string) =>
+    createElement(Artwork, {
+      key,
+      uri: url("v"),
+      identity: { title: "One", artist: "x" },
+      size: 40,
+      timed: true,
+    });
+  await show(row("first"));
+  await act(() => arrive());
+  await settle();
+  assert.deepEqual(
+    views().map(({ uri }) => uri),
+    [file("v")],
+  );
+  assert.deepEqual(drawn(), [url("v")], "the old picture stays while the file loads");
+  await fail(file("v"));
+  await settle();
+  assert.deepEqual(
+    views().map(({ uri }) => uri),
+    [url("v")],
+  );
+  phone.loads.length = 0;
+  await show(row("again"));
+  await settle();
+  await settle();
+  assert.deepEqual(phone.loads, [url("v")]);
+});
+
+test("an online cover's late error doesn't give up its good file (#3358)", async () => {
+  phone.kept.set(url("w"), file("w"));
+  await show(
+    createElement(Artwork, { uri: url("w"), identity: { title: "One", artist: "x" }, size: 40 }),
+  );
+  await settle();
+  await fail(file("w"));
+  await settle();
+  assert.deepEqual(
+    views().map(({ uri }) => uri),
+    [file("w")],
+  );
 });

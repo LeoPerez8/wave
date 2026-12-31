@@ -308,6 +308,11 @@ export const timingSurfaceCommitted = (id: number, ends = true): void => {
 
 /** Called in each native stack's screenListeners, including hardware and gesture pops. */
 const nativeTransitions = new Map<string, number>();
+/** What a transition's end waits for: the flight that goes with it may land after it. */
+let afterMotion = (run: () => void): void => run();
+export const endTransitionsAfter = (after: typeof afterMotion): void => {
+  afterMotion = after;
+};
 export const timingStackListeners = {
   transitionStart: (event: { target?: string; data: { closing: boolean } }): void => {
     let active = session.active();
@@ -323,7 +328,8 @@ export const timingStackListeners = {
     if (event.target === undefined) return;
     const id = nativeTransitions.get(event.target);
     nativeTransitions.delete(event.target);
-    if (id !== undefined && ![...nativeTransitions.values()].includes(id)) session.end(id);
+    if (id !== undefined && ![...nativeTransitions.values()].includes(id))
+      afterMotion(() => session.end(id));
   },
 };
 
@@ -355,9 +361,9 @@ export const timingJsBlock = session.jsBlock;
 /**
  * The transition's motion started at [atMs], the UI frame's time it started on (a worklet's
  * frame timestamp): its UI frames are counted apart from then, as its motion's ("its motion
- * missed", #1536). For a motion that waits for the screen's first frame (a tab's slide).
+ * missed", #1536). For a motion that waits for the screen's first frame (a held row's menu).
  */
-export const timingMotionStarted = (id: number, atMs: number): void => {
+const timingMotionStarted = (id: number, atMs: number): void => {
   try {
     WaveAppLog?.markTimingFrames?.(id, atMs);
   } catch {

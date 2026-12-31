@@ -12,10 +12,12 @@ import { useEffect, useState } from "react";
 import { Image, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { PlainText } from "@/components/Text";
+import { StagedSections } from "@/components/StagedSections";
 import { titleLine } from "@/components/textVariants";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { CELL, grid } from "@/catalog/grid";
 import { scheduleWhenFree } from "@/lib/backgroundWorkTurns";
+import { useTransitionOver } from "@/lib/useTransitionOver";
 import { openRecap } from "@/library/routes";
 import { useLocalisation } from "@/localisation/localisation";
 import { Press } from "@/motion/Press";
@@ -109,7 +111,6 @@ function FieldCrop({
  */
 export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismiss: () => void }) {
   const { strings } = useLocalisation();
-  const sizes = useDrawnTextSizes();
   const { fontScale } = useWindowDimensions();
   const { ink } = useRecapTint(recapEntryField(period.kind));
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -121,19 +122,12 @@ export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismis
     words: (
       <View style={{ flex: 1, justifyContent: "flex-end", padding: CELL * 2 }}>
         <ReadyLine period={period} ink={ink} />
-        {/* The headline's own room: its copy is on its way to the poster. */}
-        <PlainText
-          numberOfLines={1}
-          className="font-sans text-index text-on-recap"
-          style={[titleLine("index", sizes), { opacity: 0, marginTop: CELL / 2 }]}
-        >
-          {headline}
-        </PlainText>
+        <Headline ink={ink}>{headline}</Headline>
         <CardFoot rest={rest.join(" ")} ink={ink} />
       </View>
     ),
   };
-  const { card, title, away, fly } = useRecapFlight(period, headline, ink, face);
+  const { card, away, fly } = useRecapFlight(period, face);
   useEffect(() => scheduleWhenFree(() => prepareRecap(period), "Recap ahead of its tap"), [period]);
   const open = () => {
     fly();
@@ -167,25 +161,25 @@ export function RecapCard({ period, onDismiss }: { period: RecapPeriod; onDismis
       >
         {face.art}
         <ReadyLine period={period} ink={ink} />
-        <View
-          ref={title}
-          collapsable={false}
-          className="self-start"
-          style={{ marginTop: CELL / 2 }}
-        >
-          <PlainText
-            numberOfLines={1}
-            adjustsFontSizeToFit
-            minimumFontScale={0.6}
-            className="font-sans text-index font-bold text-on-recap"
-            style={[titleLine("index", sizes), { color: ink, letterSpacing: -1 }]}
-          >
-            {headline}
-          </PlainText>
-        </View>
+        <Headline ink={ink}>{headline}</Headline>
         <CardFoot rest={rest.join(" ")} ink={ink} />
       </Press>
     </View>
+  );
+}
+
+function Headline({ ink, children }: { ink: string; children: string }) {
+  const sizes = useDrawnTextSizes();
+  return (
+    <PlainText
+      numberOfLines={1}
+      adjustsFontSizeToFit
+      minimumFontScale={0.6}
+      className="self-start font-sans text-index font-bold text-on-recap"
+      style={[titleLine("index", sizes), { color: ink, letterSpacing: -1, marginTop: CELL / 2 }]}
+    >
+      {children}
+    </PlainText>
   );
 }
 
@@ -232,10 +226,11 @@ function CardFoot({ rest, ink }: { rest: string; ink: string }) {
  * Stats' Recaps row: a tile for every Recap, newest first (each year ahead of
  * its months), scrolling sideways to the screen's edges. Each tile crops its
  * field: a year's spans two columns, a month's is square. Tapping one plays its
- * stories.
+ * stories. The page comes with the tiles in sight, and the others follow it.
  */
 export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  const arrived = useTransitionOver();
   // Keep full month names readable as system type grows, on the catalog's cell grid.
   const side = Math.ceil((TILE * Math.max(1, fontScale)) / CELL) * CELL;
   return (
@@ -245,9 +240,17 @@ export function RecapsRow({ recaps }: { recaps: readonly RecapPeriod[] }) {
       style={{ marginHorizontal: -grid.margin }}
       contentContainerStyle={{ paddingHorizontal: grid.margin, gap: TILE_GAP }}
     >
-      {recaps.map((period) => (
-        <RecapTile key={recapId(period)} period={period} side={side} />
-      ))}
+      <StagedSections
+        name="RecapsRow"
+        estimate={side}
+        gap={TILE_GAP}
+        viewport={width}
+        waitFor={arrived}
+      >
+        {recaps.map((period) => (
+          <RecapTile key={recapId(period)} period={period} side={side} />
+        ))}
+      </StagedSections>
     </ScrollView>
   );
 }

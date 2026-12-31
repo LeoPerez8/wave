@@ -320,6 +320,7 @@ export type { CoverTouch } from "./coverViewer.ts";
 export {
   PROGRESS_BAR,
   progressBarAtRest,
+  progressBarOnPixels,
   progressBarPaths,
   progressBarRestMs,
   progressBarShape,
@@ -5125,6 +5126,7 @@ export {
   artistTabBarPinned,
   artistTabOpening,
   chooseArtistTab,
+  artistTabScroll,
   artistTabsMinHeight,
   settleArtistTabSwipe,
 } from "./artistTabPager.ts";

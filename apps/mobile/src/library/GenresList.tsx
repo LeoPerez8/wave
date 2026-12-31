@@ -27,8 +27,8 @@ import { useScreenContent } from "@/lib/screenTiming";
 import { useListScroll } from "@/lib/useListScroll";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useLocalisation } from "@/localisation/localisation";
+import Animated from "react-native-reanimated";
 import { heldAnimatedListScroll } from "@/motion/HeldScrollLock";
-import { PartingRow, PartingRows } from "@/motion/PartingRows";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import { openGenreActions } from "@/playback/ActionsMenu";
 import type { ActionItems, GenreItem } from "@/playback/actionTargets";
@@ -159,10 +159,10 @@ export function GenresList({ empty }: { empty: string }) {
     [selection, fontScale, arrivalOf],
   );
   const renderItem = useCallback(
-    ({ item: row, index }: { item: Row; index: number }) => {
+    ({ item: row }: { item: Row }) => {
       if (row.kind === "play")
         return (
-          <PartingRow index={index} style={[{ marginRight: inset }, arrivalOf(row.key)]}>
+          <Animated.View style={[{ marginRight: inset }, arrivalOf(row.key)]}>
             <SplitFade flight={split.flightOf(row.family)}>
               <View style={{ height: FAMILY_PLAY.height, paddingLeft: FAMILY_PLAY.paddingLeft }}>
                 <PlayShuffle
@@ -171,16 +171,15 @@ export function GenresList({ empty }: { empty: string }) {
                 />
               </View>
             </SplitFade>
-          </PartingRow>
+          </Animated.View>
         );
       if (row.kind === "family") {
         const { family } = row;
         const item = familyItem(family);
         return (
-          <PartingRow index={index} style={[{ marginRight: inset }, arrivalOf(row.key)]}>
+          <Animated.View style={[{ marginRight: inset }, arrivalOf(row.key)]}>
             <FamilyPlace split={split} family={family.key}>
               <GenreBarRow
-                opens={"genres" in item ? undefined : item.id}
                 name={family.name}
                 line={row.line}
                 trackCount={family.trackCount}
@@ -201,7 +200,7 @@ export function GenresList({ empty }: { empty: string }) {
                 )}
               />
             </FamilyPlace>
-          </PartingRow>
+          </Animated.View>
         );
       }
       const { genre } = row;
@@ -219,7 +218,7 @@ export function GenresList({ empty }: { empty: string }) {
         ),
       };
       return (
-        <PartingRow index={index} style={[{ marginRight: inset }, arrivalOf(row.key)]}>
+        <Animated.View style={[{ marginRight: inset }, arrivalOf(row.key)]}>
           {row.kind === "familyGenre" ? (
             <SplitGenreRow
               {...bar}
@@ -230,7 +229,7 @@ export function GenresList({ empty }: { empty: string }) {
           ) : (
             <GenreBarRow {...bar} height={rowHeight(row, fontScale)} />
           )}
-        </PartingRow>
+        </Animated.View>
       );
     },
     [inset, fontScale, selection, toggle, split, arrivalOf],
@@ -266,34 +265,32 @@ export function GenresList({ empty }: { empty: string }) {
       <ListOrNothing empty={stored.length === 0 ? empty : null}>
         <FindFrame find={find} of="genres">
           <View collapsable={false} className="flex-1">
-            <PartingRows>
-              <AnimatedLegendList
-                {...legendProps}
-                keyboardShouldPersistTaps="handled"
-                keyboardDismissMode="on-drag"
-                onScrollBeginDrag={split.drop}
-                renderScrollComponent={heldAnimatedListScroll}
-                ref={list}
-                className="flex-1"
-                data={rows}
-                keyExtractor={rowKey}
-                getItemType={rowType}
-                renderItem={renderItem}
-                extraData={rowState}
-                itemLayoutAnimation={moveRow}
-                estimatedItemSize={genreRowHeight(fontScale, true)}
-                getFixedItemSize={(row: Row) => rowHeight(row, fontScale)}
-                recycleItems
-                contentContainerStyle={{
-                  paddingLeft: grid.margin,
-                  paddingRight: grid.margin,
-                  paddingBottom: bottomInset,
-                  minHeight: find.minHeight,
-                }}
-                initialScrollOffset={find.initialScrollOffset}
-                ListHeaderComponent={<ListTop find={find} of="genres" spine={spine} head={head} />}
-              />
-            </PartingRows>
+            <AnimatedLegendList
+              {...legendProps}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              onScrollBeginDrag={split.drop}
+              renderScrollComponent={heldAnimatedListScroll}
+              ref={list}
+              className="flex-1"
+              data={rows}
+              keyExtractor={rowKey}
+              getItemType={rowType}
+              renderItem={renderItem}
+              extraData={rowState}
+              itemLayoutAnimation={moveRow}
+              estimatedItemSize={genreRowHeight(fontScale, true)}
+              getFixedItemSize={(row: Row) => rowHeight(row, fontScale)}
+              recycleItems
+              contentContainerStyle={{
+                paddingLeft: grid.margin,
+                paddingRight: grid.margin,
+                paddingBottom: bottomInset,
+                minHeight: find.minHeight,
+              }}
+              initialScrollOffset={find.initialScrollOffset}
+              ListHeaderComponent={<ListTop find={find} of="genres" spine={spine} head={head} />}
+            />
           </View>
           <ListSpine spine={find.found === null ? spine : undefined} />
         </FindFrame>

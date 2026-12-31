@@ -85,10 +85,13 @@ const showHome = (visible: boolean): void => {
   inView = visible;
   for (const listener of sightListeners) listener(visible);
 };
-Object.assign(statsHooksTest, {
-  sight,
-  recaps: () => [{ kind: "year", year: 2026 }],
-});
+/** The Recaps known, and whether the last switch or push has settled. */
+let recaps = [{ kind: "year", year: 2026 }];
+let settled = true;
+const recapListeners = new Set<() => void>();
+const settledListeners = new Set<() => void>();
+Object.assign(statsHooksTest, { sight, recaps: () => recaps, settled: () => settled });
+Object.assign(statsHooksTest, { recapListeners, settledListeners });
 Object.assign(globalThis, { __statsHooksTest: statsHooksTest });
 
 const react = JSON.stringify(import.meta.resolve("react"));
@@ -106,6 +109,11 @@ const builds = await reactCompilerBuilds<Hooks>(new URL("./hooks.ts", import.met
   ),
   "react-native": stubModule(
     `export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };`,
+  ),
+  "@/lib/backgroundWork": stubModule(
+    `const t = globalThis.__statsHooksTest;
+       export const settledOrAway = { settled: () => t.settled(), subscribe: (listener) => {
+         t.settledListeners.add(listener); return () => t.settledListeners.delete(listener); } };`,
   ),
   "@/library/runtime": stubModule(
     `import * as Effect from ${JSON.stringify(import.meta.resolve("effect/Effect"))};
@@ -140,7 +148,10 @@ const builds = await reactCompilerBuilds<Hooks>(new URL("./hooks.ts", import.met
   ),
   "./dismissedRecaps": stubModule(`export const getDismissedRecaps = () => [];`),
   "./recapAvailabilityLive": stubModule(
-    `export const knownRecaps = () => globalThis.__statsHooksTest.recaps();
+    `const t = globalThis.__statsHooksTest;
+       export const knownRecaps = () => t.recaps();
+       export const onKnownRecaps = (listener) => {
+         t.recapListeners.add(listener); return () => t.recapListeners.delete(listener); };
        export const useRecapAvailability = () => { throw Error("Home started discovery"); };`,
   ),
 });
@@ -414,6 +425,52 @@ for (const [build, hooks] of Object.entries(builds)) {
       assert.equal(renders, drawn);
       assert.equal(announced, first);
     } finally {
+      showHome(true);
+      await act(() => renderer?.unmount());
+    }
+  });
+
+  // Taken as Home came back, the card arrived over a Home already on screen and pushed it (#3358).
+  test(`${build}: a Recap found while Home is hidden is in place before Home shows again`, async () => {
+    const drawn: unknown[] = [];
+    const Home = () => {
+      drawn.push(hooks.useRecapToAnnounce());
+      return null;
+    };
+    const found = { kind: "year", year: 2026 };
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      recaps = [];
+      await act(() => {
+        renderer = create(createElement(Home));
+      });
+      recaps = [found];
+      await act(() => {
+        for (const changed of recapListeners) changed();
+      });
+      assert.equal(drawn.at(-1), null, "nothing moves while Home is in sight");
+      settled = false;
+      await act(() => showHome(false));
+      assert.equal(drawn.at(-1), null, "nor while Home is still leaving");
+      settled = true;
+      await act(() => {
+        for (const changed of settledListeners) changed();
+      });
+      assert.deepEqual(drawn.at(-1), found);
+
+      recaps = [{ kind: "year", year: 2027 }, found];
+      await act(() => {
+        for (const changed of recapListeners) changed();
+      });
+      assert.deepEqual(drawn.at(-1), { kind: "year", year: 2027 }, "found with Home hidden");
+
+      recaps = [];
+      const before = drawn.length;
+      await act(() => showHome(true));
+      assert.equal(drawn.length, before, "the return itself draws nothing");
+    } finally {
+      recaps = [found];
+      settled = true;
       showHome(true);
       await act(() => renderer?.unmount());
     }

@@ -11,7 +11,6 @@ import { HiddenSkeletonBox, HiddenSkeletonLine, PlayShuffleSkeleton } from "@/ca
 import { CompactTitleMark } from "@/components/CompactTitle";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
-import { CATALOG_SIZE, TITLE1_SIZE } from "@/components/textVariants";
 import { useLocalisation } from "@/localisation/localisation";
 import { Crossfade } from "@/motion/Crossfade";
 import { FlightEnd } from "@/motion/FlightLayer";
@@ -19,7 +18,6 @@ import { headInSight } from "@/motion/measureRect";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { usePageFlight } from "@/motion/pageFlight";
 import { Press } from "@/motion/Press";
-import { CountEnd, TitleEnd } from "@/motion/rowPage";
 
 /** A playlist's cover: its songs' mosaic (a Library playlist's) or its own artwork. */
 export type PlaylistHeadCover =
@@ -95,7 +93,7 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
   );
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
-      <Crossfade swapKey={cover === undefined ? "loading" : "cover"}>
+      <Crossfade opaque swapKey={cover === undefined ? "loading" : "cover"}>
         {onCoverPress === undefined ? (
           picture
         ) : (
@@ -117,11 +115,9 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
             <HiddenSkeletonLine lineHeight={34} width="70%" />
           ) : (
             <CompactTitleMark>
-              <TitleEnd title={title} size={TITLE1_SIZE}>
-                <Text verbatim variant="title1" accessibilityRole="header">
-                  {title}
-                </Text>
-              </TitleEnd>
+              <Text verbatim variant="title1" accessibilityRole="header">
+                {title}
+              </Text>
             </CompactTitleMark>
           )}
         </Crossfade>
@@ -139,13 +135,11 @@ export function PlaylistHead({ model }: { model: PlaylistHeadModel }) {
               </View>
             ) : (
               <LineWithActions actions={menu}>
-                <CountEnd line={model.furniture} size={CATALOG_SIZE} dissolves>
-                  <MotionSwap swapKey={model.furniture}>
-                    <Text variant="catalog" tone="secondary" tabular>
-                      {model.furniture}
-                    </Text>
-                  </MotionSwap>
-                </CountEnd>
+                <MotionSwap swapKey={model.furniture}>
+                  <Text variant="catalog" tone="secondary" tabular>
+                    {model.furniture}
+                  </Text>
+                </MotionSwap>
               </LineWithActions>
             )}
           </Crossfade>

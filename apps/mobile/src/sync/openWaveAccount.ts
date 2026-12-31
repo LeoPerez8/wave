@@ -1,5 +1,4 @@
-import { router } from "expo-router";
-
+import { router } from "@/lib/timingRouter";
 import { closeNowPlaying } from "@/nowPlaying/sheet";
 
 /**

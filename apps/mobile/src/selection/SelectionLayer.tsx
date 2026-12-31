@@ -1,19 +1,13 @@
-import { MOTION_MS } from "@wave/core";
 import { useIsFocused } from "expo-router";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Animated, {
-  Easing,
-  interpolate,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import Animated, { interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { useReducedMotion } from "@/motion/motionDuration";
 import { forgetLastSelection, useIsSelecting } from "@/selection/selection";
 import { SelectionChrome } from "@/selection/SelectionChrome";
 
-import { SelectionTravelContext, TRAVEL } from "./selectionTravel";
+import { GlassTakenContext, SelectionTravelContext, TRAVEL } from "./selectionTravel";
+import { travelTo } from "./travelTo";
 
 const HIDDEN = {
   pointerEvents: "none",
@@ -23,7 +17,8 @@ const SHOWN = { pointerEvents: "box-none", importantForAccessibility: "auto" } a
 
 /**
  * Trades the floating controls for the selection's, and back along the same path from wherever it
- * was. The navigator and its list stay mounted underneath.
+ * was. The bar's glass stands in its place throughout; what is on it fades and rises. The navigator
+ * and its list stay mounted underneath.
  */
 export function SelectionLayer({
   backdropId,
@@ -42,10 +37,13 @@ export function SelectionLayer({
   const travelling = moves && (state.selecting === selecting ? state.travelling : true);
 
   const last = useRef(selecting);
+  // The tabs' layer lies covered under Library's, whose heading still shows the ended selection.
+  const moved = useRef(false);
   useLayoutEffect(() => {
     const target = selecting ? 1 : 0;
     const land = () => {
-      if (!selecting) forgetLastSelection();
+      if (!selecting && (focused || moved.current)) forgetLastSelection();
+      moved.current = false;
       setState((current) =>
         current.selecting === selecting && current.travelling
           ? { selecting, travelling: false }
@@ -56,17 +54,20 @@ export function SelectionLayer({
     last.current = selecting;
     if (!moves) {
       progress.set(target);
-      // Also what was still on its way as the screen was covered: its timer is gone.
+      // Also what was still on its way as the screen was covered: its landing is called off.
       land();
       return;
     }
     if (!changed) return;
-    // The way back from half way takes half the time.
-    const duration = motionDuration(MOTION_MS.artworkSwap) * Math.abs(target - progress.get());
-    progress.set(withTiming(target, { ...timingConfig(duration), easing: Easing.linear }));
-    const timer = setTimeout(land, duration);
-    return () => clearTimeout(timer);
-  }, [selecting, moves, progress]);
+    moved.current = true;
+    let current = true;
+    travelTo(progress, target, () => {
+      if (current) land();
+    });
+    return () => {
+      current = false;
+    };
+  }, [selecting, moves, focused, progress]);
 
   const travel = useMemo(() => ({ progress, leaving: !selecting }), [progress, selecting]);
   const navigation = useAnimatedStyle(() => ({
@@ -92,7 +93,7 @@ export function SelectionLayer({
           {...(selecting ? HIDDEN : SHOWN)}
           style={navigation}
         >
-          {children}
+          <GlassTakenContext value={selecting || travelling}>{children}</GlassTakenContext>
         </Animated.View>
       )}
     </>

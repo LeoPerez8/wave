@@ -22,10 +22,10 @@ import { activeTiming, continueTiming, timingCommitting, timingRouteCommitted } 
 import { makeExternalStore } from "@wave/client/externalStore";
 import { noteScreen } from "@/log/appLog";
 import { artistPageSubject } from "@/catalog/artistHero";
-import { landOnOpenPage, withFlight } from "@/motion/pageFlight";
+import { landOnOpenPage, opensUnseen, withFlight } from "@/motion/pageFlight";
 import { albumPageSubject, PLAYING_ALBUM } from "@/nowPlaying/albumFlight";
-import { genrePageSubject } from "@/catalog/genrePage";
 import { playlistPageSubject } from "@/catalog/playlistPageSubject";
+import { readAhead } from "./readAhead";
 import { prefetchOnRest } from "@/lib/prefetchOnRest";
 import { revealNowPlayingLink } from "@/nowPlaying/sheet";
 
@@ -121,11 +121,18 @@ const noteOpening = <S extends DetailScreen>(
 
 /**
  * Pushes [href], or nothing when its page is [underneath] already: a link from Now Playing to it
- * only uncovers it, rather than stacking it again (#2894).
+ * only uncovers it, rather than stacking it again (#2894). [noting] what the page reads as it
+ * mounts happens only if it opens: one on its way, still unseen, has yet to read its own.
  */
-export const pushOrUncover = (href: Href, underneath: boolean): void => {
+export const pushOrUncover = (
+  href: string,
+  underneath: boolean,
+  noting: () => void = () => {},
+): void => {
+  if (opensUnseen(href)) return;
+  noting();
   if (underneath) revealNowPlayingLink(activeTiming()?.id);
-  else router.push(href);
+  else router.push(href as Href);
 };
 
 /**
@@ -141,13 +148,15 @@ const open = <S extends DetailScreen>(
   query = "",
   again = false,
 ): void => {
-  if (screen === "album" && /\/artist\//.test(currentRoute.get().pathname)) {
-    continueTiming("albumLink", detailPath(currentRoute.get().pathname, screen, id));
-  }
-  noteOpening(screen, known);
   pushOrUncover(
-    detailHref(screen, id, query) as Href,
+    detailHref(screen, id, query),
     !again && isDetailPath(currentPath(), screen, id),
+    () => {
+      if (screen === "album" && /\/artist\//.test(currentRoute.get().pathname)) {
+        continueTiming("albumLink", detailPath(currentRoute.get().pathname, screen, id));
+      }
+      noteOpening(screen, known);
+    },
   );
 };
 
@@ -197,12 +206,15 @@ export const openAlbum = (id: number, known?: AlbumRow | null, from?: DetailOpen
  * them (Core's `ytArtistSectionAsks`); otherwise it opens on Library and waits
  * for Online to be picked.
  */
-export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOpening): void =>
+export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOpening): void => {
+  readAhead("artist", id);
   open("artist", id, known, withFlight(integratedQuery(from), artistPageSubject(id)));
-export const openGenre = (id: number, known?: GenreRow | null): void =>
-  open("genre", id, known, withFlight("", genrePageSubject(id)));
-export const openPlaylist = (id: number, known?: PlaylistRow | null): void =>
+};
+export const openGenre = (id: number, known?: GenreRow | null): void => open("genre", id, known);
+export const openPlaylist = (id: number, known?: PlaylistRow | null): void => {
+  readAhead("playlist", id);
   open("playlist", id, known, withFlight("", playlistPageSubject(id)));
+};
 
 /** The playlist [id] in place of the screen showing: an accepted invite's preview becomes it. */
 export const replaceWithPlaylist = (id: number): void => {
@@ -255,12 +267,8 @@ export const useKnownRow = <S extends DetailScreen>(
 
 /** Stats, on [period] or the one it opens on; a Library stack screen so the mini player stays. */
 const statsHref = "/library/stats" as const;
-export const openStats = (period?: StatsPeriod): void => {
-  const query = period === undefined ? "" : `?period=${period}`;
-  router.push(`${statsHref}${withFlight(query, STATS_SUBJECT)}` as typeof statsHref);
-};
-/** What the flight from Home's week is called (`motion/pageFlight.ts`). */
-export const STATS_SUBJECT = "stats";
+export const openStats = (period?: StatsPeriod): void =>
+  router.push(period === undefined ? statsHref : `${statsHref}?period=${period}`);
 
 /** Stats › Songs. Not `/songs`, which is the song ranking's See all. */
 const statsSongsHref = "/library/stats/song-lists" as const;
@@ -287,13 +295,8 @@ export const openStatsDiscovery = (): void => router.push("/library/stats/discov
 /** Stats' Taste and Library page, its songs never played, and a decade's, by its first year. */
 export const openStatsTaste = (): void => router.push("/library/stats/taste");
 export const openStatsNeverPlayed = (): void => router.push("/library/stats/never-played");
-/** [songs] is how many it lists, for their places before they are read. */
-export const openStatsDecade = (decade: number, songs: number): void =>
-  router.push(
-    `/library/stats/decade/${decade}${withFlight(`?songs=${songs}`, statsDecadeSubject(decade))}` as `/library/stats/decade/${number}`,
-  );
-/** What the flight from a decade's bar to its page is called. */
-export const statsDecadeSubject = (decade: number): string => `stats-decade:${decade}`;
+export const openStatsDecade = (decade: number): void =>
+  router.push(`/library/stats/decade/${decade}`);
 
 /** A song as its stats page is opened: how its plays are found, and its names for the first frame. */
 export interface StatsOfSong {
@@ -308,11 +311,7 @@ export const readStatsOfSong = (param: string): StatsOfSong => JSON.parse(param)
 
 /** Listening History, opened at the play [id] (Go to this moment). */
 export const openHistoryAt = (id: number): void =>
-  router.push(
-    `/settings/history${withFlight(`?at=${id}`, historySubject(id))}` as "/settings/history",
-  );
-/** What the flight from a day to its play [id] in Listening History is called. */
-export const historySubject = (id: number): string => `history:${id}`;
+  router.push({ pathname: "/settings/history", params: { at: String(id) } });
 
 /** Changes the visible History month without adding another History screen to Back's stack. */
 export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMonth): void =>
@@ -323,11 +322,7 @@ export const openHistoryMonthAt = ({ start, latestPlayId }: ListeningHistoryMont
 
 /** A genre family's page, for the period selected on Stats (read back with Core's `statsGenreRoute`). */
 export const openStatsGenre = (family: string, period: StatsPeriod): void =>
-  router.push(
-    `/library/stats/genre/${encodeURIComponent(family)}${withFlight(`?period=${period}`, statsGenreSubject(family))}`,
-  );
-/** What a flight to a genre family's page is called (`motion/pageFlight.ts`). */
-export const statsGenreSubject = (family: string): string => `stats-genre:${family}`;
+  router.push(`/library/stats/genre/${encodeURIComponent(family)}?period=${period}`);
 
 /** A Recap's stories, full screen over everything (read back with Core's `parseRecapId`). */
 const recapHref = (period: RecapPeriod) => `/recap/${recapId(period)}` as const;

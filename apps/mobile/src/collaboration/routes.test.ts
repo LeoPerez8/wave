@@ -13,7 +13,7 @@ Object.assign(globalThis, { __collaborationRoutes: app });
 const [{ leaveCollaboration, openCollaboration }] = await loadWithStubs<
   [typeof import("./routes.ts")]
 >([import.meta.resolve("./routes.ts")], {
-  "expo-router": stubModule(`
+  "@/lib/timingRouter": stubModule(`
     const app = globalThis.__collaborationRoutes;
     export const router = { push: (href) => app.pushed.push(href), back: () => app.backs++ };
   `),

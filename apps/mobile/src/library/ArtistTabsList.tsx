@@ -1,6 +1,7 @@
 import {
   ICON,
   artistTabItems,
+  artistTabScroll,
   artistTabsMinHeight,
   chooseArtistTab,
   discoverTrackId,
@@ -28,15 +29,18 @@ import {
   type ReactNode,
 } from "react";
 import { useWindowDimensions, View } from "react-native";
+import Animated from "react-native-reanimated";
 
 import IconChevronRight from "@tabler/icons-react-native/IconChevronRight";
 import IconChevronDown from "@tabler/icons-react-native/IconChevronDown";
+import { useFlightRows } from "@/catalog/albumOpening";
+import { heroPhoto } from "@/catalog/artistHero";
 import { Hairline } from "@/catalog/Hairline";
 import { TextButton } from "@/components/TextButton";
 import { Text } from "@/components/Text";
 import { TitleHead, titleHeadHeight } from "@/catalog/TitleHead";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
-import { CELL, grid } from "@/catalog/grid";
+import { CELL, FOOTNOTE_LINE, grid, twoLineRowHeight } from "@/catalog/grid";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { useChromeInset } from "@/chrome/chrome";
 import { CompactTitleHead, useCompactTitleList } from "@/components/CompactTitle";
@@ -65,6 +69,9 @@ import { occurrenceKeys } from "@/songs/songRowState";
 import { SongList } from "@/songs/SongList";
 import type { SongListEntry } from "@/songs/songListSources";
 import { useLocalisation } from "@/localisation/localisation";
+import type { Arrival } from "@/motion/lateContent";
+import { useReducedMotion } from "@/motion/motionDuration";
+import { usePageFlight } from "@/motion/pageFlight";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import { YtReleaseCard } from "@/ytmusic/YtArtistSection";
 import type { AlbumRow, ArtistRow, SongRow } from "@wave/client";
@@ -84,7 +91,13 @@ import {
 } from "./ArtistTabs";
 import { ArtistTabSwipe } from "./ArtistTabSwipe";
 import { useFavoriteWithoutFileVideos } from "./favorites";
-import { entryText, FindField, NoMatch, useFindInLegendList } from "./FindInPlaylist";
+import {
+  entryText,
+  FIND_FIELD_HEIGHT,
+  FindField,
+  NoMatch,
+  useFindInLegendList,
+} from "./FindInPlaylist";
 import { LibraryAlbumCard } from "./LibraryAlbumCard";
 import { discographyCardDetail, ytDiscographyKind } from "./discographyCardDetail";
 import { openAlbum, openArtistSongs } from "./routes";
@@ -160,8 +173,13 @@ export function useArtistInLibrary<S extends ArtistPageSong>(
 
 type Similar = SimilarArtistLink<ArtistRow>;
 
-/** An entry of the open tab's list (Core's `artistTabItems`). */
-type Item<S extends ArtistPageSong> = ArtistTabItem<S, Similar, YtArtistAbout, AlbumCell>;
+/**
+ * An entry of the open tab's list (Core's `artistTabItems`), or the page's quiet line after
+ * Popular's. As a row it changes in the same commit as the songs over it: Legend List draws its own
+ * footer a commit before its rows, which put the line over them (#3358).
+ */
+type Item<S extends ArtistPageSong> =
+  ArtistTabItem<S, Similar, YtArtistAbout, AlbumCell> | { readonly type: "footer" };
 
 /** What the page knows for Core's `artistTabItems`; the tab, its kind pill and Find are the list's. */
 export type ArtistTabsKnown<S extends ArtistPageSong> = Omit<
@@ -181,6 +199,14 @@ const shelfRowHeight = (fontScale: number): number =>
   CELL * 1.5 +
   Math.ceil(((22 + 18) * Math.max(1, fontScale)) / CELL) * CELL +
   SHELF_GAP;
+
+/** The head's tab bar: its tabs' touch target and the gap under them. */
+const ARTIST_TAB_BAR = CELL * 6.5;
+/** The least the slots that measure themselves on Home take: their link's target, then their lines. */
+const LEAST_SLOT: { readonly [type: string]: number | undefined } = {
+  librarySummary: CELL * 2 + CELL * 6 + FOOTNOTE_LINE,
+  find: CELL * 6 + CELL * 3 + FIND_FIELD_HEIGHT,
+};
 
 const cellKey = (cell: AlbumCell): string =>
   cell.kind === "library" ? `album-${cell.album.id}` : `yt-${cell.album.browseId}`;
@@ -317,6 +343,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   target,
   sortable = true,
   rankedPopular = false,
+  reading = false,
+  arrival,
 }: {
   known: ArtistTabsKnown<S>;
   /** The page's head over the tab bar, given the list Play and Shuffle play in the open tab. */
@@ -340,6 +368,9 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   sortable?: boolean;
   /** Whether Popular's rows lead with their rank before the cover, as its skeletons then do. */
   rankedPopular?: boolean;
+  /** Whether the page is still being read: what comes lands together, with [arrival]. */
+  reading?: boolean;
+  arrival?: Arrival | undefined;
 }) {
   const { strings } = useLocalisation();
   const list = useRef<LegendListRef>(null);
@@ -378,15 +409,14 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     [tabInput, found, pageCount],
   );
   const { tab, play } = view;
+  const hasFooter = tab === "popular" && popularFooter !== null;
   // Keep the measured shows cell in About even while empty. Only the real
   // result decides whether About itself belongs in the tab bar.
-  const items = useMemo(
-    () =>
-      tab === "about" && !tabInput.shows
-        ? artistTabItems({ ...tabInput, found, pageCount, shows: true }).items
-        : view.items,
-    [tab, tabInput, found, pageCount, view.items],
-  );
+  const items = useMemo((): readonly Item<S>[] => {
+    if (tab === "about" && !tabInput.shows)
+      return artistTabItems({ ...tabInput, found, pageCount, shows: true }).items;
+    return hasFooter ? [...view.items, { type: "footer" }] : view.items;
+  }, [tab, tabInput, found, pageCount, view.items, hasFooter]);
   // Songs key by id, a real duplicate by its occurrence, never by place.
   const songKeys = useMemo(() => occurrenceKeys(play, discoverTrackId), [play]);
   const itemKey = useCallback(
@@ -407,9 +437,20 @@ export function ArtistTabsList<S extends ArtistPageSong>({
   );
   // Selection is over the open tab's items: its covers, its Your albums or its songs, in its order.
   const selectable = useMemo(() => selectableItems(items, yourAlbums), [items, yourAlbums]);
+  // The albums over Find stay in sight, but Select All takes only the songs found.
+  const shown = useMemo(
+    () =>
+      found === null
+        ? selectable
+        : selectableItems(
+            items.filter(({ type }) => type === "song"),
+            [],
+          ),
+    [selectable, items, found],
+  );
   // Find or a kind pill hides checked items without unchecking them, and the actions still take them.
   const lookup = useKeptItems(selectable, mixedItemKey);
-  const page = useListSelection({ items: selectable, keyOf: mixedItemKey, target, lookup });
+  const page = useListSelection({ items: shown, keyOf: mixedItemKey, target, lookup });
   const { end: endSelection } = page;
   const { query, clear: clearFind } = findInArtist;
   // Another tab (a tap on the bar, pinned or not, or a swipe) opens with Find empty and ends a
@@ -430,11 +471,35 @@ export function ArtistTabsList<S extends ArtistPageSong>({
     },
     [tab, query, endSelection, clearFind, scroll, barTop, headerHeight],
   );
+  // How far into the tab the Find row starts, once its field was focused in this tab.
+  const [findTop, setFindTop] = useState(0);
+  const reducedMotion = useReducedMotion();
+  // The keyboard would cover the field: its row goes right under the pinned tabs, where it stays
+  // while it's typed in and cleared.
+  const { onFocusChange } = findInArtist;
+  const onFindFocus = useCallback(
+    (focused: boolean) => {
+      onFocusChange(focused);
+      const under = list.current?.getState().positionByKey("find");
+      if (!focused || songsOnly || under === undefined) return;
+      const y = artistTabScroll({ barTop, headerHeight }, under);
+      if (y === null) return;
+      setFindTop(under);
+      // Once the list is tall enough. Legend List's own scroll stops at the end of its rows.
+      requestAnimationFrame(() => scrollRef.current?.scrollTo({ y, animated: !reducedMotion }));
+    },
+    [onFocusChange, songsOnly, barTop, headerHeight, scrollRef, reducedMotion],
+  );
+  const findField = useMemo(
+    () => ({ ...findInArtist, onFocusChange: onFindFocus }),
+    [findInArtist, onFindFocus],
+  );
   // The tab shown changing by itself (the one chosen left the bar) empties Find too, before paint.
   const shownTab = useRef(tab);
   useLayoutEffect(() => {
     if (shownTab.current === tab) return;
     shownTab.current = tab;
+    setFindTop(0);
     clearFind();
   }, [tab, clearFind]);
   // The Songs page has no covers to check, so there a drag-select's step leaves the slots, and with
@@ -550,7 +615,7 @@ export function ArtistTabsList<S extends ArtistPageSong>({
                 style={{ paddingTop: CELL * 2, paddingBottom: CELL, gap: CELL }}
               >
                 <View className="flex-1">
-                  <FindField find={findInArtist} of="artist" />
+                  <FindField find={findField} of="artist" />
                 </View>
                 {sortable && <SongSortButton kind="artist" />}
               </View>
@@ -630,12 +695,15 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           );
         case "coverSkeletons":
           return <ReleaseGridSkeletons size={tile} />;
+        case "footer":
+          return popularFooter;
         case "song":
           return null;
       }
     },
     [
-      findInArtist,
+      findField,
+      popularFooter,
       songsOnly,
       known,
       changeTab,
@@ -655,11 +723,19 @@ export function ArtistTabsList<S extends ArtistPageSong>({
       shelfHeight,
     ],
   );
-  // A tab, a kind, more songs or what YouTube Music adds: what's new fades in, in its place.
-  const { decorateRow, moveRow } = useRowArrivals(items, itemKey, {
+  // A tab, a kind, more songs or what YouTube Music adds: what's new fades in, in its place. What
+  // Find changes lands whole, in one commit.
+  const { decorateRow: withArrival, moveRow } = useRowArrivals(items, itemKey, {
     scope: tab,
-    arrives: found === null,
+    arrives: found === null && !reading,
   });
+  const decorateRow = useCallback(
+    (row: ReactNode, item: Item<S>) => {
+      const cell = withArrival(row, item);
+      return arrival === undefined ? cell : <Animated.View style={arrival}>{cell}</Animated.View>;
+    },
+    [withArrival, arrival],
+  );
   const renderSlot = useCallback(
     (slot: { item: Item<S> }) => decorateRow(drawSlot(slot), slot.item),
     [decorateRow, drawSlot],
@@ -683,6 +759,17 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           : undefined,
     [shelfHeight, similarRow, fontScale],
   );
+  const { rows: openingRows, release } = useFlightRows(
+    usePageFlight(),
+    heroPhoto(width).height + ARTIST_TAB_BAR,
+    items.length,
+    (index) => {
+      const item = items[index]!;
+      return item.type === "song"
+        ? twoLineRowHeight(fontScale)
+        : (slotSize(item) ?? LEAST_SLOT[item.type] ?? 0);
+    },
+  );
 
   return (
     <View className="flex-1">
@@ -695,7 +782,8 @@ export function ArtistTabsList<S extends ArtistPageSong>({
           className="flex-1"
           viewabilityConfig={tab === "about" && stats != null ? STATS_VISIBILITY : undefined}
           stagedRows
-          motion={{ query: findInArtist.query }}
+          openingRows={openingRows}
+          onScrollBeginDrag={release}
           data={items}
           keyExtractor={itemKey}
           song={source}
@@ -718,7 +806,12 @@ export function ArtistTabsList<S extends ArtistPageSong>({
             // Room for any tab to open right under the pinned tabs, however short it is.
             minHeight: songsOnly
               ? undefined
-              : artistTabsMinHeight({ barTop, headerHeight, viewportHeight: height }),
+              : artistTabsMinHeight({
+                  barTop,
+                  headerHeight,
+                  viewportHeight: height,
+                  under: findTop,
+                }),
           }}
           initialScrollOffset={findInArtist.initialScrollOffset}
           ListHeaderComponent={
@@ -737,7 +830,6 @@ export function ArtistTabsList<S extends ArtistPageSong>({
               </CompactTitleHead>
             )
           }
-          ListFooterComponent={tab === "popular" ? popularFooter : null}
         />
       </ArtistTabSwipe>
       {barTop > 0 && (

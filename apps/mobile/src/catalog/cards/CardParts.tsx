@@ -1,14 +1,16 @@
 import type { ReactNode } from "react";
 import { useWindowDimensions, View, type PressableProps } from "react-native";
+import Animated from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
 
+import { FadesUnderNext } from "@/motion/Crossfade";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { leavesFrom, type FlightPlaceRef } from "@/motion/flightPlace";
 import type { RestIntent } from "@/motion/restIntent";
 
-import { CheckSpace, useCheck } from "../CheckCell";
+import { CheckSpace, useRowCheck } from "../CheckCell";
 import { CELL, grid, twoLineRowHeight } from "../grid";
 
 /** Space between a card's cover and its caption. */
@@ -34,27 +36,25 @@ export const captionHeight = (fontScale: number): number =>
 const CENTRED = { textAlign: "center" } as const;
 
 /**
- * A card's title: one line, medium, foreground: body under a tile, subheadline in a [row]. [middle] cuts it in the middle, keeping
+ * A card's title: one line, medium, foreground. [middle] cuts it in the middle, keeping
  * its end, where a name says what sets it apart from its neighbours ("Throwbacks · 1 year ago").
  */
 export function CardTitle({
   children,
   centred = false,
   middle = false,
-  row = false,
   verbatim,
 }: {
   children: string;
   centred?: boolean;
   middle?: boolean;
-  row?: boolean;
   /** A song's own title, or a playlist's name, drawn exactly as given. */
   verbatim?: boolean | undefined;
 }) {
   return (
     <Text
       verbatim={verbatim}
-      variant={row ? "subheadline" : "body"}
+      variant="body"
       weight={500}
       numberOfLines={1}
       ellipsizeMode={middle ? "middle" : "tail"}
@@ -66,6 +66,8 @@ export function CardTitle({
 }
 
 const SHRINKS = { flexShrink: 1 } as const;
+const SHORTCUT_WORDS = { flex: 1 } as const;
+const RECENT_WORDS = { flex: 1, gap: 3 } as const;
 
 /**
  * A card's second line: one line of secondary text in footnote,
@@ -76,14 +78,9 @@ export function CardDetail({
   lead,
   owner,
   swapKey,
-  words,
-  away = false,
 }: {
   children: string;
   lead?: ReactNode;
-  /** Where a flight finds the text, and whether its copy is on its way (`motion/flight.ts`). */
-  words?: FlightPlaceRef | undefined;
-  away?: boolean | undefined;
   /** Whose line it is, for [swapKey] in a recycled card. */
   owner?: string | undefined;
   /** What the line says, when it can come to say another thing: that one fades in. */
@@ -102,12 +99,11 @@ export function CardDetail({
         {text}
       </MotionSwap>
     );
-  const placed = leavesFrom(words, away, line, SHRINKS);
-  if (lead === undefined) return placed;
+  if (lead === undefined) return line;
   return (
     <View className="flex-row items-center" style={{ gap: CELL / 2 }}>
       {lead}
-      {placed}
+      {line}
     </View>
   );
 }
@@ -135,8 +131,6 @@ export function CardRow({
   titleRef,
   titleAway = false,
   detail,
-  detailRef,
-  detailAway,
   detailState,
   spokenDetail = detail,
   onPress,
@@ -155,9 +149,6 @@ export function CardRow({
   /** Where a flight finds the title, and whether its copy is on its way (`motion/flight.ts`). */
   titleRef?: FlightPlaceRef | undefined;
   titleAway?: boolean | undefined;
-  /** The same for the detail line. */
-  detailRef?: FlightPlaceRef | undefined;
-  detailAway?: boolean | undefined;
   /** The title and what is said are as given: a playlist's name. */
   verbatim?: boolean | undefined;
   /** The second line; none leaves the title alone, centred at the same height. */
@@ -182,7 +173,7 @@ export function CardRow({
 }) {
   const { fontScale } = useWindowDimensions();
   const selecting = checked !== undefined;
-  const check = useCheck(checked, title);
+  const { check, beside } = useRowCheck(checked, title);
   return (
     <Press
       verbatim={verbatim}
@@ -198,35 +189,29 @@ export function CardRow({
       onAccessibilityAction={onAccessibilityAction}
       haptic="selection"
       depth={0.015}
+      // The row's line itself: a view fewer in every row.
+      className="flex-row items-center"
+      style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
     >
-      <View
-        className="flex-row items-center"
-        style={{ height: twoLineRowHeight(fontScale), gap: CELL * 1.5 }}
-      >
+      <Animated.View className="flex-1 flex-row items-center" style={[{ gap: CELL * 1.5 }, beside]}>
         {check && <CheckSpace check={check} />}
         {lead}
         <View className="flex-1 justify-center">
           {leavesFrom(
             titleRef,
             titleAway,
-            <CardTitle row verbatim={verbatim}>
+            <Text verbatim={verbatim} variant="subheadline" weight={500} numberOfLines={1}>
               {title}
-            </CardTitle>,
+            </Text>,
           )}
           {detail !== undefined && (
-            <CardDetail
-              lead={detailLead}
-              owner={title}
-              swapKey={detailState}
-              words={detailRef}
-              away={detailAway}
-            >
+            <CardDetail lead={detailLead} owner={title} swapKey={detailState}>
               {detail}
             </CardDetail>
           )}
         </View>
-        {trail}
-      </View>
+      </Animated.View>
+      {trail}
     </Press>
   );
 }
@@ -297,7 +282,7 @@ export function CardTile({
           }
         >
           <View>{children}</View>
-          <View className="flex-1" style={recent ? { gap: 3 } : undefined}>
+          <FadesUnderNext style={recent ? RECENT_WORDS : SHORTCUT_WORDS}>
             <Text
               variant={recent ? "subheadline" : "footnote"}
               weight={500}
@@ -311,7 +296,7 @@ export function CardTile({
                 {recent.detail}
               </Text>
             ) : null}
-          </View>
+          </FadesUnderNext>
         </View>
       )}
     </Press>

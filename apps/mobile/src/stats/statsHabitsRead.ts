@@ -5,7 +5,12 @@ import { useEffect, useMemo } from "react";
 
 import { useLastDefined, useLocalDay } from "@/home/useLocalDay";
 import { LibraryStore } from "@/library/LibraryStore";
-import { keepRecentlyOpened, libraryQuery, useLibraryQuery } from "@/library/sharedQueries";
+import {
+  keepLibraryQuery,
+  keepRecentlyOpened,
+  libraryQuery,
+  useLibraryQuery,
+} from "@/library/sharedQueries";
 
 /** Read when the page opens, never before; its year and its runs of days end today, so the [day] is in its key. */
 const habitsQuery = (day: string) =>
@@ -24,10 +29,13 @@ export const useStatsHabits = (): StatsHabitsPage | undefined => {
 };
 
 /**
- * The songs played most in the square [cell] of the map of hours, or undefined while they are first
- * read: only once it's tapped, and after the tap.
+ * The songs played most in the square [cell] of the map of hours, read as it's tapped. Undefined
+ * until then and while not [wanted]: nothing renders as they come, for a card still growing.
  */
-export const useHourSongs = (cell: number): readonly Ranked<StatsSong>[] | undefined => {
+export const useHourSongs = (
+  cell: number,
+  wanted: boolean,
+): readonly Ranked<StatsSong>[] | undefined => {
   const { day } = useLocalDay();
   const query = useMemo(
     () =>
@@ -38,5 +46,9 @@ export const useHourSongs = (cell: number): readonly Ranked<StatsSong>[] | undef
       ),
     [cell, day],
   );
-  return useLibraryQuery<readonly Ranked<StatsSong>[] | undefined>(query, undefined);
+  useEffect(() => keepLibraryQuery(query), [query]);
+  return useLibraryQuery<readonly Ranked<StatsSong>[] | undefined>(
+    wanted ? query : null,
+    undefined,
+  );
 };

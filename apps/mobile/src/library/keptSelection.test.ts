@@ -94,10 +94,6 @@ const [{ ArtistTabsList }, { ArtistsList, AlbumsList }, selection] = await loadW
       "@/lib/useListScroll": {
         useListScroll: "() => ({ scroll: { get: () => 0 }, listProps: {}, legendProps: {} })",
       },
-      "@/motion/PartingRows": {
-        PartingRows: "({children})=>children",
-        PartingRow: "({children})=>children",
-      },
       "@/motion/Crossfade": { Crossfade: "({ children }) => children" },
       "@/catalog/ListSpine": { ListSpine: nothing },
       "@/motion/rowArrivals": {

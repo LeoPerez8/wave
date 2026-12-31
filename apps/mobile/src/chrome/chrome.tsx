@@ -57,16 +57,19 @@ export function ChromeProvider({ tabBar, children }: { tabBar: boolean; children
 }
 
 /** Whether a track is loaded, so the mini player is showing. Ignores position ticks. */
-export const useHasNowPlaying = (): boolean =>
+const useHasNowPlaying = (): boolean =>
   useSyncExternalStore(playbackState.subscribe, () => playbackState.get().item !== null);
 
 /** Height of the mini player pill: its title and artist's row, taller at larger text (#2637). */
 export const useMiniPlayerHeight = (): number => twoLineRowHeight(useWindowDimensions().fontScale);
 
+/** Whether the floating tab bar is under the current screen. */
+export const useOverTabBar = (): boolean => useContext(ChromeContext);
+
 /** Distance from the bottom of the screen to the top of the tab bar, or to the inset without one. */
 export const useTabBarTop = (): number => {
   const insets = useSafeAreaInsets();
-  const tabBar = useContext(ChromeContext);
+  const tabBar = useOverTabBar();
   return insets.bottom + chrome.gap + (tabBar ? chrome.tabBar + chrome.gap : 0);
 };
 

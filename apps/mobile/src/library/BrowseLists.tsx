@@ -42,7 +42,6 @@ import { ScanProgressBanner } from "@/components/ScanProgressBanner";
 import { Crossfade } from "@/motion/Crossfade";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { useRowArrivals } from "@/motion/rowArrivals";
-import { PartingRow, PartingRows } from "@/motion/PartingRows";
 import { openArtistActions } from "@/playback/ActionsMenu";
 import type { ActionItems } from "@/playback/actionTargets";
 import { selectableRow } from "@/selection/selectableRow";
@@ -269,10 +268,10 @@ function NameList<A>({
   const { legendProps } = useListScroll(find.initialOffset, true);
   const inset = find.found === null ? spine.rowInset : 0;
   const renderItem = useCallback(
-    ({ item, index }: { item: A; index: number }) => (
-      <PartingRow index={index} style={[{ marginRight: inset }, arrivalOf(keyOf(item))]}>
+    ({ item }: { item: A }) => (
+      <Animated.View style={[{ marginRight: inset }, arrivalOf(keyOf(item))]}>
         {renderRow(item, selection, inset)}
-      </PartingRow>
+      </Animated.View>
     ),
     [renderRow, selection, inset, arrivalOf, keyOf],
   );
@@ -289,40 +288,32 @@ function NameList<A>({
     <ListOrNothing empty={favorites.unfilteredCount === 0 ? empty : null}>
       <FindFrame find={find} of={findIn.of} aside={<FavoritesPill pill={favorites.pill} />}>
         <View collapsable={false} className="flex-1">
-          <PartingRows>
-            <AnimatedLegendList
-              {...legendProps}
-              keyboardShouldPersistTaps="handled"
-              keyboardDismissMode="on-drag"
-              renderScrollComponent={heldAnimatedListScroll}
-              ref={list}
-              className="flex-1"
-              data={find.shown}
-              keyExtractor={keyOf}
-              renderItem={renderItem}
-              extraData={rowState}
-              itemLayoutAnimation={moveRow}
-              estimatedItemSize={rowHeight}
-              getFixedItemSize={() => rowHeight}
-              recycleItems
-              contentContainerStyle={{
-                paddingLeft: grid.margin,
-                paddingRight: grid.margin,
-                paddingBottom: bottomInset,
-                minHeight: find.minHeight,
-              }}
-              initialScrollOffset={find.initialScrollOffset}
-              ListHeaderComponent={
-                <ListTop
-                  find={find}
-                  of={findIn.of}
-                  spine={spine}
-                  favorites={favorites}
-                  head={head}
-                />
-              }
-            />
-          </PartingRows>
+          <AnimatedLegendList
+            {...legendProps}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            renderScrollComponent={heldAnimatedListScroll}
+            ref={list}
+            className="flex-1"
+            data={find.shown}
+            keyExtractor={keyOf}
+            renderItem={renderItem}
+            extraData={rowState}
+            itemLayoutAnimation={moveRow}
+            estimatedItemSize={rowHeight}
+            getFixedItemSize={() => rowHeight}
+            recycleItems
+            contentContainerStyle={{
+              paddingLeft: grid.margin,
+              paddingRight: grid.margin,
+              paddingBottom: bottomInset,
+              minHeight: find.minHeight,
+            }}
+            initialScrollOffset={find.initialScrollOffset}
+            ListHeaderComponent={
+              <ListTop find={find} of={findIn.of} spine={spine} favorites={favorites} head={head} />
+            }
+          />
         </View>
         <ListSpine spine={find.found === null ? spine : undefined} />
       </FindFrame>

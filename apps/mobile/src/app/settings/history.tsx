@@ -1,9 +1,3 @@
-import Animated, { useAnimatedStyle } from "react-native-reanimated";
-
-import { useFlightHeading, useFlightProgress } from "@/motion/FlightLayer";
-import { FlightStage } from "@/motion/flightScene";
-import { usePageFlight } from "@/motion/pageFlight";
-import { historyShownAt } from "@/stats/dayPath";
 import { useListScroll } from "@/lib/useListScroll";
 import { useLocalisation } from "@/localisation/localisation";
 import {
@@ -85,8 +79,6 @@ const NO_LOCAL_ROWS: readonly never[] = [];
 const noLocalText = () => null;
 
 const HISTORY_CONTEXT = { kind: "history", id: null } as const;
-/** How far the page rises as the day that opened it gives way. */
-const RISE = CELL * 3;
 /** How long the play Go to this moment opens at stays tinted. */
 const MOMENT_TINT_MS = 3000;
 
@@ -368,24 +360,6 @@ export default function ListeningHistoryScreen() {
     const timer = setTimeout(() => setTinted(undefined), MOMENT_TINT_MS);
     return () => clearTimeout(timer);
   }, [tinted, opening]);
-  // The day a calendar's square opened: its date lights once the list under it is there.
-  const flight = usePageFlight();
-  const landed = useFlightHeading(flight) === "rest" && !opening;
-  const openedDay = useMemo(() => {
-    const play =
-      flight === "" ? undefined : rows.find((row) => isPlay(row) && row.play.id === around);
-    return play !== undefined && isPlay(play) ? play.dayKey : undefined;
-  }, [flight, rows, around]);
-  const [litDay, setLitDay] = useState<string>();
-  useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- After the commit that drew the date: one first drawn lit wouldn't light up.
-    if (landed) setLitDay(openedDay);
-  }, [landed, openedDay]);
-  const progress = useFlightProgress(flight, 1);
-  const shows = useAnimatedStyle(() => {
-    const shown = historyShownAt(progress.get());
-    return { opacity: shown, transform: [{ translateY: (1 - shown) * RISE }] };
-  });
   const placeKept = keepsPlace || (around !== undefined && !searching);
   const firstInSight = useCallback(() => firstRow.current, []);
   // Two buttons per play and label, shown and not, kept so its row isn't drawn again.
@@ -440,151 +414,136 @@ export default function ListeningHistoryScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <FlightStage flight={flight} />
       <View nativeID={BACKDROP.settings} collapsable={false} className="flex-1">
-        <Animated.View className="flex-1" style={shows}>
-          <SettingsEditorScreen page="history">
-            <FindFrame find={find} of="history">
-              <Crossfade
-                swapKey={opening ? "opening" : "list"}
-                duration={MOTION_MS.tabSwitch}
-                style={{ flex: 1 }}
-              >
-                {opening ? (
-                  <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
-                ) : (
-                  <>
-                    {showMonths && <HistoryMonthSelector months={months} shown={shownMonth} />}
-                    {pinnedDay !== undefined && !searching && (
-                      <MotionSlot swapKey={pinnedDay.key}>
-                        <HistoryDayHead
-                          title={pinnedDay.title}
-                          first
-                          lit={pinnedDay.key === litDay ? litDay : undefined}
+        <SettingsEditorScreen page="history">
+          <FindFrame find={find} of="history">
+            <Crossfade
+              swapKey={opening ? "opening" : "list"}
+              duration={MOTION_MS.tabSwitch}
+              style={{ flex: 1 }}
+            >
+              {opening ? (
+                <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
+              ) : (
+                <>
+                  {showMonths && <HistoryMonthSelector months={months} shown={shownMonth} />}
+                  {pinnedDay !== undefined && !searching && (
+                    <MotionSlot swapKey={pinnedDay.key}>
+                      <HistoryDayHead title={pinnedDay.title} first />
+                    </MotionSlot>
+                  )}
+                  <SongList
+                    {...listProps}
+                    ref={list}
+                    initialScrollOffset={find.initialScrollOffset}
+                    initialScrollIndex={initialScrollIndex}
+                    anchoredEndSpace={shortTail ? { anchorIndex: headingIndex } : undefined}
+                    maintainVisibleContentPosition={placeKept ? KEEP_PLACE : undefined}
+                    ListHeaderComponent={
+                      <>
+                        <FindHead
+                          find={find}
+                          of="history"
+                          header={null}
+                          allRead={false}
+                          lead={
+                            newer && !searching ? (
+                              <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
+                            ) : null
+                          }
                         />
-                      </MotionSlot>
-                    )}
-                    <SongList
-                      {...listProps}
-                      ref={list}
-                      initialScrollOffset={find.initialScrollOffset}
-                      initialScrollIndex={initialScrollIndex}
-                      anchoredEndSpace={shortTail ? { anchorIndex: headingIndex } : undefined}
-                      maintainVisibleContentPosition={placeKept ? KEEP_PLACE : undefined}
-                      ListHeaderComponent={
-                        <>
-                          <FindHead
-                            find={find}
-                            of="history"
-                            header={null}
-                            allRead={false}
-                            lead={
-                              newer && !searching ? (
-                                <ActivityIndicator style={{ paddingVertical: CELL * 2 }} />
-                              ) : null
-                            }
-                          />
-                          <MotionSlot>
-                            {(noMatches ||
-                              (!searching && !loading && !error && plays.length === 0)) && (
-                              <Text
-                                variant="body"
-                                tone="secondary"
-                                style={{ paddingTop: CELL * 3 }}
-                              >
-                                {searching
-                                  ? strings.library.noMatch.history
-                                  : strings.listeningHistory.empty}
+                        <MotionSlot>
+                          {(noMatches ||
+                            (!searching && !loading && !error && plays.length === 0)) && (
+                            <Text variant="body" tone="secondary" style={{ paddingTop: CELL * 3 }}>
+                              {searching
+                                ? strings.library.noMatch.history
+                                : strings.listeningHistory.empty}
+                            </Text>
+                          )}
+                        </MotionSlot>
+                      </>
+                    }
+                    onFirstVisibleItemChanged={onFirstVisibleItemChanged}
+                    keyboardShouldPersistTaps="handled"
+                    keyboardDismissMode="on-drag"
+                    className="flex-1"
+                    data={rows}
+                    keyExtractor={rowKey}
+                    motion={{ query: find.query, anchor: placeKept ? firstInSight : undefined }}
+                    song={(row) =>
+                      row.kind === "play"
+                        ? historyEntry(row.play, stateOf(row.play), language, selecting)
+                        : null
+                    }
+                    context={HISTORY_CONTEXT}
+                    selection={selection}
+                    onSongSwipe={swipeSong}
+                    onSongRemove={removeRow}
+                    rowActions={rowActions}
+                    onRowAction={(row) => void removeRow(row)}
+                    renderSlot={({ item, index }) =>
+                      item.kind === "day" && !suppressHistoryDayHeading(item, pinnedDay?.key) ? (
+                        <HistoryDayHead title={item.title} first={index === 0} />
+                      ) : null
+                    }
+                    slotType={slotType}
+                    slotSize={slotSize}
+                    decorateRow={decorateRow}
+                    extraData={tinted}
+                    onPlay={(row) => {
+                      if (row.kind !== "play") return;
+                      const { song, streamedSong } = row.play;
+                      if (song !== null) void playSongs([song], 0, HISTORY_CONTEXT);
+                      else if (streamedSong !== null && stateOf(row.play).replays === "stream")
+                        void playYtSongs([streamedSong], 0, HISTORY_CONTEXT);
+                      else if (stateOf(row.play).replays === "search" && row.play.songId !== null)
+                        void playRankedSongs(
+                          [snapshotRow(row.play, row.play.songId)],
+                          0,
+                          HISTORY_CONTEXT,
+                        );
+                    }}
+                    onMenu={(row, options) => {
+                      if (row.kind !== "play") return;
+                      const { song, streamedSong } = row.play;
+                      if (song !== null) openTrackActions(song, options);
+                      else if (streamedSong !== null) openYtSongActions(streamedSong, options);
+                    }}
+                    contentContainerStyle={{
+                      paddingHorizontal: grid.margin,
+                      paddingBottom: bottom,
+                      minHeight: find.minHeight,
+                    }}
+                    onEndReached={loadMore}
+                    onEndReachedThreshold={0.5}
+                    onStartReached={newer && !searching ? loadNewer : undefined}
+                    onStartReachedThreshold={0.5}
+                    ListFooterComponent={
+                      <View style={{ paddingVertical: CELL * 2 }}>
+                        <MotionSlot swapKey={error ? "error" : "loading"}>
+                          {error ? (
+                            <>
+                              <Text variant="body" tone="secondary">
+                                {strings.listeningHistory.failed}
                               </Text>
-                            )}
-                          </MotionSlot>
-                        </>
-                      }
-                      onFirstVisibleItemChanged={onFirstVisibleItemChanged}
-                      keyboardShouldPersistTaps="handled"
-                      keyboardDismissMode="on-drag"
-                      className="flex-1"
-                      data={rows}
-                      keyExtractor={rowKey}
-                      motion={{ query: find.query, anchor: placeKept ? firstInSight : undefined }}
-                      song={(row) =>
-                        row.kind === "play"
-                          ? historyEntry(row.play, stateOf(row.play), language, selecting)
-                          : null
-                      }
-                      context={HISTORY_CONTEXT}
-                      selection={selection}
-                      onSongSwipe={swipeSong}
-                      onSongRemove={removeRow}
-                      rowActions={rowActions}
-                      onRowAction={(row) => void removeRow(row)}
-                      renderSlot={({ item, index }) =>
-                        item.kind === "day" && !suppressHistoryDayHeading(item, pinnedDay?.key) ? (
-                          <HistoryDayHead
-                            title={item.title}
-                            first={index === 0}
-                            lit={item.key === litDay ? litDay : undefined}
-                          />
-                        ) : null
-                      }
-                      slotType={slotType}
-                      slotSize={slotSize}
-                      decorateRow={decorateRow}
-                      extraData={`${tinted}:${litDay}`}
-                      onPlay={(row) => {
-                        if (row.kind !== "play") return;
-                        const { song, streamedSong } = row.play;
-                        if (song !== null) void playSongs([song], 0, HISTORY_CONTEXT);
-                        else if (streamedSong !== null && stateOf(row.play).replays === "stream")
-                          void playYtSongs([streamedSong], 0, HISTORY_CONTEXT);
-                        else if (stateOf(row.play).replays === "search" && row.play.songId !== null)
-                          void playRankedSongs(
-                            [snapshotRow(row.play, row.play.songId)],
-                            0,
-                            HISTORY_CONTEXT,
-                          );
-                      }}
-                      onMenu={(row, options) => {
-                        if (row.kind !== "play") return;
-                        const { song, streamedSong } = row.play;
-                        if (song !== null) openTrackActions(song, options);
-                        else if (streamedSong !== null) openYtSongActions(streamedSong, options);
-                      }}
-                      contentContainerStyle={{
-                        paddingHorizontal: grid.margin,
-                        paddingBottom: bottom,
-                        minHeight: find.minHeight,
-                      }}
-                      onEndReached={loadMore}
-                      onEndReachedThreshold={0.5}
-                      onStartReached={newer && !searching ? loadNewer : undefined}
-                      onStartReachedThreshold={0.5}
-                      ListFooterComponent={
-                        <View style={{ paddingVertical: CELL * 2 }}>
-                          <MotionSlot swapKey={error ? "error" : "loading"}>
-                            {error ? (
-                              <>
-                                <Text variant="body" tone="secondary">
-                                  {strings.listeningHistory.failed}
-                                </Text>
-                                <TextButton
-                                  label={strings.listeningHistory.tryAgain}
-                                  onPress={refresh}
-                                />
-                              </>
-                            ) : loading && !noMatches ? (
-                              <ActivityIndicator />
-                            ) : null}
-                          </MotionSlot>
-                        </View>
-                      }
-                    />
-                  </>
-                )}
-              </Crossfade>
-            </FindFrame>
-          </SettingsEditorScreen>
-        </Animated.View>
+                              <TextButton
+                                label={strings.listeningHistory.tryAgain}
+                                onPress={refresh}
+                              />
+                            </>
+                          ) : loading && !noMatches ? (
+                            <ActivityIndicator />
+                          ) : null}
+                        </MotionSlot>
+                      </View>
+                    }
+                  />
+                </>
+              )}
+            </Crossfade>
+          </FindFrame>
+        </SettingsEditorScreen>
       </View>
       {selecting && <SelectionChrome backdropId={BACKDROP.settings} />}
     </View>

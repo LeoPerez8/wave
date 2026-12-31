@@ -64,6 +64,7 @@ test("every read gives what the synchronous store gives, without a statement on 
       ["getArtist", (s) => s.getArtist(artist)],
       ["getPlaylist", (s) => s.getPlaylist(fixture.playlistId)],
       ["songsByIds", (s) => s.songsByIds(ids)],
+      ["librarySongs", (s) => s.librarySongs(ids)],
       ["listArtistSongsPage", (s) => s.listArtistSongsPage(artist, { offset: 0, limit: 25 })],
       ["home", (s) => s.home()],
       ["trackPlayTotals", (s) => s.trackPlayTotals(window)],

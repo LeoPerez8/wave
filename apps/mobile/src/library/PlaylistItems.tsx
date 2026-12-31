@@ -74,14 +74,17 @@ import { afterPaint } from "@/lib/afterPaint";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { useRenderCost } from "@/lib/renderCost";
 import { usePositions } from "@/lib/usePositions";
+import { useFlightRows } from "@/catalog/albumOpening";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
+import { leastPlaylistHead } from "@/catalog/playlistHeadHeight";
 import { QuietFooter } from "@/catalog/QuietFooter";
 import { QuietState } from "@/catalog/QuietState";
 import { TrackSkeletons } from "@/catalog/Skeletons";
 import { useLocalisation } from "@/localisation/localisation";
 import { useDraggedRow, useRowDrag, type DragRows } from "@/catalog/rowDrag";
 import { useChromeInset } from "@/chrome/chrome";
-import { useCurrentPath } from "@/library/routes";
+import { useOverlayHeaderHeight } from "@/components/ScreenHeader";
+import { currentPath } from "@/library/routes";
 import { playPlaylist } from "@/playback/actions";
 import { openTrackActions, openUnsearchedActions, type MenuOptions } from "@/playback/ActionsMenu";
 import type { ActionItems, TrackItem } from "@/playback/actionTargets";
@@ -101,11 +104,20 @@ import { openYtSongActions, runYtSongSwipe } from "@/ytmusic/YtSongActions";
 import { explainUnavailable, openUnavailableEntryActions } from "./UnavailableEntry";
 import type { PlaylistEntryRow, SongRow } from "@wave/client";
 import { useDragSelectPreview } from "./dragSelectPreview.ts";
-import { entryText, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
+import {
+  entryText,
+  FIND_FIELD_HEIGHT,
+  FindFrame,
+  FindHead,
+  useFindInLegendList,
+} from "./FindInPlaylist";
 import { PlaylistPill } from "./PlaylistPill";
 import { movePlaylistItem, removePlaylistItems } from "./playlists";
 import { useSpineEntries } from "./useSpine";
 import { MotionMark, usePresence } from "@/motion/MotionPresence";
+import { useFlightLanded } from "@/motion/FlightLayer";
+import { useLateContent } from "@/motion/lateContent";
+import { usePageFlight } from "@/motion/pageFlight";
 import { useRowArrivals } from "@/motion/rowArrivals";
 import { rowTransition } from "@/motion/rowTransition";
 import { useScreenSight } from "@/lib/screenSight";
@@ -252,7 +264,7 @@ function Grip({ height, children }: { height: number; children: ReactNode }) {
  * The playlist's first song-list item: a route into the song-only add search.
  * Its plus sits on an empty song cover, so the tile keeps the songs' rhythm.
  */
-function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }) {
+function AddSongsTile({ playlistId }: { playlistId: number }) {
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const secondary = useThemeColor("secondary");
@@ -260,7 +272,7 @@ function AddSongsTile({ playlistId, from }: { playlistId: number; from: string }
     <Press
       accessibilityRole="button"
       accessibilityLabel={strings.playlists.addSongs}
-      onPress={() => router.push(playlistAddSongsPath(from, playlistId))}
+      onPress={() => router.push(playlistAddSongsPath(currentPath(), playlistId))}
     >
       <View
         className="flex-row items-center"
@@ -494,7 +506,6 @@ export function PlaylistItems({
 }: PlaylistSongs) {
   const { strings } = useLocalisation();
   useRenderCost("PlaylistItems");
-  const path = useCurrentPath();
   const read = items ?? NO_ITEMS;
   const members = shownMembers ?? NO_MEMBERS;
   const bottomInset = useChromeInset();
@@ -596,7 +607,7 @@ export function PlaylistItems({
 
   // The rows start under the head (the Find field and the playlist's head).
   const [lead, setLead] = useState(0);
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, height: windowHeight, width: windowWidth } = useWindowDimensions();
   const rowHeight = twoLineRowHeight(fontScale);
   // Filtered rows cannot be dragged. Keep the full order until dragging resumes.
   const draggable = abilities.reorder && !nativeRows;
@@ -613,7 +624,7 @@ export function PlaylistItems({
     onDrop: (_key, from, to) => void reorder(from, to),
   });
   // The cover leaves the spine little room under the head, so it goes up with it.
-  const spine = useSpineEntries(datePlaces ?? NO_SPINE, list, scroll);
+  const spine = useSpineEntries(datePlaces ?? NO_SPINE, list, { scroll });
   const pill = useGoToSuggestionsPill(scrollRef);
   // The native list (#2252) keeps Find's place itself; the title's Go Up scrolls it as it would
   // Legend List.
@@ -731,6 +742,23 @@ export function PlaylistItems({
     if (!recommending) endRecommendationSelection();
   }, [recommending, endRecommendationSelection]);
   const suggestionsTop = lead + shown.length * rowHeight;
+  // Under the screen, it waits for the flight that opens the page: the first frame is what shows.
+  const flight = usePageFlight();
+  const landed = useFlightLanded(flight);
+  // The least the page draws over its songs.
+  const above =
+    useOverlayHeaderHeight() +
+    (find.pinned ? FIND_FIELD_HEIGHT : 0) +
+    leastPlaylistHead(windowWidth) +
+    (abilities.addSongs && playlistId !== null ? rowHeight : 0);
+  const footReady = landed || above + shown.length * rowHeight < windowHeight;
+  const { rows: openingRows, release } = useFlightRows(
+    flight,
+    above,
+    // Under the songs, the quiet state and the suggestions.
+    shown.length + 2,
+    () => rowHeight,
+  );
   useLayoutEffect(() => {
     // Before the head's height is known the section's place would read too high, as in sight.
     recommendationsTop.set(recommending && lead > 0 ? suggestionsTop : Number.POSITIVE_INFINITY);
@@ -766,8 +794,12 @@ export function PlaylistItems({
     const timer = setTimeout(() => filtering.set(false), duration);
     return () => clearTimeout(timer);
   }, [found, order.length, skeletons, anchored, filtering, reduceMotion, nativeRows, drag, screen]);
-  // Find has a motion of its own (`moveMatch`).
-  const followed = useMemo(() => ({ sort, reorders: true }), [sort]);
+  const keepsYear = releaseDates !== undefined && !(anchored && recommending);
+  const firstInSight = useCallback(() => {
+    const at = list.current?.getState();
+    const first: Item | undefined = at?.data[at.start];
+    return first === undefined ? undefined : itemKey(first);
+  }, []);
   const exitMatch = useCallback(
     (frame: ExitAnimationsValues) => {
       "worklet";
@@ -781,6 +813,15 @@ export function PlaylistItems({
       return filtering.get() ? rowTransition(frame) : { initialValues: {}, animations: {} };
     },
     [filtering],
+  );
+  const followed = useMemo(
+    () => ({
+      sort,
+      reorders: true,
+      anchor: keepsYear ? firstInSight : undefined,
+      moves: moveMatch,
+    }),
+    [sort, keepsYear, firstInSight, moveMatch],
   );
   const goToSuggestions = () => {
     const handle = list.current;
@@ -865,13 +906,15 @@ export function PlaylistItems({
     [items, shown, noSongs, found, order.length, recommending],
   );
   // Songs as they come from online, or as one is added, fade in. Those kept on the phone are
-  // there at once.
-  const { arrivalOf } = useRowArrivals(data, itemKey, {
+  // there at once, or, read too late for the first frame, all come in together.
+  const late = useLateContent(items !== undefined || skeletons !== null);
+  const { arrivalOf: joins } = useRowArrivals(data, itemKey, {
     arrives:
       found === null &&
       data.length <= ARRIVALS_UP_TO &&
       (items !== undefined || skeletons !== null),
   });
+  const arrivalOf = useCallback((key: string) => joins(key) ?? late, [joins, late]);
   // The section's rows follow their own selection, which the list hears through this.
   const listExtra = useMemo(
     () => ({ drag, recommendations: recommendationSelection, arrivalOf }),
@@ -1130,24 +1173,11 @@ export function PlaylistItems({
           of="playlist"
         />
         {abilities.addSongs && playlistId !== null && found === null && (
-          <MotionSlot>
-            {!selecting && <AddSongsTile playlistId={playlistId} from={path} />}
-          </MotionSlot>
+          <MotionSlot>{!selecting && <AddSongsTile playlistId={playlistId} />}</MotionSlot>
         )}
       </CompactTitleHead>
     ),
-    [
-      onHeadLayout,
-      find,
-      head,
-      quiet,
-      skeletons,
-      abilities.addSongs,
-      found,
-      selecting,
-      playlistId,
-      path,
-    ],
+    [onHeadLayout, find, head, quiet, skeletons, abilities.addSongs, found, selecting, playlistId],
   );
   const nativeItems = nativeRows ? keptRows(shown) : undefined;
   if (PlaylistDetailViewport && nativeItems !== undefined && playlistId !== null) {
@@ -1196,7 +1226,10 @@ export function PlaylistItems({
                   paddingBottom: bottomInset + (recommending ? FLOATING_PILL_ROOM : 0),
                 }}
               >
-                {recommending && (
+                {recommending && !footReady && (
+                  <View style={{ height: suggestionsSectionHeight(fontScale) }} />
+                )}
+                {recommending && footReady && (
                   <PlaylistRecommendations
                     playlistId={playlistId}
                     items={keptRows(read) ?? NO_ITEMS}
@@ -1245,7 +1278,6 @@ export function PlaylistItems({
       >
         <SongList
           animated
-          itemLayoutAnimation={moveMatch}
           ref={list}
           refScrollView={scrollRef}
           keyboardShouldPersistTaps="handled"
@@ -1254,6 +1286,8 @@ export function PlaylistItems({
           scrollEventThrottle={16}
           className="flex-1"
           stagedRows
+          openingRows={openingRows}
+          onScrollBeginDrag={release}
           motion={followed}
           data={data}
           keyExtractor={itemKey}
@@ -1278,7 +1312,7 @@ export function PlaylistItems({
           maintainVisibleContentPosition={
             anchored && recommending
               ? keepRecommendations
-              : releaseDates
+              : keepsYear
                 ? keepYearPosition
                 : undefined
           }

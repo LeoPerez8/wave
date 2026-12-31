@@ -28,7 +28,7 @@ const [glyph, { SearchField }, { FlightLayer }, { endFlight }] = await loadWithS
   ...flightStubs,
   ...stubImports(
     urls.slice(0, 2),
-    /^react$|^@wave\/core$|motion\/(flight|FlightLayer|measureRect)$|glyphFlight$/,
+    /^react$|^@wave\/core$|motion\/(flight|FlightLayer|measureRect)$|(glyphFlight|useTypedText)$/,
     {
       "@/catalog/grid": { CELL: "8", grid: "{ row: 48, stateCell: 32 }" },
       "@/localisation/localisation": {

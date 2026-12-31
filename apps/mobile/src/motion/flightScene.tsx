@@ -14,8 +14,8 @@ import { startPageFlight } from "./pageFlight";
  * square that fills the screen. One drawing lies over the whole window and reads the flight's
  * position itself, beside the ordinary parts that carry its words.
  *
- *   const key = startSceneFlight("stats-genre:rock", {
- *     ms, parts: { name: … }, still: () => …, draw: () => <PodiumScene … />,
+ *   const key = startSceneFlight("recap:2026-W40", {
+ *     ms, parts: { name: … }, still: () => …, draw: () => <RecapCard … />,
  *   });
  *   // The page, first in its root:
  *   <FlightStage flight={flight} />
@@ -40,11 +40,14 @@ export const startSceneFlight = (
   {
     draw,
     still,
+    landsAt,
     parts = {},
     ...plan
   }: Omit<FlightPlan, "parts"> & {
     draw: (key: string) => ReactElement;
     still: (key: string | undefined) => boolean;
+    /** The share of the flight by which it lies over its page, which it then dissolves into. */
+    landsAt?: number | undefined;
     parts?: Readonly<Record<string, FlightPart>>;
   },
 ): string | undefined => {
@@ -61,6 +64,7 @@ export const startSceneFlight = (
         [SCENE]: {
           draw: { node: () => <Scene flight={key!}>{draw(key!)}</Scene> },
           from: { at: whole },
+          ...(landsAt !== undefined && { window: [0, landsAt] as const, dissolves: true }),
         },
         ...Object.fromEntries(
           Object.entries(parts).map(([name, part]) => [

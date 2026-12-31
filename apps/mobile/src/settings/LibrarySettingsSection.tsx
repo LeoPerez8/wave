@@ -1,7 +1,7 @@
 import { StorageRow } from "./StorageRow";
 import { useLocalisation } from "@/localisation/localisation";
-import { pushPage } from "@/motion/pushPage";
 import { healthSummary } from "@wave/core";
+import { router } from "@/lib/timingRouter";
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 
@@ -58,8 +58,7 @@ function LibraryHealthRow({ scanning }: { scanning: boolean }) {
         title={strings.libraryHealth.title}
         animateSummary
         summary={healthSummary(count.status === "ready" ? count.health : null, scanning, strings)}
-        opens="/settings/library-health"
-        onPress={() => pushPage("/settings/library-health")}
+        onPress={() => router.push("/settings/library-health")}
       />
     </View>
   );
@@ -98,8 +97,7 @@ export function LibrarySettingsSection() {
         title={strings.settings.musicFolders}
         animateSummary
         summary={strings.settings.musicFolderCount(roots.length)}
-        opens="/music-folders"
-        onPress={() => pushPage("/music-folders")}
+        onPress={() => router.push("/music-folders")}
       />
       <SettingsNote>{strings.settings.theFoldersOnYourPhoneThatWave}</SettingsNote>
       <StorageRow />

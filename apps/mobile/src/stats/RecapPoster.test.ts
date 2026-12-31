@@ -111,8 +111,8 @@ function poster(index: number, data = recap) {
           age: 38,
           decades: {
             bars: [
-              { decade: 1990, plays: 100, songs: 40 },
-              { decade: 2000, plays: 300, songs: 90 },
+              { decade: 1990, plays: 100 },
+              { decade: 2000, plays: 300 },
             ],
             strongest: 1,
             total: 401,
@@ -190,7 +190,7 @@ test("the top song poster compacts runners-up while keeping their full spoken ti
   act(() => tree.unmount());
 });
 
-test("enlarging an artist or album shows the entire picture without changing its poster crop", () => {
+test("an enlarged artist or album starts as its poster's picture and can show the whole of it", () => {
   for (const [index, type] of [
     [1, "portrait"],
     [5, "art"],
@@ -203,7 +203,7 @@ test("enlarging an artist or album shows the entire picture without changing its
           index,
           width: 360,
           onExpandCover: (render) => {
-            tree.update(createElement("view", null, render(500)));
+            tree.update(createElement("view", null, render(84, "cover"), render(500, "contain")));
           },
         }),
       );
@@ -212,7 +212,10 @@ test("enlarging an artist or album shows the entire picture without changing its
     const button = tree.root.findByType("button" as never);
     assert.equal(button.props.accessibilityLabel, "Ampliar capa");
     act(() => button.props.onPress());
-    assert.equal(tree.root.findByType(type as never).props.fit, "contain");
+    assert.deepEqual(
+      tree.root.findAllByType(type as never).map(({ props }) => props.fit),
+      ["cover", "contain"],
+    );
     act(() => tree.unmount());
   }
 });

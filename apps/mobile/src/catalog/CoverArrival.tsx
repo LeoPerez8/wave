@@ -10,9 +10,25 @@ import { StyleSheet, View } from "react-native";
 const FADE: ImageTransition = { duration: MOTION_MS.tabSwitch };
 const DOWNLOAD_FADE: ImageTransition = { ...FADE, skipOnCacheHit: "all" };
 
-/** The fade of the picture at [uri] as it loads: a downloaded one's, and none for a kept file. */
-export const loadFade = (uri: string): ImageTransition | undefined =>
-  /^https?:/i.test(uri) ? DOWNLOAD_FADE : undefined;
+/**
+ * A picture taking the place of one that may still be fading in: at once, but told as a fade. With
+ * none, expo-image 58 leaves the fade that is running on the view it puts the picture in, which
+ * takes it to nothing (#3358).
+ */
+const AT_ONCE: ImageTransition = { duration: 1 };
+
+const REMOTE = /^https?:/i;
+
+/**
+ * The fade of the picture at [uri] as it loads: a downloaded one's, and none for a kept file, which
+ * takes over at once from the online cover at [replaced].
+ */
+export const loadFade = (uri: string, replaced?: string): ImageTransition | undefined =>
+  REMOTE.test(uri)
+    ? DOWNLOAD_FADE
+    : replaced !== undefined && REMOTE.test(replaced)
+      ? AT_ONCE
+      : undefined;
 
 /**
  * A picture found for something already on screen without one (`useArrival`): it fades in over the
@@ -26,14 +42,14 @@ export function CoverArrival({
 }: {
   placeholder: ReactNode;
   size: number;
-  children: (fade: ImageTransition | undefined, loaded: () => void) => ReactNode;
+  children: (fade: ImageTransition, loaded: () => void) => ReactNode;
 }) {
   const [arrived, setArrived] = useState(false);
   return (
     <View style={{ width: size, height: size }}>
       {placeholder}
       <View style={StyleSheet.absoluteFill}>
-        {children(arrived ? undefined : FADE, () => setArrived(true))}
+        {children(arrived ? AT_ONCE : FADE, () => setArrived(true))}
       </View>
     </View>
   );

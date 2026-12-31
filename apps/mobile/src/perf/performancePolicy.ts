@@ -40,6 +40,7 @@ export const LIBRARY_SEEDS = [
     "currentLibraryFinder",
     "currentLibraryFinderInSlices",
     "useLoadedLibraryFinder",
+    "useBuiltLibraryFinder",
     "useLibraryFinder",
     "useLoadedInLibrary",
     "useInLibraryBetweenFrames",
@@ -494,7 +495,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften: FOLLOWED_FINDER,
     reason:
       "The album opening policy enables the shared finder only after local content and screen settlement, with a loaded online release. Its local rows and offline note draw independently. albumOpening.test.ts checks real-store work and row placement.",
-    capabilities: ["ytmusic/libraryFinder.ts#useLoadedLibraryFinder"],
+    capabilities: ["ytmusic/libraryFinder.ts#useBuiltLibraryFinder"],
   },
   "ytmusic/artistPage.ts#useLibraryReleases": {
     howOften: FOLLOWED_FINDER,
@@ -550,6 +551,13 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     reason:
       "One shared finder implementation; following/building callers are inventoried separately.",
     capabilities: ["library/hooks.ts#songs"],
+  },
+  "ytmusic/libraryFinder.ts#useBuiltLibraryFinder": {
+    howOften:
+      "Follows the shared songs query only while active; one finder per rows identity, never per row.",
+    reason:
+      "#3358: an album's page waits for the finder to be built between frames instead of building it in a render as it opens. Covered by libraryFinder.test.ts.",
+    capabilities: ["ytmusic/libraryFinder.ts#useLoadedLibraryFinder"],
   },
   "ytmusic/libraryFinder.ts#useInLibraryBetweenFrames": {
     howOften: FOLLOWED_FINDER,
@@ -702,10 +710,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften: FOLLOWED_FINDER,
     reason:
       "Only nonempty online album songs after screen settlement activate this finder. Library album openings with no online answer start no cold follower.",
-    capabilities: [
-      "ytmusic/libraryFinder.ts#useLoadedInLibrary",
-      "ytmusic/libraryFinder.ts#useLoadedLibraryFinder",
-    ],
+    capabilities: ["ytmusic/libraryFinder.ts#useBuiltLibraryFinder"],
   },
   "ytmusic/YtSongList.tsx#useYtPlaylistDownloadButton": {
     howOften: FOLLOWED_FINDER,
@@ -723,7 +728,7 @@ export const WHOLE_LIBRARY: Record<string, WholeLibraryException> = {
     howOften: FOLLOWED_FINDER,
     reason:
       "Only a loaded YT Music album page after screen settlement follows the finder, to play the Library's file of each song it has; offline/loading pages render without acquiring it.",
-    capabilities: ["ytmusic/libraryFinder.ts#useLibraryFinder"],
+    capabilities: ["ytmusic/libraryFinder.ts#useBuiltLibraryFinder"],
   },
   "ytmusic/ytPlaylistPage.tsx#useYtPlaylistPage": {
     howOften: FOLLOWED_FINDER,
@@ -995,7 +1000,7 @@ export const OPENING_REQUESTS: Record<string, Exception> = {
   "ytmusic/YtSongList.tsx#useYtListPage": {
     kind: "opening",
     reason:
-      "Remote album/playlist reads and retries wait for screen settlement; artistOpeningRequest checks Android at execution. Offline is rendered synchronously and unmount aborts the waiting effect.",
+      "Remote album/playlist reads and retries wait for screen settlement, except an album the player flies to: it is asked for on the way and its answer renders once landed (#3358). artistOpeningRequest checks Android at execution. Offline is rendered synchronously and unmount aborts the waiting effect.",
     deferred: {
       settlement: "screen",
       connectivity: "android",
@@ -1128,7 +1133,7 @@ export const SONG_ROW_SITES: Record<string, Exception> = {
   "nowPlaying/QueueView.tsx#UpNextRow": {
     reason: "Up Next rows carry the Queue's remove control and drag, around the same song row.",
   },
-  "nowPlaying/QueueView.tsx#UpNextList": {
+  "nowPlaying/QueueView.tsx#UpNextRows": {
     reason: "The lifted copy of the Up Next row being dragged, drawn over the list.",
   },
   "canvas/kindCards.tsx#KindCards": {
@@ -1522,9 +1527,19 @@ export const OWN_PRESS: Record<string, Exception> = {
  * on their own, by file, and say why that isn't background work or why it can't move yet.
  */
 export const OWN_DEFERRALS: Record<string, { readonly reason: string }> = {
+  "library/listJump.ts": {
+    reason: "A jump's native scroll waits, within the same turn, for the rows React draws there.",
+  },
+  "perf/phoneLegendList.ts": {
+    reason: "Desktop tests only: the frames of the phone it stands for, never in the app.",
+  },
   "motion/flight.ts": {
     reason:
       "A tapped flight takes off once every end its page's one commit lays out has landed, and flies home after the commit that shows its source again (#3308): both within the tap's own turn, with no work of their own. The scheduler would hold them for the very transition they draw.",
+  },
+  "motion/PageArrival.tsx": {
+    reason:
+      "Gives up a page's flight whose copies aren't drawn in time (#3358), once the news already owed to this thread is heard. The scheduler would leave the page unseen until the phone is quiet.",
   },
   "nowPlaying/playerMorph.tsx": {
     reason: "gathers one layout pass's events into a single measure before the next frame draws",
@@ -1589,11 +1604,20 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * docs/performance/1358-frozen-tabs-memory.md.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
+  "catalog/drawnLately.ts#drawn": {
+    bound: "the 150 picture addresses drawn last, the oldest dropped for the next",
+  },
+  "selection/checkClock.ts#landings": {
+    bound: "one call per mounted row or tile moving into or out of selection, emptied as they land",
+  },
   "nowPlaying/playerCarry.tsx#carries": {
     bound: "one entry each for Now Playing's cover, title and artist, while the player draws them",
   },
-  "nowPlaying/removedCovers.tsx#waiting": {
-    bound: "one entry per cover drawn in a toast, three a toast at most, dropped as it leaves",
+  "motion/flight.ts#covers": {
+    bound: "one entry per page flying home, dropped once its copy covers it or the flight ends",
+  },
+  "motion/pageFlight.ts#stacks": {
+    bound: "one entry per stack opened over the tabs, the last STACKS_KEPT of them",
   },
   "party/acceptedRequest.ts#places": {
     bound: "one entry per waiting party request drawn, dropped as the party's waiting list changes",

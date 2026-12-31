@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from "react";
-import { Easing, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 
 import { motionDuration, timingConfig, useReducedMotion } from "./motionDuration";
+import { easeOutExpo } from "@/motion/easeOutExpo";
 
 /**
  * [value] on the UI thread, easing to each new one in [ms] from wherever it is: a ring or a marker
@@ -19,7 +20,7 @@ export function useGlide(value: number, ms: number): SharedValue<number> {
         ? value
         : withTiming(value, {
             ...timingConfig(motionDuration(ms)),
-            easing: Easing.out(Easing.exp),
+            easing: easeOutExpo,
           }),
     );
   }, [value, ms, reduced, at]);

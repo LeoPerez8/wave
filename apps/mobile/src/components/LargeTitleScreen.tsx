@@ -19,7 +19,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
 import { HeldScrollView } from "@/motion/HeldScrollLock";
-import { TitleEnd } from "@/motion/rowPage";
 import { useChromeInset } from "@/chrome/chrome";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { PageTopGradient } from "@/pageGradient/PageGradient";
@@ -28,7 +27,6 @@ import { HiddenWhileSelecting } from "@/selection/HiddenWhileSelecting";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { Text } from "./Text";
-import { LARGE_TITLE_SIZE } from "./textVariants";
 import { WaveMark, type WaveFlow } from "./WaveMark";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import {
@@ -200,12 +198,8 @@ export function LargeTitle({
                 room={window.width - 2 * grid.margin - controls * TITLE_CONTROL}
                 flow={wavesFlow}
               />
-            ) : leading == null ? (
-              words
             ) : (
-              <TitleEnd title={title} size={LARGE_TITLE_SIZE}>
-                {words}
-              </TitleEnd>
+              words
             )}
           </TitlePress>
         </View>

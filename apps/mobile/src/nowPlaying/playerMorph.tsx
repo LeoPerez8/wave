@@ -51,6 +51,7 @@ import {
   FADES,
   footDrop,
   HAIRLINE,
+  headerTurnMove,
   lineCut,
   morphContainer,
   morphProgress,
@@ -58,6 +59,7 @@ import {
   placePart,
   scrubberFade,
   stretch,
+  TURN_FADES,
   turnedAt,
   turnMove,
   type ContainerMoves,
@@ -109,22 +111,25 @@ export const carryCoverOff = (off: boolean): void => coverOff.set(off);
 const playerDraws = makeMutable({ credits: true, controls: true });
 
 /**
- * How far the pages are turned, 0 on the player and 1 on the Queue. The cover, title and artist
- * go from the player's places to the Queue's header with it (#3309), under the finger too, where
- * a flight's clock and its copies' first frame would trail it.
+ * How far the pages are turned, 0 on the player and 1 on the Queue. The cover goes from the
+ * player's place to the Queue's header with it (#3309), under the finger too, where a flight's
+ * clock and its copy's first frame would trail it. The words stay on their pages and fade.
  */
 export const PagesTurned = createContext<SharedValue<number>>(makeMutable(0));
 type TurningPart = "cover" | "title" | "artist";
-const queueSpots = makeMutable<Spots>({});
-let queueSpotsSet: Spots = {};
-/** What the player draws to give the Queue's header: nothing behind Lyrics, no cover under a code. */
-const turning = makeMutable({ cover: false, lines: false });
+const queueCover = makeMutable<Spot | undefined>(undefined);
+let queueCoverSet: Spot | undefined;
+/**
+ * Whether the player draws the cover it gives the Queue's header. Not behind Lyrics, nor under a
+ * party's code: each page then keeps its own parts, words too, and slides with them.
+ */
+const turning = makeMutable(false);
 
-/** Tells the pages' turn that the player's lines are drawn, and its [cover]. */
+/** Tells the pages' turn whether the player draws its [cover]. */
 export function useTurnsToQueue(cover: boolean): void {
   useLayoutEffect(() => {
-    turning.set({ cover, lines: true });
-    return () => turning.set({ cover: false, lines: false });
+    turning.set(cover);
+    return () => turning.set(false);
   }, [cover]);
 }
 
@@ -157,6 +162,23 @@ export function useSongDrawn(by: "copies" | "player", song: string | undefined):
 }
 
 /**
+ * Whether the player's cover has a picture to show. Opening can mount it anew, and it is an empty
+ * square until one loads: on the way up the mini player's copy stands in for it (#3358).
+ */
+const coverDrawn = makeMutable(true);
+/** Tells the motion which [cover] the player shows (null: none to load); call what it returns once a picture of it is in. */
+export function useCoverDrawn(cover: string | null): () => void {
+  const loaded = useRef<string | null>(null);
+  useLayoutEffect(() => coverDrawn.set(cover === null || loaded.current === cover), [cover]);
+  // One that leaves has nothing to hold back.
+  useLayoutEffect(() => () => coverDrawn.set(true), []);
+  return () => {
+    loaded.current = cover;
+    coverDrawn.set(true);
+  };
+}
+
+/**
  * All the motion reads. A style that names this object follows every value in it: Reanimated
  * looks for shared values inside the plain objects a style's own worklet names, not inside the
  * functions it calls, so each style passes it on.
@@ -173,7 +195,8 @@ const MOTION = {
   coverOff,
   scrubberRoom,
   sameSong,
-  queueSpots,
+  coverDrawn,
+  queueCover,
   turning,
 };
 
@@ -278,16 +301,11 @@ export const measureMiniPart = (
 
 let playerRoot: ElementRef<typeof View> | null = null;
 /** What is measured in the player: its parts, and the two that must not cross. */
-type Measured = MorphPart | "album" | "scrubber" | `queue-${TurningPart}`;
+type Measured = MorphPart | "album" | "scrubber" | "queue-cover";
 const playerViews = new Map<Measured, RefObject<ElementRef<typeof View> | null>>();
 /** The album line's bottom, and the top of what the scrubber draws. */
 const edges = { album: 0, scrubber: 0 };
 let measuring = false;
-
-const spotOfQueue = (part: TurningPart, { x, y, width, height }: Rect): Spot => {
-  const spot = centre(x + width / 2, y + height / 2, width);
-  return part === "cover" ? spot : { ...spot, x, size: drawnSize(BODY_SIZE) };
-};
 
 const sameSpot = (a: Spot | undefined, b: Spot): boolean =>
   a !== undefined &&
@@ -344,12 +362,11 @@ const measurePlayer = (): void => {
           scrubberRoom.set(edges.scrubber + SCRUBBER_AIR - edges.album);
           return;
         }
-        if (part === "queue-cover" || part === "queue-title" || part === "queue-artist") {
-          const name = part.slice("queue-".length) as TurningPart;
-          const spot = spotOfQueue(name, rect);
-          if (sameSpot(queueSpotsSet[name], spot)) return;
-          queueSpotsSet = { ...queueSpotsSet, [name]: spot };
-          queueSpots.set(queueSpotsSet);
+        if (part === "queue-cover") {
+          const spot = centre(rect.x + rect.width / 2, rect.y + rect.height / 2, rect.width);
+          if (sameSpot(queueCoverSet, spot)) return;
+          queueCoverSet = spot;
+          queueCover.set(spot);
           return;
         }
         const spot = spotOfPlayer(part, rect);
@@ -480,16 +497,16 @@ const placeNow = (motion: typeof MOTION, part: MorphPart, progress: number) => {
   );
 };
 
-/** Whether [part] waits for the player to draw the copies' song. A plain sheet has no copies. */
+/**
+ * Whether [part] waits for the player to draw the copies' song, or the cover for its picture until
+ * the sheet is up. A plain sheet has no copies.
+ */
 const heldBack = (motion: typeof MOTION, part: MorphPart, still: boolean): boolean => {
   "worklet";
-  return (
-    !motion.sameSong.get() &&
-    (part === "cover" || part === "title" || part === "artist") &&
-    !still &&
-    motion.pill.get().width > 0 &&
-    morphProgress(motion.sheetOffset.get(), motion.sheetHeight.get()) > 0
-  );
+  const progress = morphProgress(motion.sheetOffset.get(), motion.sheetHeight.get());
+  if (still || motion.pill.get().width <= 0 || progress <= 0) return false;
+  if (part === "cover" && !motion.coverDrawn.get() && progress < 1) return true;
+  return !motion.sameSong.get() && (part === "cover" || part === "title" || part === "artist");
 };
 
 /**
@@ -538,18 +555,26 @@ const fadeOf = (part: MorphPart): readonly [number, number] => {
   return FADES.sides;
 };
 
-/** Both places of [part] while the turning pages carry it; undefined when it slides with its page. */
-const turningBetween = (motion: typeof MOTION, part: MorphPart, still: boolean) => {
+/** The cover's two places while the turning pages carry it; undefined when it slides with its page. */
+const coverEnds = (motion: typeof MOTION, still: boolean) => {
   "worklet";
-  const draws = motion.turning.get();
-  const carried =
-    part === "cover" ? draws.cover : (part === "title" || part === "artist") && draws.lines;
-  const from = motion.playerSpots.get()[part];
-  const to = motion.queueSpots.get()[part];
-  return !carried || still || from === undefined || to === undefined ? undefined : { from, to };
+  const from = motion.playerSpots.get().cover;
+  const to = motion.queueCover.get();
+  if (!motion.turning.get() || still || from === undefined || to === undefined) return undefined;
+  return { from, to };
 };
 
-/** The Queue's header's own [part], which the player's stands in for while the pages turn. */
+/** How much of the player's words, and of what stands beside them, shows with the pages [turned]. */
+const wordsLeft = (motion: typeof MOTION, turned: number, still: boolean): number => {
+  "worklet";
+  if (coverEnds(motion, still) === undefined) return 1;
+  return 1 - stretch(turned, TURN_FADES.playerWords[0], TURN_FADES.playerWords[1]);
+};
+
+/**
+ * The Queue's header's own [part]. The cover goes the player's cover's way, unseen under it, and
+ * takes over near the end; the words fade in where they stay on the screen (#3358).
+ */
 export function TurnedPart({
   part,
   style,
@@ -558,13 +583,23 @@ export function TurnedPart({
 }: ViewProps & { readonly part: TurningPart }) {
   const still = useReducedMotion();
   const turned = useContext(PagesTurned);
-  const measured = useMeasured(`queue-${part}`, onLayout);
-  const shown = useAnimatedStyle(() => {
+  const measured = useMeasured(part === "cover" ? "queue-cover" : undefined, onLayout);
+  const { width } = useWindowDimensions();
+  const moving = useAnimatedStyle(() => {
     const at = turned.get();
-    const away = at > 0 && at < 1 && turningBetween(MOTION, part, still) !== undefined;
-    return { opacity: away ? 0 : 1 };
+    const ends = at > 0 && at < 1 ? coverEnds(MOTION, still) : undefined;
+    if (ends === undefined) return { opacity: 1, transform: transformOf(AT_REST) };
+    const fade = part === "cover" ? TURN_FADES.headerCover : TURN_FADES.headerWords;
+    return {
+      opacity: stretch(at, fade[0], fade[1]),
+      transform: transformOf(
+        part === "cover"
+          ? headerTurnMove(at, width, ends.from, ends.to)
+          : { ...AT_REST, translateX: (at - 1) * width },
+      ),
+    };
   });
-  return <Animated.View {...props} {...measured} style={[style, shown]} />;
+  return <Animated.View {...props} {...measured} style={[style, moving]} />;
 }
 
 /** The player's own copy of a part: on its way to its place, and taking over in it. */
@@ -577,13 +612,15 @@ function usePartStyle(part: MorphPart, step: SharedValue<number> | undefined) {
     if (heldBack(MOTION, part, still)) return { opacity: 0, transform: transformOf(AT_REST) };
     if (progress >= 1) {
       const turned = pages.get();
-      const between = turned > 0 ? turningBetween(MOTION, part, still) : undefined;
-      if (between === undefined) return { opacity: 1, transform: transformOf(AT_REST) };
+      if (part === "title" || part === "artist")
+        return { opacity: wordsLeft(MOTION, turned, still), transform: transformOf(AT_REST) };
+      const ends = part === "cover" && turned > 0 ? coverEnds(MOTION, still) : undefined;
+      if (ends === undefined) return { opacity: 1, transform: transformOf(AT_REST) };
       // A paused cover, stepped back inside, comes to the header's whole size on the way.
-      const size = between.to.size / (step === undefined ? 1 : step.get());
+      const size = ends.to.size / (step === undefined ? 1 : step.get());
       return {
-        opacity: turned >= 1 ? 0 : 1,
-        transform: transformOf(turnMove(turned, width, between.from, { ...between.to, size })),
+        opacity: 1 - stretch(turned, TURN_FADES.playerCover[0], TURN_FADES.playerCover[1]),
+        transform: transformOf(turnMove(turned, width, ends.from, { ...ends.to, size })),
       };
     }
     const place = placeNow(MOTION, part, progress);
@@ -674,8 +711,8 @@ const coverScale = (motion: typeof MOTION, progress: number): number | undefined
 const coverTurn = (motion: typeof MOTION, turned: number, width: number, still: boolean) => {
   "worklet";
   if (turned <= 0 || drawnProgress(motion, still) < 1) return undefined;
-  const between = turningBetween(motion, "cover", still);
-  return between && turnMove(turned, width, between.from, between.to);
+  const ends = coverEnds(motion, still);
+  return ends && turnMove(turned, width, ends.from, ends.to);
 };
 
 /** The player's cover's corner, [size] a side, from the thumbnail's to its own. */
@@ -842,8 +879,12 @@ export function ArrivingPart({
     when === "album" || when === "scrubber" ? when : undefined,
     onLayout,
   );
+  // Only the credits read the pages: the other groups leave with theirs and cost the turn nothing.
+  const turned = useContext(PagesTurned);
+  const pages = group === "credits" ? turned : undefined;
   const fade = useAnimatedStyle(() => {
     const progress = drawnProgress(MOTION, still);
+    const left = pages === undefined ? 1 : wordsLeft(MOTION, pages.get(), still);
     const start = miniSpots.get().title?.top;
     const end = playerSpots.get().title?.top;
     const top = pillTop.get();
@@ -858,7 +899,7 @@ export function ArrivingPart({
         ? 0
         : crossed
           ? scrubberFade(progress, credits, scrubberRoom.get())
-          : stretch(progress, from, to),
+          : stretch(progress, from, to) * left,
       transform: [{ translateY: below }],
     };
   });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, Profiler } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import {
@@ -92,15 +92,15 @@ test(`mounting ${ROWS} swipeable rows draws only a fill behind each until one is
     await act(() => rowViews(renderer!)[7]!.props.onTouchStart?.({ nativeEvent: {} }));
     assert.deepEqual(
       labels(renderer!).map((node) => node.props.children),
-      ["Add to Queue", "Remove"],
+      ["Add to Queue", "Release", "Remove", "Release"],
       "the touched row is ready to swipe both ways",
     );
-    assert.equal(animationCounts().animatedStyles, ROWS + 2);
-    assert.equal(icons(renderer!).length, 2, "the touched row alone draws its icons");
+    assert.equal(animationCounts().animatedStyles, ROWS + 8);
+    assert.equal(icons(renderer!).length, 4, "the touched row alone draws its icons");
     assert.equal(
       rowViews(renderer!)[7]!.props.className,
       undefined,
-      "the touched row's edges, faint until it arms, replace its fill",
+      "the touched row's edges replace its fill",
     );
   } finally {
     await act(() => renderer?.unmount());
@@ -132,6 +132,32 @@ test("a row keeps its own native view across the touch that uncovers it", async 
   }
 });
 
+test("a finger's swipe is drawn in full from its first frame (#3358)", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(
+      createElement(
+        SwipeableRow,
+        { swipe } as unknown as RowProps,
+        createElement("text", null, "x"),
+      ),
+    );
+  });
+  try {
+    await act(() => rowViews(renderer!)[0]!.props.onTouchStart?.({ nativeEvent: {} }));
+    const { __wavePan: pan } = globalThis as unknown as {
+      __wavePan: { onUpdate: (event: { translationX: number }) => void };
+    };
+    pan.onUpdate({ translationX: 0.2 });
+    const shown = renderer!.root
+      .findAll((node) => node.type === "view" && node.props.className === "absolute inset-0")
+      .map((node) => node.props.style.opacity);
+    assert.deepEqual(shown, [1, 0], "the side uncovered, and not the other");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
 test("a demo swipe draws what it uncovers", async () => {
   let renderer: ReactTestRenderer | undefined;
   const row = (demo: number) =>
@@ -147,7 +173,7 @@ test("a demo swipe draws what it uncovers", async () => {
     assert.equal(labels(renderer!).length, 0);
     assert.equal(icons(renderer!).length, 0);
     await act(() => renderer!.update(row(1)));
-    assert.equal(labels(renderer!).length, 2);
+    assert.equal(labels(renderer!).length, 4);
   } finally {
     await act(() => renderer?.unmount());
   }
@@ -176,7 +202,7 @@ test("a clear row draws its edges at mount, since a backdrop would show through 
 });
 
 interface PanConfig {
-  readonly onActivate: () => void;
+  readonly onActivate?: () => void;
   readonly onUpdate: (event: { translationX: number }) => void;
   readonly onDeactivate: (event: {
     translationX: number;
@@ -225,33 +251,39 @@ test("a swipe ticks once each time it arms, and again after it backs off and arm
   }
 });
 
-test("only a row being dragged has a ring and the word that it can be let go", async () => {
+test("a swipe's ring comes with the touch, and nothing renders from its start to its rest (#3358)", async () => {
   let renderer: ReactTestRenderer | undefined;
+  let commits = 0;
   await act(() => {
     renderer = create(
       createElement(
-        SwipeableRow,
-        { swipe } as unknown as RowProps,
-        createElement("text", null, "x"),
+        Profiler,
+        { id: "row", onRender: () => commits++ },
+        createElement(
+          SwipeableRow,
+          { swipe } as unknown as RowProps,
+          createElement("text", null, "x"),
+        ),
       ),
     );
   });
   const rings = () => renderer!.root.findAll((node) => (node.type as unknown) === "Svg").length;
-  const words = () => labels(renderer!).map((node) => node.props.children);
   try {
+    assert.equal(rings(), 0, "a row at rest draws none");
     await act(() => {
       rowViews(renderer!)[0]!.props.onLayout({ nativeEvent: { layout: { width: 300 } } });
       rowViews(renderer!)[0]!.props.onTouchStart({ nativeEvent: {} });
     });
-    assert.equal(rings(), 0, "a tap draws none");
-    await act(() => scope.__wavePan!.onActivate());
     assert.equal(rings(), 2);
-    assert.deepEqual(words(), ["Add to Queue", "Release", "Remove", "Release"]);
+    commits = 0;
     await act(() => {
-      scope.__wavePan!.onDeactivate({ translationX: 40, velocityX: 0, canceled: false });
-      scope.__waveSpringDone!(true);
+      const pan = scope.__wavePan!;
+      pan.onActivate?.();
+      for (const x of [20, 90, 140, 60]) pan.onUpdate({ translationX: x });
+      pan.onDeactivate({ translationX: 60, velocityX: 0, canceled: false });
+      scope.__waveSpringDone?.(true);
     });
-    assert.equal(rings(), 0, "back at rest it is a plain row again");
+    assert.equal(commits, 0);
   } finally {
     await act(() => renderer?.unmount());
   }

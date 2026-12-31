@@ -60,6 +60,15 @@ test("only the rows that joined fade in, and the others glide", async () => {
   assert.equal(fading("axb"), "");
 });
 
+test("a cell that scrolling moves later doesn't glide", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000 });
+  await show("ab");
+  await show("axb");
+  assert.equal(glides(), true);
+  t.mock.timers.setTime(2_000);
+  assert.equal(glides(), false);
+});
+
 test("a row leaving in the middle doesn't cut the others' fade short", async () => {
   await show("ab");
   await show("abxy");
@@ -108,4 +117,37 @@ test("with Remove animations every change is there at once", async () => {
   await show("abx");
   assert.equal(fading("abx"), "");
   assert.equal(glides(), false);
+});
+
+test("what Find narrows a list to, and what clearing it brings back, is there at once (#3358)", async () => {
+  await show("Asbtc", { scope: "songs" });
+  for (const [rows, arrives] of [
+    ["bc", false],
+    ["c", false],
+    ["Asbtc", true],
+  ] as const) {
+    await show(rows, { scope: "songs", arrives });
+    assert.equal(glides(), false, rows);
+    assert.equal(fading(rows), "");
+  }
+  await show("Asbtcd", { scope: "songs", arrives: true });
+  assert.equal(glides(), true, "a song that joins later still makes the others room");
+  assert.equal(fading("Asbtcd"), "d");
+});
+
+test("a row that joins is out of sight in its first commit, before any effect", async () => {
+  const seen: number[] = [];
+  const options: Options = {};
+  function Rows({ rows }: { rows: readonly string[] }) {
+    const now = useRowArrivals(rows, keyOf, options);
+    seen.push(now.arrivalOf("x")?.opacity.get() ?? 1);
+    return null;
+  }
+  let list!: ReactTestRenderer;
+  await act(async () => {
+    list = create(createElement(Rows, { rows: ["a"] }));
+  });
+  await act(async () => list.update(createElement(Rows, { rows: ["a", "x"] })));
+  assert.equal(seen.at(-1), 0);
+  await act(async () => list.unmount());
 });

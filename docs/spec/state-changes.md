@@ -10,6 +10,13 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   dot) opens and closes its own space. Counts that keep ticking fade once and then change plainly,
   so a number stays readable while it runs. A bar glides forward and goes back at once, since going
   back means a new run. A new theme never sets off these fades.
+- A swap never shows a gap, a double or a first look (#3358). New content is out of sight from the
+  commit that brings it, mounts once and stays as it lands. Pictures cover: the old one holds whole
+  under the new one, so the ground never shows through. Words and glyphs of another shape hand over,
+  the old ones almost gone as the new ones come. The same words in another ink, and a star that
+  fills, change on what is already there.
+- Genius's highlights reach lyrics on screen in one fade, behind words that are not drawn again. A
+  line out of sight just has them.
 - A recycled row shows its next item's state at once, and what a screen first draws is simply there.
   A row that isn't changing costs no more to mount than one with no motion.
 - Covers: a downloaded picture fades in as it loads. One kept on the phone is drawn from the first
@@ -30,19 +37,20 @@ change follows are Visible state changes in [touch-and-motion.md](touch-and-moti
   the chosen playlist's mosaic, its count steps up and the card closes. Another tap anywhere closes the
   card at once and never adds the song twice. The card closes straight away for several songs, a song
   already there, an add that failed, and a cover not loaded in time.
-- **Selection.** Check circles open from the held row outwards and close back towards it, over the few
-  rows nearest, so a long screen isn't waited for. The mini player's glass becomes the bar of actions,
-  which arrive one after another; with no song loaded the bar fades in. Leaving halfway runs the same
-  motion back from where it was.
+- **Selection (#3358).** Every row's content slides aside together as its check circle fades in, and the
+  row's length stays put. A genre's bar and count stay too, since bars are compared by their length.
+  The bar of actions takes the tab bar's place (the mini player's, on a page with no tabs) at its full
+  size from the first frame, one glass and never two, and its actions arrive one after another. The
+  title, the mini player and the tabs go before what replaces them shows, both ways. Leaving
+  halfway goes back from where it was. Nothing is laid out again on the way.
 - **A song list's new order (#3330).** Choosing another order in Songs, a genre, Favorites or a
-  playlist walks the rows in sight to their new places. When fewer than a third stay in sight, as in a
-  long list, the old rows go down together and the first ones of the new order come in from above.
-  - The owner's condition is that it costs nothing to the list: only rows in sight move, however many
-    songs there are, the list sorts at once under them, and scrolling is never held. A finger that
-    scrolls takes the leaving rows away.
-  - Another order halfway starts from where each row is. An order that comes by itself, as release
-    dates arrive, only fades in, and so does one with headings among the songs.
-- **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in. More
+  playlist keeps the rows in sight whole while the new order is laid out, then fades one into
+  the other, as Up Next does when shuffled. The list never stands empty. An order that
+  comes by itself, as release dates arrive, does the same. A tap plays the song in sight: the old order's until the new one is half in.
+  - The owner's condition: it costs the list nothing. Rows walking to their places
+    needed a screenful of copies at the tap, too much for 2,600 songs (#3358).
+- **Rows in and out.** Find, a song removed and a few songs added slide the rows that stay; new ones fade in,
+  as Find is cleared only once the others have made room. The artist page's Find changes whole. More
   songs at once, as a scan or a sync brings, are another list and change at once.
 - **The sort card's highlight (#3338).** One highlight slides to the choice touched, and the words
   change colour exactly where it passes. A finger can go on over the choices, with a tick for each. The
@@ -58,22 +66,23 @@ of drawing them again. A right-to-left or two-line title fades instead, since a 
 left edge.
 
 - **Player to Lyrics.** The three fly to Lyrics' header and back, and the verses rise after them.
-- **Player to Queue.** A finger turns these pages, so the player's own parts move with the pages'
+- **Player to Queue.** A finger turns these pages, so the player's own cover moves with the pages'
   position. A copy drawn from the app's code would trail the finger.
+  - Only the cover travels, whole over both pages (#3358). The words would cross it and the Queue's
+    rows, text over text: the player's fade out early where they are, with the star, the chevron and
+    the album, and the header's fade in where they stay once the cover has passed.
+  - With a party's code over the cover nothing travels or fades: each page slides with its own.
 - **Player to Share Song.** The three land on the card, the Story grows from behind the cover and the
   destinations rise one after another. Close gives them back, unless the song changed: then the
   sheet fades. Sharing any other song, or from another screen, fades too. From a menu the cover
   doesn't wait for the menu to go down, because a tap acts at once.
 - **Player to its album.** From the album's name in the player, the cover shrinks into the album
-  page's cover, the name becomes the title and the song drops into its row, while the player closes
-  into the mini player with the same cover. The page's other content arrives during the flight.
-  - A song further down the list has its name go to the edge and fade there. The page never scrolls
-    to it.
-  - Everything leaves from where the closing player has it when the page is ready, not from where it
+  page's cover, while the player closes into the mini player with the same cover and the page fades
+  in with its title, artist and songs. What is still being read shows once it has landed: nothing
+  renders on the way (#3358).
+  - It leaves from where the closing player has it when the page is ready, not from where it
     rested at the tap. Back halfway sends it down to the mini player, and opening the player halfway
     takes it back there. Scrolling the page ends the flight.
-  - A line flies only where the page shows the same words: an album's artist can differ from the
-    song's.
 - **An accepted party request** goes down to its song's row and turns into it on the way. A place out
   of sight takes it to the edge of the list, where it fades. Scrolling or dragging ends the flight
   and shows the row. One accepted by a swipe has already left sideways, so its song fades in.
@@ -121,16 +130,16 @@ left edge.
 
 ## The Queue (#3328)
 
-- **The next song rises to the top.** The first row of Up Next lifts out and becomes the Queue's
-  header, over the song leaving it, and the rows under it move up a place. It goes the same way when
-  a song ends, is skipped, or that row is tapped. A jump further down, a step back and a list
-  scrolled away from that row change the header as before, since nothing in sight became it.
-- **A removed song's cover waits in the toast**, beside Undo, so what Undo brings back is in sight.
-  Undo opens the row in its place and sends the cover home. Several at once are a stack of three,
-  the first on top. A row out of sight takes its cover over the edge on its side.
+- **The list changes under a picture of itself (#3358).** Another song playing, a removal, its Undo
+  or a shuffle: the picture fades off the new rows, and nothing else in the list moves. With no row
+  in sight to move, or one being dragged, the change just shows.
+  - The next song used to rise into the header, and a removed cover to fly to the toast. Neither could
+    be clean on a busy phone, so both went.
+- The header's cover and words, in Lyrics too, change in one frame, never waiting for the list. The
+  last song stays whole until the new cover has loaded, 0.4 s at most.
+- **A removed song's cover is in the toast**, beside Undo. Several at once are a stack of three.
   - Clear on Up Next keeps its plain toast: it empties the list, and three covers would say three songs.
-- The queue changes at once and the motion follows it. Another skip or removal takes over from where
-  the last one is, and scrolling the list shows its rows as they are.
+- Another skip or removal lets a fade end, then goes to the newest queue.
 
 ## A held lyric (#3329)
 
@@ -158,13 +167,13 @@ left edge.
 - When Wave opens with a queue, the splash logo's two lines go down over Home, join, straighten and
   thicken into the mini player. Home is clear in the first 40% of the motion, sooner than with the
   fade, and takes touches throughout. The motion runs without JS, which is busiest then.
-- The saved queue comes back later than Home shows. So Home keeps the mini player's place from its
-  first frame, empty and untouchable, and the song fades in when it loads. A queue that doesn't come
-  back lets the empty pill sink.
+- The saved queue comes back later than Home shows. So Home's first frame has the mini player with
+  the song Wave was left on, paused and untouchable until the queue is back. If it doesn't come back,
+  the pill sinks.
 - The splash's fade stays whenever the logo has nowhere to land: nothing queued, Remove animations,
   a link, share or shortcut that opened Wave, another screen or Now Playing over Home, a mini player
   not laid out yet, or a splash and a Home that differ in light and dark. The first opening after the
-  update that brings this also fades: no session has noted a queue yet.
+  update that brings this also fades: no session has kept a song yet.
 - Another screen that comes over Home on the way takes the lines away in 120 ms.
 - On Android 12 the splash can't follow the theme, so the lines leave in the shipped colours and take
   the pill's on the way. From Android 13 they leave in the icon's.

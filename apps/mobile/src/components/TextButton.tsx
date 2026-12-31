@@ -92,6 +92,7 @@ export function TextButton({
   const content = (typeof children === "function" ? children(color) : children) ?? (
     <MotionSwap
       swapKey={`${label} ${!disabled && ink !== undefined ? "ink" : look.color}`}
+      shape={label}
       align={labelAlign(labelProps)}
       hug
     >

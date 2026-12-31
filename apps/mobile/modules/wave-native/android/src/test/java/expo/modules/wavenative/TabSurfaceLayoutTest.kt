@@ -113,4 +113,25 @@ class TabSurfaceLayoutTest {
       assertEquals("right half at $centre", Color.CYAN, image.getPixel(centre + 8, 20))
     }
   }
+
+  // #3358: the page slides left by its own width as the player's cover goes to the Queue's header.
+  @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+  fun aCoverOnItsWayToTheQueueIsDrawnPastThePagesEdge() {
+    val window = FrameLayout(context).apply { clipChildren = false }
+    val cover = View(context).apply { setBackgroundColor(Color.CYAN) }
+    window.addView(surface, 1080, 2000)
+    surface.addView(cover, 160, 160)
+    surface.present(true)
+    window.measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY),
+      MeasureSpec.makeMeasureSpec(2000, MeasureSpec.EXACTLY))
+    window.layout(0, 0, 1080, 2000)
+    cover.layout(52, 40, 212, 200)
+    surface.translationX = -972f
+    cover.translationX = 972f
+    val image = Bitmap.createBitmap(1080, 2000, Bitmap.Config.ARGB_8888)
+    window.draw(Canvas(image))
+    // The page ends at 108: the cover shows whole, on both sides of it.
+    assertEquals(Color.CYAN, image.getPixel(60, 100))
+    assertEquals(Color.CYAN, image.getPixel(200, 100))
+  }
 }

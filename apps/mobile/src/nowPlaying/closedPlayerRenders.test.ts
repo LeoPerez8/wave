@@ -114,6 +114,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
       export const Easing = { out: x => x, exp: x => x };
       export const ReduceMotion = { Never: "never" };
       export const FadeIn = undefined, FadeOut = undefined;
+      export class Keyframe { duration() { return this; } reduceMotion() { return this; } }
       export const useReducedMotion = () => !!${shared}.shown.reduced;
       export const useSharedValue = (initial) => useState(() => {
         let v = initial;
@@ -156,7 +157,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
       const localisation = { language: "en", strings: catalogueOf("en") };
       export const useLocalisation = () => localisation;
     `),
-  "@/catalog/grid": stubModule(`export const CELL = 8;`),
+  "@/catalog/grid": stubModule(`export const CELL = 8, grid = { row: 56 };`),
   "@/catalog/WavyUnderline": stubModule(`
       export const HELD_UP_EASE_MS = 1000;
       export const useHeldUpTitleStyle = (_tone, heldUp, shown = true) => {
@@ -287,7 +288,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   "./playerMorph": stubModule(`
     export const MorphingPart = ({ children }) => children;
     export const ArrivingPart = MorphingPart;
-    export const CoverShadow = () => null, useSongDrawn = () => {}, useTurnsToQueue = () => {};
+    export const CoverShadow = () => null, useSongDrawn = () => {}, useCoverDrawn = () => () => {}, useTurnsToQueue = () => {};
     export const useCoverCorner = () => ({});
   `),
 });
@@ -429,6 +430,59 @@ test("opening after a song change shows the new song with no cover transition an
     );
     assert.deepEqual(s.shown.titleHeldUp, { heldUp: true, shown: true });
   } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a Library song's full-size cover has the mini player's picture of it under it (#3358)", async () => {
+  const s = scope();
+  const kept = `content://dev.leoperez.wave.artwork/${"a".repeat(40)}`;
+  const item = { ...song("a"), artworkUri: kept };
+  s.playback.state = { ...idle, status: "ready", item };
+  s.queue.state = { entries, index: 0, context: { kind: "allSongs" } };
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(PlayerView, { ...playerProps("a"), item }));
+  });
+  try {
+    assert.deepEqual(
+      renderer!.root
+        .findAllByType("image" as never)
+        .map((image) => (image.props["source"] as { uri: string }).uri),
+      [kept.replace("artwork/", "artwork/thumbnail/"), kept],
+    );
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
+test("a song change shows the next song's star at once, and a tap still fades it (#3358)", async () => {
+  const s = scope();
+  s.sheetShown = true;
+  s.shown = {};
+  s.playback.state = { ...idle, status: "ready", isPlaying: true, item: song("a") };
+  s.queue.state = { entries, index: 0, context: { kind: "allSongs" } };
+  s.starLookup.state = {};
+  s.favorites.state = new Set([1]);
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(createElement(PlayerView, playerProps("a")));
+  });
+  const stars = () =>
+    renderer!.root
+      .findAll((node) => ["star", "starFilled"].includes(String(node.type)))
+      .map((node) => String(node.type));
+  try {
+    assert.deepEqual(stars(), ["starFilled"]);
+    await act(() => {
+      emit(s.queue, { entries, index: 1, context: { kind: "allSongs" } });
+      renderer!.update(createElement(PlayerView, playerProps("b")));
+    });
+    assert.deepEqual(stars(), ["star"], "nothing of the last song's star is left over it");
+    await act(() => emit(s.favorites, new Set([1, 2])));
+    assert.deepEqual(stars(), ["star", "starFilled"], "the same song's star fades");
+  } finally {
+    s.favorites.state = new Set();
     await act(() => renderer?.unmount());
   }
 });

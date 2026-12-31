@@ -67,6 +67,7 @@ Object.assign(globalThis, {
 interface Harness {
   blur?: () => void;
   held?: boolean;
+  free?: () => void;
   overlay?: { render: (close: () => void) => React.ReactElement };
   playback: {
     item: { id: string; title: string; artist: string } | null;
@@ -129,6 +130,20 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
       `export const heldTouchFree = {get: () => !${shared}.held};`,
     ),
     "@/lib/interactionCounts": stubModule("export const countInteraction = () => {};"),
+    "@/lib/backgroundWork": stubModule(
+      `export const whenFree = (run) => { ${shared}.free = run; return () => { if (${shared}.free === run) ${shared}.free = undefined; }; };`,
+    ),
+    // Android's: the pages on each side are mounted, and only its surface draws them.
+    "@/motion/LiquidDrag": stubModule(`
+      import { createElement } from ${reactModule};
+      const Page = (props) => createElement("page", props, props.children);
+      export const LiquidDrag = ({ before, after, children, page, ...props }) =>
+        createElement("drag", { page, ...props }, [
+          createElement(Page, { key: page - 1 }, before),
+          createElement(Page, { key: page, inPlace: true }, children),
+          createElement(Page, { key: page + 1 }, after),
+        ]);
+    `),
     "react-native": stubModule(
       `export const View = "view";
        export const useWindowDimensions = () => ({ fontScale: 2, width: 400, height: 800 });`,
@@ -900,32 +915,37 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   assert.deepEqual(pan().failOffsetY, [-12, 12]);
   assert.equal(pan().enabled.get(), true);
   assert.deepEqual(selected(), ["Mine"]);
-  act(() => pan().onUpdate?.({ translationX: -140, velocityX: -450, y: 85 }));
-  assert.deepEqual(selected(), ["Mine"]);
-  assert.equal(songCards(tree).length, 9, "the next grid is visible before release");
-  assert.equal(tree.root.findAllByType("own-grid" as never).length, 1);
+  const shown = () =>
+    tree.root.find((node) => node.type === ("page" as never) && node.props.inPlace);
+  const cardsIn = () => shown().findAllByType("SongCard" as never);
+  const quiet = () => act(() => harness.free?.());
+  const surface = () => tree.root.findByType("drag" as never).props;
   const finishDrag = () =>
     act(() =>
       (globalThis as unknown as { __waveTimingDone: (ok: boolean) => void }).__waveTimingDone(true),
     );
+  assert.equal(songCards(tree).length, 0, "Home's first frames mount one grid");
+  await quiet();
+  assert.equal(songCards(tree).length, 9, "the next one waits mounted");
+  assert.equal(cardsIn().length, 0);
+
+  // A drag, a pause and a cancel: React hears nothing of it until the end, and then nothing changes.
+  const before = surface();
+  const drawn = harness.cards.length;
+  pan().onUpdate({ translationX: -140, velocityX: -450, y: 85 });
+  assert.ok(surface().progress.get() > 0);
   const clock = t.mock.method(Date, "now", () => 1000);
-  act(() => pan().onUpdate({ translationX: -140, velocityX: -650, y: 85 }));
+  pan().onUpdate({ translationX: -140, velocityX: -650, y: 85 });
   clock.mock.mockImplementation(() => 1100);
   swipe(-140, 0, true);
   clock.mock.restore();
-  const surface = tree.root.find((node) => node.props.speed?.get != null);
-  assert.equal(surface.props.speed.get(), 0, "a pause clears the last flick velocity");
+  assert.equal(surface().speed.get(), 0, "a pause clears the last flick velocity");
   finishDrag();
   assert.deepEqual(selected(), ["Mine"]);
-  assert.equal(songCards(tree).length, 0);
-  act(() => pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 }));
-  swipe(-200);
-  act(() => {
-    harness.blur?.();
-  });
-  finishDrag();
-  assert.deepEqual(selected(), ["Mine"]);
-  assert.equal(songCards(tree).length, 0);
+  assert.equal(surface(), before, "no commit");
+  assert.equal(harness.cards.length, drawn);
+  assert.equal(surface().progress.get(), 0);
+
   swipe(200);
   swipe(-30);
   swipe(-200, 0, true);
@@ -933,31 +953,35 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   swipe(-200);
   delete harness.held;
   assert.deepEqual(selected(), ["Mine"]);
-  act(() => pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 }));
+
   const incoming = songCards(tree)[0];
-  const pages = detector().findAll((node) => node.props.skipExiting === true);
-  assert.equal(pages.length, 2, "neither grid can linger in the lens for a tile exit fade");
-  assert.equal(pages[0]!.findAllByType("own-grid" as never).length, 1);
+  pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 });
   swipe(-200);
+  assert.equal(surface(), before, "nor as it is let go");
   finishDrag();
   assert.deepEqual(selected(), ["Eva"]);
-  assert.ok(songCards(tree)[0] === incoming, "the preview becomes the active grid in place");
-  assert.equal(songCards(tree).length, 9);
-  assert.equal(tree.root.findAllByType("own-grid" as never).length, 0);
-  act(() => pan().onUpdate({ translationX: 145, velocityX: 210, y: 70 }));
-  assert.equal(tree.root.findAllByType("own-grid" as never).length, 1);
-  act(() => pan().onUpdate({ translationX: -140, velocityX: -700, y: 70 }));
-  assert.equal(tree.root.findAllByType("own-grid" as never).length, 0);
+  assert.ok(cardsIn()[0] === incoming, "the grid that waited becomes the active one in place");
+  assert.equal(cardsIn().length, 9);
+  assert.notEqual(surface().dragged.get(), surface().page, "the drag was the last page's");
+  assert.equal(tree.root.findAllByType("own-grid" as never).length, 1, "the one it left stays");
+  assert.equal(shown().findAllByType("own-grid" as never).length, 0);
+  assert.equal(songCards(tree).length, 9, "the one after mounts later");
+  await quiet();
   assert.equal(songCards(tree).length, 10);
+
+  pan().onUpdate({ translationX: 145, velocityX: 210, y: 70 });
+  assert.ok(surface().progress.get() < 0);
+  pan().onUpdate({ translationX: -140, velocityX: -700, y: 70 });
   swipe(-32, -700);
   finishDrag();
   assert.deepEqual(selected(), ["Luz"]);
   assert.deepEqual(
-    songCards(tree).map((card) => card.props.title),
+    cardsIn().map((card) => card.props.title),
     ["Luz song"],
   );
   swipe(-200);
   assert.deepEqual(selected(), ["Luz"]);
+  pan().onUpdate({ translationX: 0, velocityX: 0, y: 70 });
   swipe(200);
   assert.deepEqual(selected(), ["Eva"]);
   await act(async () => tree.update(section(true)));
@@ -967,7 +991,14 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   await act(async () => tree.update(section(false)));
   swipe(200);
   assert.deepEqual(selected(), ["Mine"]);
-  assert.equal(tree.root.findAllByType("own-grid" as never).length, 1);
-  assert.equal(songCards(tree).length, 0);
+  assert.equal(shown().findAllByType("own-grid" as never).length, 1);
+
+  act(() => pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 }));
+  swipe(-200);
+  act(() => {
+    harness.blur?.();
+  });
+  finishDrag();
+  assert.deepEqual(selected(), ["Mine"], "Home left mid-swipe stays where it was");
   assert.deepEqual(harness.queues, []);
 });

@@ -99,6 +99,15 @@ describe("upNextScroll", () => {
     assert.deepEqual(shuffled.asked, [{ offset: 0, animated: false }]);
   });
 
+  test("a few pixels off the start, as Android can leave it, it still stays there (#3358)", () => {
+    const { place } = upNextScroll();
+    const { scroller, asked } = list(298.9);
+    place(scroller, songs, 300);
+    place(scroller, songs, 356);
+    assert.deepEqual(asked, [{ offset: 356, animated: false }]);
+    assert.equal(backToCurrentSong(298.9, 300, 600), null, "and there is nothing to go back to");
+  });
+
   test("scrolled into History or down Up Next, the rows on screen hold still", () => {
     const { place } = upNextScroll();
     const history = list(120);

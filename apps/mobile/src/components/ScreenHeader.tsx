@@ -5,17 +5,13 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { grid } from "@/catalog/grid";
-import { FlightEnd, useFlightAway, useFlightProgress } from "@/motion/FlightLayer";
-import { usePageFlight } from "@/motion/pageFlight";
-import { TitleEnd } from "@/motion/rowPage";
-import { sceneStep } from "@/motion/sceneStep";
 import { usePageScroll, usePageScrollStart } from "@/pageGradient/pageScroll";
 import { usePageGradient } from "@/settings/pageGradient";
 
 import { CompactTitle, CompactTitleGround } from "./CompactTitle";
 import { BackButton } from "./BackButton";
-import { PlainText, Text } from "./Text";
-import { COMPACT_TITLE_SCALE, headerTitleStyle, LARGE_TITLE_SIZE } from "./textVariants";
+import { Text } from "./Text";
+import { COMPACT_TITLE_SCALE, headerTitleStyle } from "./textVariants";
 import { TitleMenuButton, TitlePress, type TitleLongPress } from "./TitleLongPress";
 import { TITLE_CONTROL, TITLE_CONTROL_OUTDENT, TITLE_LEADING_OUTDENT } from "./titleMenu";
 
@@ -41,13 +37,10 @@ export function useOverlayHeaderHeight(): number {
 function HeaderTitle({
   title,
   titleLongPress,
-  carried,
 }: {
   title: string;
   titleLongPress: TitleLongPress | undefined;
-  carried: string | undefined;
 }) {
-  const flight = usePageFlight();
   const scroll = usePageScroll();
   const start = usePageScrollStart();
   const shrink = useAnimatedStyle(() => {
@@ -61,12 +54,6 @@ function HeaderTitle({
           });
     return headerTitleStyle(scale);
   });
-  if (flight && carried !== undefined && title.includes(carried))
-    return (
-      <View className="mr-1 flex-1 items-start">
-        <CompletedTitle title={title} flight={flight} carried={carried} shrink={shrink} />
-      </View>
-    );
   const words = (
     <TitlePress titleLongPress={titleLongPress}>
       <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
@@ -87,61 +74,10 @@ function HeaderTitle({
   return (
     // The title hugs its text, so a long press's highlight does too, up to the row's room.
     <View className="mr-1 flex-1 items-start">
-      <TitleEnd title={title} size={LARGE_TITLE_SIZE} oneLine style={HUGS}>
-        {words}
-      </TitleEnd>
+      <View style={{ maxWidth: "100%" }}>{words}</View>
     </View>
   );
 }
-
-/** A title whose [carried] letters come by the flight and complete it, as the others fade in. */
-function CompletedTitle({
-  title,
-  flight,
-  carried,
-  shrink,
-}: {
-  title: string;
-  flight: string;
-  carried: string;
-  shrink: ComponentProps<typeof Text>["style"];
-}) {
-  const away = useFlightAway(flight, "name", "to");
-  const progress = useFlightProgress(flight, 1);
-  const others = useAnimatedStyle(() => ({ opacity: sceneStep(progress.get(), 0.4, 0.62) }));
-  const at = title.lastIndexOf(carried);
-  const text = { variant: "largeTitle", numberOfLines: 1, animated: true } as const;
-  return (
-    <View style={{ minHeight: BACK_ROW, justifyContent: "center" }}>
-      <Animated.View style={others}>
-        <Text {...text} accessibilityRole="header" style={shrink}>
-          {title.slice(0, at)}
-          <PlainText verbatim style={away ? { color: "transparent" } : undefined}>
-            {carried}
-          </PlainText>
-          {title.slice(at + carried.length)}
-        </Text>
-      </Animated.View>
-      <View
-        className="absolute flex-row"
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        pointerEvents="none"
-      >
-        <Text {...text} style={[shrink, { opacity: 0 }]}>
-          {title.slice(0, at)}
-        </Text>
-        <FlightEnd flight={flight} part="name" size={LARGE_TITLE_SIZE} oneLine>
-          <Text {...text} style={[shrink, { opacity: 0 }]}>
-            {carried}
-          </Text>
-        </FlightEnd>
-      </View>
-    </View>
-  );
-}
-
-const HUGS = { maxWidth: "100%" } as const;
 
 // Back's glyph and the last control's sit on the page's margins.
 const ROW = {
@@ -165,7 +101,7 @@ export function ScreenHeader({
   actions,
   overlay = false,
   rowStyle,
-  titleCarried,
+  rowID,
 }: {
   title?: string | undefined;
   titleLongPress?: TitleLongPress | undefined;
@@ -178,8 +114,8 @@ export function ScreenHeader({
   overlay?: boolean;
   /** An animated style for the row of an [overlay] header. */
   rowStyle?: ComponentProps<typeof Animated.View>["style"];
-  /** The only letters of the title the page's flight brings; the others fade in round them. */
-  titleCarried?: string | undefined;
+  /** Its `nativeID`. */
+  rowID?: string | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const gradient = usePageGradient();
@@ -194,7 +130,7 @@ export function ScreenHeader({
           <CompactTitle />
         </View>
       ) : (
-        <HeaderTitle title={title} titleLongPress={titleLongPress} carried={titleCarried} />
+        <HeaderTitle title={title} titleLongPress={titleLongPress} />
       )}
       {title !== undefined && <TitleMenuButton titleLongPress={titleLongPress} />}
       {actions}
@@ -210,7 +146,9 @@ export function ScreenHeader({
     >
       {overlay && <CompactTitleGround />}
       {overlay ? (
-        <Animated.View style={[ROW, rowStyle]}>{row}</Animated.View>
+        <Animated.View nativeID={rowID} style={[ROW, rowStyle]}>
+          {row}
+        </Animated.View>
       ) : (
         <View style={ROW}>{row}</View>
       )}

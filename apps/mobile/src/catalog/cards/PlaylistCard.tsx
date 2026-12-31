@@ -12,10 +12,10 @@ import { TileCheck, useCheck } from "../CheckCell";
 import { usePlaylistSource, type OpensPlaylist } from "../playlistFlight";
 import { useLocalisation } from "@/localisation/localisation";
 import { MotionMark, usePresences, type Presence } from "@/motion/MotionPresence";
+import { FadesUnderNext } from "@/motion/Crossfade";
 import type { RestIntent } from "@/motion/restIntent";
-import { leavesFrom, type FlightPlaceRef } from "@/motion/flightPlace";
+import type { FlightPlaceRef } from "@/motion/flightPlace";
 import { useThemeColor } from "@/theme/useThemeColor";
-import { BODY_SIZE, SUBHEADLINE_SIZE } from "@/components/textVariants";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle, ChangedDot } from "./CardParts";
 import { coverTop, ROW_SLEEVES, TILE_SLEEVES } from "./sleeves";
@@ -105,7 +105,7 @@ type Props = {
   /** Covers from Core's `playlistMosaic` (none, one or four). */
   paths: readonly string[];
   onPress: () => void;
-  /** The Library playlist a tap opens: its covers, name and count become the page's. */
+  /** The Library playlist a tap opens: its covers become the page's. */
   opens?: OpensPlaylist | undefined;
   onLongPress?: (() => void) | undefined;
   /** What the finger resting on it starts: the playlist's screen builds (#1603). */
@@ -216,9 +216,6 @@ export function PlaylistCard({
   const marks = markLabels({ pinned, changed }, strings);
   const at = usePresences(name, { pinned, collaborative, changed });
   const page = usePlaylistSource(checked === undefined ? opens : undefined, {
-    name,
-    nameSize: BODY_SIZE,
-    count: detailState === "count" ? detail : undefined,
     paths,
     size,
     radius: RADIUS.tile,
@@ -252,16 +249,12 @@ export function PlaylistCard({
         away={page.coverAway}
       />
       {!shortcut && (
-        <View style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
+        <FadesUnderNext style={{ paddingTop: CAPTION_TOP, paddingRight: nameInset }}>
           <View className="flex-row items-center" style={{ gap: CELL }}>
             <View className="flex-1">
-              {leavesFrom(
-                opens && page.title,
-                page.nameAway,
-                <CardTitle verbatim middle={nameMiddle}>
-                  {name}
-                </CardTitle>,
-              )}
+              <CardTitle verbatim middle={nameMiddle}>
+                {name}
+              </CardTitle>
             </View>
             {changedMark(at.changed, CELL)}
           </View>
@@ -269,12 +262,10 @@ export function PlaylistCard({
             lead={detailGlyphs(at.pinned, at.collaborative)}
             owner={name}
             swapKey={detailState}
-            words={opens && page.figure}
-            away={page.countAway}
           >
             {detail}
           </CardDetail>
-        </View>
+        </FadesUnderNext>
       )}
     </CardTile>
   );
@@ -308,9 +299,6 @@ export function PlaylistCardRow({
   const { strings } = useLocalisation();
   const at = usePresences(name, { pinned, collaborative, changed });
   const page = usePlaylistSource(checked === undefined ? opens : undefined, {
-    name,
-    nameSize: SUBHEADLINE_SIZE,
-    count: detailState === "count" ? detail : undefined,
     paths,
     size,
     radius: RADIUS.badge,
@@ -332,11 +320,7 @@ export function PlaylistCardRow({
         />
       }
       title={name}
-      titleRef={opens && page.title}
-      titleAway={page.nameAway}
       detail={detail}
-      detailRef={opens && page.figure}
-      detailAway={page.countAway}
       detailState={detailState}
       spokenDetail={plainDetail ? detail : strings.library.playlistRow(detail)}
       detailLead={detailGlyphs(at.pinned, at.collaborative)}

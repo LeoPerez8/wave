@@ -18,7 +18,6 @@ import { MotionSwap } from "@/motion/MotionSwap";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CellGrid } from "./CellGrid";
-import { startDayFlight } from "./dayFlight";
 import { HOLD_MS, HourSlide } from "./HourSlide";
 import { HourCard, type OpenedHour } from "./HourCard";
 
@@ -105,8 +104,8 @@ export function HoursMap({ hours }: { hours: readonly HabitHours[] }) {
             </HourSlide>
           </View>
         </View>
-        {/* Its line is there before the tap, so what follows doesn't move. */}
-        <View style={{ minHeight: FOOTNOTE_LINE * fontScale, marginTop: CELL }}>
+        {/* Its two lines are there before the tap, so what follows doesn't move. */}
+        <View style={{ minHeight: 2 * FOOTNOTE_LINE * fontScale, marginTop: CELL }}>
           <MotionSwap swapKey={tapped === null ? undefined : String(tapped)} wraps>
             {tapped !== null && (
               <Text variant="footnote" tone="secondary" accessibilityLiveRegion="polite">
@@ -125,7 +124,6 @@ const heardThen = ({ playId }: HabitCell) => playId != null;
 
 /** The year so far, half a year to a grid: a day with music opens Listening History on it. */
 export function DaysCalendar({ habits }: { habits: Pick<StatsHabits, "year" | "days"> }) {
-  const [accent, background] = useThemeColor(["accent", "background"]);
   const { language } = useLocalisation();
   const halves = useMemo(() => habitDaysView(habits, language), [habits, language]);
   return (
@@ -139,11 +137,9 @@ export function DaysCalendar({ habits }: { habits: Pick<StatsHabits, "year" | "d
             summary={summary}
             radius={DAY_RADIUS}
             start={cells.findLastIndex((cell) => cell !== null && heardThen(cell))}
-            onPress={(index, place) => {
-              const cell = cells[index];
-              if (cell?.playId == null) return;
-              startDayFlight(cell.playId, place, chartShade(accent, background, cell.shade));
-              openHistoryAt(cell.playId);
+            onPress={(index) => {
+              const id = cells[index]?.playId;
+              if (id != null) openHistoryAt(id);
             }}
           />
         </View>

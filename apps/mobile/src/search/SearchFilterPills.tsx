@@ -1,21 +1,22 @@
 import { MOTION_MS, SEARCH_FILTERS, searchFilterShifts, type SearchFilter } from "@wave/core";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import {
-  ScrollView,
-  useWindowDimensions,
-  type LayoutChangeEvent,
-  type ScrollViewInstance,
-} from "react-native";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import Animated, {
   Easing,
+  cancelAnimation,
+  scrollTo,
+  useAnimatedReaction,
+  useAnimatedRef,
+  useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
-  withDelay,
   withTiming,
+  type WithTimingConfig,
 } from "react-native-reanimated";
+import { scheduleOnUI } from "react-native-worklets";
 
 import { grid } from "@/catalog/grid";
-import { FILTER_PILL_CHECK_WIDTH, FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
+import { FILTER_PILL_SLOP, FilterPill } from "@/components/FilterPill";
 import { useLocalisation } from "@/localisation/localisation";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 
@@ -45,15 +46,35 @@ export function SearchFilterPills(props: Props) {
 function Pills({ on, onToggle }: Props) {
   const { strings } = useLocalisation();
   const reduced = useReducedMotion();
-  const strip = useRef<ScrollViewInstance>(null);
+  // The tapped pill, those making room, its check and the row's scroll all move on this one clock.
+  const timing = useMemo(
+    () => ({
+      ...timingConfig(reduced ? 0 : motionDuration(MOTION_MS.filterToFront)),
+      easing: SLIDE,
+    }),
+    [reduced],
+  );
+  const strip = useAnimatedRef<Animated.ScrollView>();
+  const offset = useSharedValue(0);
+  const scrolled = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler({
+    onScroll: ({ contentOffset }) => {
+      offset.set(contentOffset.x);
+    },
+    // A finger on the row takes it over.
+    onBeginDrag: () => cancelAnimation(scrolled),
+  });
+  useAnimatedReaction(
+    () => scrolled.get(),
+    (x, before) => {
+      if (before !== null && x !== before) scrollTo(strip, x, 0, false);
+    },
+  );
   const measured = useRef<Partial<Widths>>({});
-  /** Each pill's width without its check, once all are laid out. */
+  /** Each pill's width, once all are laid out. */
   const [widths, setWidths] = useState<Widths | null>(null);
-  const checkOf = (filter: SearchFilter) => (on.includes(filter) ? FILTER_PILL_CHECK_WIDTH : 0);
   const measure = (filter: SearchFilter, width: number): void => {
-    // Only at rest, as first laid out: later layouts come from a check on its way.
-    if (measured.current[filter] !== undefined) return;
-    measured.current[filter] = width - checkOf(filter);
+    measured.current[filter] = width;
     const { songs, coversAndRemixes, albums, artists, lyrics } = measured.current;
     if (songs && coversAndRemixes && albums && artists && lyrics)
       setWidths({ songs, coversAndRemixes, albums, artists, lyrics });
@@ -62,8 +83,13 @@ function Pills({ on, onToggle }: Props) {
   useEffect(() => {
     const chosen = on.length > count.current;
     count.current = on.length;
-    if (chosen) strip.current?.scrollTo({ x: 0, animated: !reduced });
-  }, [on, reduced]);
+    if (chosen)
+      scheduleOnUI(() => {
+        "worklet";
+        scrolled.set(offset.get());
+        scrolled.set(withTiming(0, timing));
+      });
+  }, [on, offset, scrolled, timing]);
   const labels: Readonly<Record<SearchFilter, string>> = {
     songs: strings.playbackText.songs,
     coversAndRemixes: strings.playbackText.coversAndRemixes,
@@ -71,11 +97,12 @@ function Pills({ on, onToggle }: Props) {
     artists: strings.playbackText.artists,
     lyrics: strings.playbackText.lyricsSearchSection,
   };
-  const shifts =
-    widths && searchFilterShifts(on, (filter) => widths[filter] + checkOf(filter), GAP);
+  const shifts = widths && searchFilterShifts(on, (filter) => widths[filter], GAP);
   return (
-    <ScrollView
+    <Animated.ScrollView
       ref={strip}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
@@ -86,12 +113,11 @@ function Pills({ on, onToggle }: Props) {
         paddingHorizontal: grid.margin,
       }}
     >
-      {SEARCH_FILTERS.map((filter, index) => (
+      {SEARCH_FILTERS.map((filter) => (
         <Place
           key={filter}
           shift={shifts?.[filter]}
-          // The tapped pill leaves first, and the others make room one after another.
-          delay={on[0] === filter ? 0 : MOTION_MS.filterStagger * (index + 1)}
+          timing={timing}
           onWidth={(width) => measure(filter, width)}
         >
           <FilterPill
@@ -100,10 +126,11 @@ function Pills({ on, onToggle }: Props) {
             style={{ paddingHorizontal: 6 }}
             onPress={() => onToggle(filter)}
             appearance="search"
+            timing={timing}
           />
         </Place>
       ))}
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
@@ -113,35 +140,24 @@ function Pills({ on, onToggle }: Props) {
  */
 function Place({
   shift,
-  delay,
+  timing,
   onWidth,
   children,
 }: {
   /** Undefined until the row is measured. */
   shift: number | undefined;
-  delay: number;
+  timing: WithTimingConfig;
   onWidth: (width: number) => void;
   children: ReactNode;
 }) {
-  const reduced = useReducedMotion();
   const x = useSharedValue(shift ?? 0);
   const last = useRef(shift);
   useEffect(() => {
     if (shift === undefined || shift === last.current) return;
-    const jumps = reduced || last.current === undefined;
+    const measuring = last.current === undefined;
     last.current = shift;
-    x.set(
-      jumps
-        ? shift
-        : withDelay(
-            motionDuration(delay),
-            withTiming(shift, {
-              ...timingConfig(motionDuration(MOTION_MS.filterToFront)),
-              easing: SLIDE,
-            }),
-          ),
-    );
-  }, [shift, delay, reduced, x]);
+    x.set(measuring ? shift : withTiming(shift, timing));
+  }, [shift, timing, x]);
   const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
   return (
     <Animated.View

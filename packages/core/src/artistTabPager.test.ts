@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   artistTabBarPinned,
   artistTabOpening,
+  artistTabScroll,
   artistTabsMinHeight,
   chooseArtistTab,
   settleArtistTabSwipe,
@@ -36,6 +37,17 @@ describe("artistTabOpening", () => {
     assert.equal(artistTabOpening({ ...place, scroll: 0 }), null);
     assert.equal(artistTabOpening({ ...place, scroll: 200 }), null);
     assert.equal(artistTabOpening({ barTop: 0, headerHeight: 80, scroll: 900 }), null);
+  });
+});
+
+describe("artistTabScroll", () => {
+  test("Find's row, 200dp into the tab, goes right under the pinned bar, and the list has room for it", () => {
+    assert.equal(artistTabScroll(place, 200), 520);
+    assert.equal(artistTabsMinHeight({ ...place, viewportHeight: 800, under: 200 }), 1320);
+  });
+
+  test("nothing scrolls until the bar is measured", () => {
+    assert.equal(artistTabScroll({ barTop: 0, headerHeight: 80 }, 200), null);
   });
 });
 

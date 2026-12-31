@@ -6,13 +6,15 @@ import type { SharedValue } from "react-native-reanimated";
 
 import { grid } from "@/catalog/grid";
 
+import { goWithRows, type PrepareRows } from "./listJump";
+
 /** What a list needs to draw the spine and follow it. */
 export interface Spine {
   readonly show: boolean;
   /** The spine's letters, years or months, each with the list row it starts on. */
   readonly entries: readonly IndexEntry[];
-  /** Jumps the list to a place's first row. */
-  readonly onJump: (entry: IndexEntry) => void;
+  /** Jumps the list to a place's first row, once its rows are read, and says when it is there. */
+  readonly onJump: (entry: IndexEntry, landed?: () => void) => void;
   /** The row at the top of the list on screen. */
   readonly topRow: () => number;
   /** Where the list's rows end on the right: clear of the spine's touch target when it shows, the margin otherwise. */
@@ -44,20 +46,17 @@ export const useSpine = (
  * Wires the spine to a list whose places are known already: letters, or the years or months of
  * a list sorted by date (Core's `spineEntries`, `dateSpineEntries`), each with the list row it
  * starts on. A paged list reads them with its order, without every row's sort key. With its
- * [scroll], the spine follows the head up instead of staying under it.
+ * [scroll], the spine follows the head up instead of staying under it. A list read in pages
+ * gives how to [prepare] a place's rows.
  */
 export const useSpineEntries = (
   entries: readonly IndexEntry[],
   list: RefObject<LegendListRef | null>,
-  scroll?: SharedValue<number>,
+  { scroll, prepare }: { scroll?: SharedValue<number>; prepare?: PrepareRows } = {},
 ): Spine => {
   const onJump = useCallback(
-    (entry: IndexEntry) => {
-      // A jump, not an animated scroll: scrolling through thousands of rows on
-      // the way would render each of them and trail the finger.
-      void list.current?.scrollToIndex({ index: entry.index, animated: false });
-    },
-    [list],
+    (entry: IndexEntry, landed?: () => void) => goWithRows(list, entry.index, prepare, landed),
+    [list, prepare],
   );
   const topRow = useCallback(() => list.current?.getState().start ?? 0, [list]);
   const [headHeight, setHeadHeight] = useState(0);

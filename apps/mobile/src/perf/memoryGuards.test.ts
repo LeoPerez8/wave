@@ -55,8 +55,7 @@ test("a weak phone freezes its hidden tabs, a strong one doesn't, as the measure
     sources["glass/phoneEffects.ts"]!,
     /export const measuredVerdict = \(\): EffectsVerdict \| null =>\s*currentSession\(\)\.verdict;/,
   );
-  // The tab slide (#1551) follows the measured verdict too: Full glass doesn't bring it back
-  // (#1653).
+  // Search's glyph flight follows the measured verdict too, not Full glass (#1653).
   assert.match(
     sources["chrome/tabEntry.ts"]!,
     /const still = tabScreensEffects\(measuredVerdict\(\)\) === "simple";/,
@@ -185,7 +184,8 @@ test("a screen under a push is frozen, whatever hidden tabs do (#1423, #1535)", 
 test("every stack's push and pop follow the effects in use (#1608)", () => {
   const tabs = sources["chrome/tabScreens.tsx"]!;
   assert.match(tabs, /const effects = usePhoneEffects\(\);/);
-  assert.match(tabs, /\.\.\.stackTransition\(effects, openedByFlight\(route\)\),/);
+  // A page a flight opened fades in over its list, which a phone on simple effects shows too (#3358).
+  assert.match(tabs, /\.\.\.\(openedByFlight\(route\) \? FADES_IN : stackTransition\(effects\)\),/);
 });
 
 // #1570's `HeldRootState` hands a kept tab the root navigation state from its own last render, so

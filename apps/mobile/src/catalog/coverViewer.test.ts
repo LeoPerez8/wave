@@ -91,7 +91,7 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
       export const useSimultaneousGestures = () => null;
     `),
     "react-native-worklets": stubModule(
-      "export const scheduleOnRN = (run, ...args) => run(...args);",
+      "export const scheduleOnRN = (run, ...args) => run(...args); export const scheduleOnUI = (run, ...args) => run(...args);",
     ),
     "react-native-safe-area-context": stubModule(
       "export const useSafeAreaInsets = () => ({ top: 36, bottom: 16, left: 0, right: 0 });",
@@ -114,6 +114,7 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     export const flights = { get: () => new Map(), subscribe: () => () => {} };
     export const settleFlight = () => {}, landFlight = () => {};
   `),
+    "expo-image": stubModule(`export const Image = "image";`),
     "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'white';"),
     "@/motion/Crossfade": stubModule("export const Crossfade = ({ children }) => children;"),
     "@/motion/ArtworkOpeningView": stubModule(

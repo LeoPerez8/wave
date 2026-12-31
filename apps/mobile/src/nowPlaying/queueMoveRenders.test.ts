@@ -25,6 +25,12 @@ const reanimated = JSON.stringify(countingReanimated);
  */
 interface Scope {
   reduced?: boolean;
+  /** What the shuffle button shows. */
+  shuffle?: boolean;
+  /** How many times Up Next took another order. */
+  reshuffles?: number;
+  /** Cells go from song to song by their place, as Legend List's do on a scroll. */
+  recycles?: boolean;
   continuation?: { id: string; continuation: true; batches: number; seed: { title: string } };
   loading?: boolean;
   opening?: {
@@ -50,9 +56,17 @@ interface Scope {
   frame?: (frame: { timeSincePreviousFrame: number }) => void;
   /** Where the drag last scrolled the list to. */
   scrolledTo?: number;
+  /** What was sent to the UI thread and waits there; left out, it runs at once. */
+  ui?: (() => void)[] | undefined;
+  /** The rows that went, each with whether it was to leave by itself as of its last commit. */
+  left?: [song: string, fades: boolean][];
+  /** The rows drawn to come in by an entrance of their own. */
+  enters?: string[];
   /** The moves drops asked for. */
   moves?: UpNextMove[];
   list?: Record<string, unknown>;
+  /** What was asked of the list's picture, in order, and what answers it. */
+  picture?: { did: string[]; taken?: (covered: boolean) => void; faded?: () => void };
   /** Up Next's adder cells (`useQueueAdders`); none by default. */
   adders?: { reserved: boolean; byKey: ReadonlyMap<string, EntryAdder> };
   /** Up Next's listeners for adders read after it drew. */
@@ -78,16 +92,19 @@ const queueModules = [
   import.meta.resolve("./QueueView.tsx"),
   import.meta.resolve("../selection/selection.ts"),
   import.meta.resolve("../lib/interactionCounts.ts"),
+  import.meta.resolve("../playback/askedShuffle.ts"),
 ] as const;
 const [
   { UpNextList, QueueHeader },
   { useSelectedTarget, currentSelection, startSelection, endSelectionOf },
   { interactionCounter },
+  { askedShuffle },
 ] = await loadWithStubs<
   [
     typeof import("./QueueView.tsx"),
     typeof import("../selection/selection.ts"),
     typeof import("../lib/interactionCounts.ts"),
+    typeof import("../playback/askedShuffle.ts"),
   ]
 >(queueModules, {
   ...nativeStubs(),
@@ -100,12 +117,6 @@ const [
     `),
   "./useRequestLanding": stubModule(
     `const none = new Set(); export const useRequestLanding = () => ({ landing: none, end() {} });`,
-  ),
-  "./removedCovers": stubModule(
-    `const none = new Set(); export const useRemovedCovers = () => ({ away: none, restored: none, end() {} });`,
-  ),
-  "./nextSong": stubModule(
-    `export const useNextSong = () => {}, headerLines = null; export const NextSongEnd = ({ children }) => children;`,
   ),
   "@/motion/MotionSwap": stubModule(`export const MotionSwap = ({ children }) => children;`),
   "react-native-reanimated": stubModule(`
@@ -127,8 +138,27 @@ const [
       export const useScrollOffset = () => (scope.scroll = useSharedValue(0));
     `),
   "react-native-worklets": stubModule(`
-      export const scheduleOnUI = (work, ...args) => work(...args);
+      const scope = ${shared};
+      export const scheduleOnUI = (work, ...args) => {
+        if (scope.ui) scope.ui.push(() => work(...args));
+        else work(...args);
+      };
       export const scheduleOnRN = (work, ...args) => work(...args);
+    `),
+  // Android takes a row's leaving animation from the commit before the one that removes the row.
+  "@/motion/OrderRow": stubModule(`
+      import { createElement, useLayoutEffect, useRef } from ${react};
+      import { OrderRow as Row } from ${JSON.stringify(import.meta.resolve("../motion/OrderRow.tsx"))};
+      const scope = ${shared};
+      export const OrderRow = (props) => {
+        const last = useRef(props);
+        if (props.entering) scope.enters?.push(props.song);
+        useLayoutEffect(() => { last.current = props; });
+        useLayoutEffect(() => () => {
+          scope.left?.push([last.current.song, last.current.exiting !== undefined]);
+        }, []);
+        return createElement(Row, props);
+      };
     `),
   "react-native-gesture-handler": stubModule(`
       export const GestureDetector = ({ children }) => children;
@@ -144,7 +174,7 @@ const [
   }),
   "@/motion/FlightLayer": stubModule("export const FlightEnd = ({ children }) => children;"),
   "@legendapp/list/reanimated": stubModule(`
-      import { createElement, memo } from ${react};
+      import { createElement, memo, useImperativeHandle } from ${react};
       // Every row drawn, as Legend List draws the ones on screen: each item through renderItem.
       // Like Legend List, a drawn row renders again only when its item or extraData changes.
       const scope = ${shared};
@@ -154,9 +184,13 @@ const [
       );
       export const AnimatedLegendList = (props) => {
         scope.list = props;
+        useImperativeHandle(props.ref, () => ({
+          getState: () => ({ scroll: scope.scroll.get() }),
+          scrollToOffset: ({ offset }) => { scope.scroll.set(offset); },
+        }), []);
         const { data, keyExtractor, renderItem, extraData, ListFooterComponent } = props;
-        return createElement("view", null,
-          data.map(item => createElement(Cell, { key: keyExtractor(item), item, renderItem, extraData })),
+        return createElement("view", null, props.renderScrollComponent({ scrollEnabled: props.scrollEnabled }),
+          data.map(item => createElement(Cell, { key: scope.recycles ? data.indexOf(item) : keyExtractor(item), item, renderItem, extraData })),
           ListFooterComponent);
       };
     `),
@@ -177,8 +211,8 @@ const [
       export const useQueue = () => useSyncExternalStore(subscribe, () => queue.state);
       export const useQueueContext = () => null;
       export const useQueueRepeat = () => "off";
-      export const useQueueShuffle = () => false;
-      export const useUpNextReshuffles = () => 0;
+      export const useQueueShuffle = () => ${shared}.shuffle ?? false;
+      export const useUpNextReshuffles = () => ${shared}.reshuffles ?? 0;
     `),
   "@/playback/Queue": stubModule(`
       const { queue } = ${shared};
@@ -251,7 +285,17 @@ const [
     `),
   "./hooks": stubModule(`const none = new Map(); export const useQueueTracks = () => none;`),
   "@/lib/renderCost": stubModule(`export const useRenderCost = () => {};`),
-  "@/motion/HeldScrollLock": stubModule(`export const heldAnimatedListScroll = () => null;`),
+  "@/log/appLog": stubModule(`export const appLog = () => {};`),
+  "@/motion/listPicture": stubModule(`
+    const picture = (${shared}.picture ??= { did: [] });
+    export const listPicture = () => ({
+      cover: () => { picture.did.push("cover"); return new Promise(done => { picture.taken = done; }); },
+      fade: () => { picture.did.push("fade"); return new Promise(done => { picture.faded = done; }); },
+      drop: () => void picture.did.push("drop"),
+    });
+  `),
+  "@/motion/HeldScrollLock": stubModule(`import { createElement } from ${react};
+     export const heldAnimatedListScroll = (props) => createElement("scroll", props);`),
   "@/perf/perf": stubModule(`
       export const useRenderCount = name => {
         if (name === "UpNextList") ${shared}.listRenders++;
@@ -283,7 +327,11 @@ const [
   "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/catalog/MemberCircle": stubModule(nothing("MemberCircle")),
   "@/motion/Press": stubModule('export const Press = "press";'),
-  "./playerMorph": stubModule("export const TurnedPart = ({ children }) => children;"),
+  "./playerMorph": stubModule(
+    `import { createContext } from ${react};
+     export const TurnedPart = ({ children }) => children;
+     export const PagesTurned = createContext({ get: () => 1 });`,
+  ),
   "./playingAdder": stubModule("export const usePlayingAdder = () => undefined;"),
 });
 
@@ -302,37 +350,52 @@ const show = (state: QueueState) => {
   for (const listener of scope().queue.listeners) listener();
 };
 
-test("a new song rises into the visible Queue header without replacing the player button", async () => {
-  const header = (id: string, visible: boolean) =>
+test("a new song takes the Queue's header without replacing the player button", async () => {
+  const header = (id: string) =>
     createElement(QueueHeader, {
       item: { id, title: id } as never,
       onShowPlayer: () => {},
-      visible,
+      visible: true,
     });
   let renderer!: ReactTestRenderer;
   await act(() => {
-    renderer = create(header("a", true));
+    renderer = create(header("a"));
   });
   try {
     const press = renderer.root.findByType("press" as never);
-    const entrance = () =>
-      press.findAll(
-        (node) => String(node.type) === "view" && typeof node.props.entering === "function",
-      );
-    await act(() => renderer.update(header("b", true)));
+    await act(() => renderer.update(header("b")));
     assert.equal(press, renderer.root.findByType("press" as never));
-    // The cover, the title and the artist, each inside the place it keeps.
-    assert.equal(entrance().length, 3);
-    const rise = entrance()[0]!.props.entering({});
-    assert.ok(rise.initialValues.transform[0].translateY > 0);
-    assert.equal(rise.animations.transform[0].translateY, 0);
-    await act(() => renderer.update(header("c", false)));
-    assert.equal(entrance().length, 0);
-    scope().reduced = true;
-    await act(() => renderer.update(header("d", true)));
-    assert.equal(entrance().length, 0);
+    assert.match(JSON.stringify(renderer.toJSON()), /"b"/);
   } finally {
-    scope().reduced = false;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("the shuffle button's ink turns with no fade of its own to wait for (#3358)", async () => {
+  const keys: unknown[] = [];
+  const header = (id: string) =>
+    createElement(QueueHeader, { item: { id } as never, onShowPlayer: () => {}, visible: true });
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(header("a"));
+  });
+  try {
+    for (const on of [false, true]) {
+      scope().shuffle = on;
+      await act(() => renderer.update(header("a")));
+      const [{ tone, renderIcon }] = renderer.root
+        .findAll((node) => node.props.onPress && node.props.tone)
+        .map((node) => node.props) as [
+        { tone: string; renderIcon: (color: string) => { props: { swapKey?: string } } },
+      ];
+      keys.push([tone, renderIcon(on ? "#fff" : "#888").props.swapKey]);
+    }
+    assert.deepEqual(keys, [
+      ["secondary", "shuffle"],
+      ["accent", "shuffle"],
+    ]);
+  } finally {
+    scope().shuffle = undefined!;
     await act(() => renderer.unmount());
   }
 });
@@ -396,6 +459,7 @@ test("Queue opening leaves distant drag keys alone and a repeat change or same p
 const rowsFor = async (change: () => void): Promise<string[]> => {
   scope().rows = [];
   await act(change);
+  await turned();
   return scope().rows.toSorted();
 };
 
@@ -453,21 +517,207 @@ test("a position change re-renders only the Queue rows whose state changed (#144
   }
 });
 
-test("the rows move up a place as the next song plays, but not where the list was scrolled", async () => {
+/** Runs what waits for the UI thread, and what that sends there in turn. */
+const runUI = () =>
+  act(async () => {
+    while (scope().ui!.length > 0) scope().ui!.shift()!();
+  });
+
+const KEYS = [...Array(10).keys()].map(String);
+const without = (...gone: string[]) => KEYS.filter((key) => !gone.includes(key));
+const pane = (visible: boolean) =>
+  createElement(UpNextList, { bottomInset: 0, ground: {} as never, paneTop: 0, visible });
+
+test("whatever takes a row's place changes the list under a picture, and nothing else moves in it (#3358)", async () => {
+  const playing = (index: number, keys = KEYS) => queueAt(index, keys);
+  const cases = [
+    { name: "Next, or a song that ends", from: playing(1), to: playing(2) },
+    { name: "the first Next of a queue", from: playing(0), to: playing(1) },
+    { name: "a tap four songs down", from: playing(1), to: playing(5) },
+    { name: "the same with no History yet", from: playing(0), to: playing(4) },
+    { name: "Previous", from: playing(5), to: playing(4) },
+    { name: "a tap in History", from: playing(5), to: playing(1) },
+    { name: "a removal", from: playing(1), to: playing(1, without("4")) },
+    { name: "several removed", from: playing(1), to: playing(1, without("3", "6", "7")) },
+    { name: "Undo", from: playing(1, without("4")), to: playing(1) },
+    { name: "Clear", from: playing(1), to: playing(1, ["0", "1"]) },
+  ];
+  const songs = ({ entries, index }: QueueState) => entries.slice(index + 1).map(({ key }) => key);
+  for (const { name, from, to } of cases) {
+    const renderer = await drawQueue(from);
+    const { did } = scope().picture!;
+    did.length = 0;
+    try {
+      const start = scope().list!.initialScrollOffset as number;
+      // Android can leave it a hair off.
+      scope().scroll!.set(start - 1.2);
+      scope().left = [];
+      scope().enters = [];
+      scope().ui = [];
+      await act(() => show(to));
+      assert.deepEqual(did, ["cover"], name);
+      assert.deepEqual(drawnSongs(), songs(from), `${name}: as it was until the picture stands`);
+      await pictured(true);
+      assert.deepEqual(drawnSongs(), songs(from), `${name}: and the rows are told to hold still`);
+      await runUI();
+      assert.equal(drawnSongs()[0], songs(to)[0], name);
+      const shift = scope().list!.itemLayoutAnimation as (frame: object) => { animations: object };
+      assert.deepEqual(shift(MOVED).animations, {}, `${name}: no row moves`);
+      assert.deepEqual(
+        scope().left!.filter(([, fades]) => fades),
+        [],
+        `${name}: no old row stands over a new one`,
+      );
+      assert.deepEqual(scope().enters, [], `${name}: none comes in by itself`);
+      if (from.index !== to.index)
+        assert.equal(scope().scroll!.get(), scope().list!.initialScrollOffset, `${name}: in place`);
+      assert.deepEqual(did, ["cover"], `${name}: whole until they are drawn`);
+      await drawAll();
+      assert.deepEqual(did, ["cover", "fade"], name);
+      assert.deepEqual(drawnSongs(), songs(to), name);
+      assert.deepEqual(free(renderer), [true, true], `${name}: the next tap has the new rows`);
+      await faded();
+      await runUI();
+    } finally {
+      scope().ui = scope().left = scope().enters = undefined!;
+      await act(() => renderer.unmount());
+    }
+  }
+});
+
+/** A row that goes from one place in sight to another. */
+const MOVED = {
+  currentOriginY: 176,
+  targetOriginY: 120,
+  currentGlobalOriginY: 320,
+  targetGlobalOriginY: 264,
+  windowHeight: 800,
+  currentHeight: 56,
+  targetHeight: 56,
+};
+
+test("a second Next has the list go straight to its song, whatever the first had come to (#3358)", async () => {
+  for (const at of ["taken", "faded"]) {
+    const renderer = await drawQueue(queueAt(1));
+    const { did } = scope().picture!;
+    did.length = 0;
+    try {
+      await act(() => show(queueAt(2)));
+      const first = scope().picture!.taken!;
+      if (at === "faded") {
+        await pictured(true);
+        await drawAll();
+      }
+      await act(() => show(queueAt(3)));
+      await act(async () => first(true));
+      assert.equal(drawnSongs()[0], at === "taken" ? "k2" : "k3", "whole as it was, till covered");
+      await pictured(true);
+      assert.equal(drawnSongs()[0], "k4");
+      await drawAll();
+      assert.equal(did.at(-1), "fade");
+      await faded();
+      assert.deepEqual(free(renderer), [true, true]);
+    } finally {
+      await act(() => renderer.unmount());
+    }
+  }
+});
+
+test("a second Next before the first's rows are drawn keeps the picture whole for its own (#3358)", async () => {
   const renderer = await drawQueue(queueAt(1));
-  const height = () =>
-    (scope().list!.getFixedItemSize as (row: object) => number)({ kind: "upNext" });
+  const { did } = scope().picture!;
+  did.length = 0;
+  try {
+    await act(() => show(queueAt(2)));
+    await pictured(true);
+    await act(() => show(queueAt(3)));
+    await drawAll();
+    assert.deepEqual(did, ["cover", "cover"], "no fade: the next rows and jump come under it");
+    await pictured(true);
+    assert.equal(drawnSongs()[0], "k4");
+    await drawAll();
+    assert.deepEqual(did, ["cover", "cover", "fade"]);
+    await faded();
+    assert.deepEqual(free(renderer), [true, true]);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("Nexts that land mid-fade share one turn, straight to the last song (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const { did } = scope().picture!;
+  did.length = 0;
+  try {
+    await act(() => show(queueAt(2)));
+    await pictured(true);
+    await drawAll();
+    assert.deepEqual(did, ["cover", "fade"]);
+    const shown = scope().list!.data;
+    const waits: ((covered: boolean) => void)[] = [];
+    for (const at of [3, 4, 5]) {
+      await act(() => show(queueAt(at)));
+      waits.push(scope().picture!.taken!);
+      assert.equal(scope().list!.data, shown, "nothing changes under the fade");
+    }
+    await faded();
+    assert.equal(scope().list!.data, shown, "nor before the next picture stands");
+    await act(async () => waits.forEach((taken) => taken(true)));
+    assert.equal(drawnSongs()[0], "k6");
+    await drawAll();
+    assert.equal(did.filter((each) => each === "fade").length, 2, "one fade for the three");
+    await faded();
+    assert.deepEqual(free(renderer), [true, true]);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("out of sight or with Remove animations, a change takes no picture (#3358)", async () => {
+  for (const reduced of [false, true]) {
+    const renderer = await drawQueue(queueAt(1));
+    const { did } = scope().picture!;
+    try {
+      scope().reduced = reduced;
+      await act(() => renderer.update(pane(reduced)));
+      did.length = 0;
+      await act(() => show(queueAt(2)));
+      assert.equal(drawnSongs()[0], "k3");
+      await act(() => show(queueAt(2, ["k0", "k1", "k2", "k4"])));
+      assert.deepEqual(drawnSongs(), ["k4"]);
+      assert.deepEqual(did, []);
+    } finally {
+      scope().reduced = false;
+      await act(() => renderer.unmount());
+    }
+  }
+});
+
+test("a song that ends lets go of neither a dragged row nor a scroll down the list (#3358)", async () => {
+  type Drag = { begin: (key: string, at: number, base: number) => void };
+  const renderer = await drawQueue(queueAt(1));
+  const { did } = scope().picture!;
+  const next = async (index: number) => {
+    did.length = 0;
+    await act(() => show(queueAt(index)));
+    await drawAll();
+    assert.equal(drawnSongs()[0], `k${index + 1}`);
+    assert.deepEqual([did, free(renderer)[0]], [[], true]);
+  };
   try {
     const start = scope().list!.initialScrollOffset as number;
-    scope().scroll!.set(start);
-    scope().scrolledTo = undefined;
-    await act(() => show(queueAt(2)));
-    assert.equal(scope().scrolledTo, start + height(), "the list stays at the start of Up Next");
-
-    scope().scroll!.set(start + 3 * height());
-    scope().scrolledTo = undefined;
+    scope().scroll!.set(start + 56);
+    await next(2);
+    assert.equal(scope().scroll!.get(), start + 56, "the rows in sight stay where they are");
+    scope().scroll!.set(start + 56);
+    const row = renderer.root.find(
+      (node) => (node.props as { shown?: { rowKey?: string } }).shown?.rowKey === "k5",
+    );
+    await act(() => (row.props as { drag: Drag }).drag.begin("k5", 2, 0));
+    did.length = 0;
     await act(() => show(queueAt(3)));
-    assert.equal(scope().scrolledTo, undefined);
+    await drawAll();
+    assert.deepEqual([did, drawnSongs()[0]], [[], "k4"]);
   } finally {
     await act(() => renderer.unmount());
   }
@@ -885,6 +1135,7 @@ test("Up Next's header offers Clear while Up Next holds songs, but not while sel
     await act(() => (row("k5").onPress as (key: string) => void)("k5"));
 
     await act(() => show(queueAt(9)));
+    await pictured(true);
     assert.equal(clears().length, 0, "an empty Up Next offers no Clear");
   } finally {
     await act(() => renderer?.unmount());
@@ -1294,9 +1545,11 @@ test("automatic loading stays hidden until the last song, including before smart
     assert.equal(skeletons().length, 0);
     scope().opening = { sessionId: "session", phase: "search" };
     await act(() => show(state(8)));
+    await turned();
     assert.equal(status(), false);
     assert.equal(skeletons().length, 0);
     await act(() => show(state(9)));
+    await turned();
     assert.equal(status(), true);
     assert.equal(skeletons()[0]?.props.count, 5);
     scope().loading = false;
@@ -1307,11 +1560,13 @@ test("automatic loading stays hidden until the last song, including before smart
       seed: { title: "Mix" },
     };
     await act(() => show(state(8)));
+    await turned();
     assert.equal(status(), false, "the batch has landed before its status is cleared");
     assert.equal(skeletons().length, 0);
     scope().opening = null;
     scope().loading = true;
     await act(() => show(state(7)));
+    await turned();
     assert.equal(skeletons().length, 1, "later batches show ordinary loading");
   } finally {
     delete scope().continuation;
@@ -1462,7 +1717,7 @@ test("a backstage joke spans search and refinement at the original cadence and n
   }
 });
 
-test("visible queue rows close a removed entry's space without animating recycled or hidden rows", async () => {
+test("visible queue rows move to a dragged entry's place without animating recycled or hidden rows", async () => {
   const renderer = await drawQueue(queueAt(0));
   try {
     const shift = () =>
@@ -1479,7 +1734,7 @@ test("visible queue rows close a removed entry's space without animating recycle
       currentHeight: 56,
       targetHeight: 56,
     };
-    await act(() => show(queueAt(0, ["k0", "k2", "k3"])));
+    await act(() => show(queueAt(0, ["k0", "k2", "k1", ...KEYS.slice(3).map((key) => `k${key}`)])));
     assert.equal(shift()(bounds).initialValues.originY, 120);
     assert.equal(shift()(bounds).animations.originY, 64);
     assert.notEqual(shift()({ ...bounds, currentOriginY: -1e7 }).initialValues.originY, -1e7);
@@ -1569,10 +1824,13 @@ test("a fresh lined-up song opens space and fades in without a side flash", asyn
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const list = withAdded(1, 3);
   const renderer = await drawQueue(list);
+  const visible = { targetGlobalOriginY: 220, targetHeight: 56, windowHeight: 800 };
+  // A row also has the reorder's entrance (`useOrderFade`), which does nothing outside one.
   const entering = () =>
     renderer.root
       .findAll((node) => String(node.type) === "view" && typeof node.props.entering === "function")
-      .map((node) => node.props.entering);
+      .map((node) => node.props.entering)
+      .filter((effect) => effect(visible).animations.opacity !== undefined);
   try {
     assert.equal(entering().length, 0);
     const next = {
@@ -1585,7 +1843,6 @@ test("a fresh lined-up song opens space and fades in without a side flash", asyn
       ],
     };
     await act(() => show(next));
-    const visible = { targetGlobalOriginY: 220, targetHeight: 56, windowHeight: 800 };
     const effects = entering();
     assert.equal(effects.length, 1);
     const [fade] = effects.map((effect) => effect(visible));
@@ -1619,6 +1876,145 @@ test("a fresh lined-up song opens space and fades in without a side flash", asyn
     assert.equal(entering().length, 0, "reduced motion skips both the slide and the tint");
   } finally {
     scope().reduced = false;
+    await act(() => renderer.unmount());
+  }
+});
+
+/** The views that hold Up Next's songs in the list, by row key. */
+const queueCells = (renderer: ReactTestRenderer) =>
+  renderer.root
+    .findAll((node) => String(node.type) === "view" && node.props.pointerEvents !== undefined)
+    .flatMap((view) => {
+      const [row] = view.findAll((node) => typeof node.props.shown === "object");
+      return row && view.props.className !== "flex-1"
+        ? [{ touched: view.props.pointerEvents === "auto", row }]
+        : [];
+    });
+
+/** Whether the list can be touched and scrolled. */
+const free = (renderer: ReactTestRenderer) => {
+  const [scroll] = renderer.root.findAll((node) => String(node.type) === "scroll");
+  let view = scroll!.parent!;
+  while (view.props["pointerEvents"] === undefined) view = view.parent!;
+  return [view.props["pointerEvents"] === "auto", scroll!.props["scrollEnabled"]];
+};
+/** Up Next's songs as drawn, by row key. */
+const drawnSongs = () =>
+  (scope().list!.data as { kind: string; entry?: { key: string } }[]).flatMap((row) =>
+    row.kind === "upNext" ? [row.entry!.key] : [],
+  );
+const REVERSED = ["k0", "k1", "k9", "k8", "k7", "k6", "k5", "k4", "k3", "k2"];
+const pictured = (covered: boolean) => act(async () => scope().picture!.taken!(covered));
+const faded = () => act(async () => scope().picture!.faded!());
+/** Has the picture taken and faded, when a change asked for one. */
+const turned = async () => {
+  if (scope().picture?.did.at(-1) !== "cover") return;
+  await pictured(true);
+  await drawAll();
+  await faded();
+};
+
+test("a shuffle changes the list under a picture of it, taken at the tap (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const press = (key: string) => (scope().props![key]!["onPress"] as (key: string) => void)(key);
+  const { did } = scope().picture!;
+  did.length = 0;
+  try {
+    assert.deepEqual(free(renderer), [true, true]);
+    scope().scroll!.set(320);
+    scope().scrolledTo = undefined;
+    scope().listRenders = 0;
+    scope().played = [];
+    await act(() => {
+      askedShuffle.set(true);
+      assert.deepEqual(did, [], "the button's own commit first");
+    });
+    assert.deepEqual(did, ["cover"]);
+    assert.deepEqual(free(renderer), [false, false]);
+    assert.equal(scope().scrolledTo, 320, "a fling ends where it is");
+    assert.equal(scope().listRenders, 0, "with nothing of the list drawn again");
+    press("k3");
+    assert.deepEqual(scope().played, [], "a tap that Android sent before it knew");
+
+    scope().reshuffles = 1;
+    await act(() => show(queueAt(1, REVERSED)));
+    await act(() => askedShuffle.set(null));
+    assert.equal(drawnSongs()[0], "k2", "the old order until the picture stands");
+    await pictured(true);
+    assert.equal(drawnSongs()[0], "k9");
+    assert.equal(did.includes("fade"), false, "whole until the new rows are on their way");
+    await drawAll();
+    assert.equal(did.at(-1), "fade");
+    assert.deepEqual(free(renderer), [false, false]);
+    await faded();
+    assert.deepEqual(free(renderer), [true, true]);
+    press("k3");
+    assert.deepEqual(scope().played, ["k3"]);
+  } finally {
+    scope().reshuffles = 0;
+    askedShuffle.set(null);
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a shuffle whose picture couldn't be taken still shows its order (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  try {
+    scope().reshuffles = 1;
+    await act(() => show(queueAt(1, REVERSED)));
+    assert.equal(drawnSongs()[0], "k2");
+    await pictured(false);
+    assert.equal(drawnSongs()[0], "k9");
+    await drawAll();
+    await faded();
+    assert.deepEqual(free(renderer), [true, true]);
+  } finally {
+    scope().reshuffles = 0;
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a Queue put away as it is shuffled drops the picture and is free (#3358)", async () => {
+  const renderer = await drawQueue(queueAt(1));
+  const { did } = scope().picture!;
+  const hidden = createElement(UpNextList, {
+    bottomInset: 0,
+    ground: {} as never,
+    paneTop: 0,
+    visible: false,
+  });
+  try {
+    await act(() => askedShuffle.set(true));
+    await pictured(true);
+    await act(() => renderer.update(hidden));
+    assert.equal(did.at(-1), "drop");
+    assert.deepEqual(free(renderer), [true, true]);
+    scope().reshuffles = 1;
+    await act(() => show(queueAt(1, REVERSED)));
+    assert.equal(drawnSongs()[0], "k9", "at once, out of sight");
+  } finally {
+    scope().reshuffles = 0;
+    askedShuffle.set(null);
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a cell that goes to another song on a scroll keeps the row it has", async () => {
+  scope().recycles = true;
+  const renderer = await drawQueue(queueAt(1));
+  try {
+    const rows = () => queueCells(renderer).map((cell) => cell.row);
+    const before = rows();
+    await act(() => show(queueAt(1, ["k0", "k1", "k3", "k4", "k5", "k6", "k7", "k8", "k9"])));
+    await turned();
+    const after = rows();
+    assert.equal(after[0]!.props.shown.rowKey, "k3");
+    assert.deepEqual(
+      after.map((row, index) => row === before[index]),
+      after.map(() => true),
+    );
+  } finally {
+    scope().recycles = false;
     await act(() => renderer.unmount());
   }
 });

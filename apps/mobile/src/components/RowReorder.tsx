@@ -4,7 +4,6 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import {
-  Easing,
   useAnimatedReaction,
   useAnimatedStyle,
   useSharedValue,
@@ -13,6 +12,7 @@ import {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { CELL, grid } from "@/catalog/grid";
 import { handleHold } from "@/motion/handleHold";
 import { layoutDuration, timingConfig } from "@/motion/motionDuration";
@@ -34,11 +34,10 @@ import { useResetAfterRender } from "./resetAfterRender";
 /** A 48dp target for a row's handle. */
 const HANDLE = CELL * 6;
 
-const GLIDE_EASE = Easing.out(Easing.exp);
 /** Rows glide aside, and a dropped one into its place, as a playlist's do (`catalog/rowDrag.ts`). */
 export const glide = (ms: number) => {
   "worklet";
-  return { ...timingConfig(layoutDuration(ms)), easing: GLIDE_EASE };
+  return { ...timingConfig(layoutDuration(ms)), easing: easeOutExpo };
 };
 
 /** What every row of a list shares while one of them is dragged. */

@@ -34,6 +34,7 @@ interface Swap extends Layer {
   vertical?: boolean;
   undo?: boolean;
   subtle?: boolean;
+  /** Changes at once. What it holds stays mounted as this turns on and off. */
   disabled?: boolean;
   /** The crossfade that brought [identity], which its change then follows instead of [durationMs]. */
   mix?: LiquidMix | undefined;
@@ -51,13 +52,13 @@ interface Frame {
 /** Move the mounted content into an inert layer for one reveal. Sequence numbers
  * keep late native completions from discarding a newer outgoing layer. */
 export function LiquidSwap(props: Swap) {
-  return LiquidHost && !props.disabled ? <Layers {...props} /> : props.children;
+  return LiquidHost ? <Layers {...props} /> : props.children;
 }
 
 function Layers(props: Swap) {
   const [frame, setFrame] = useState<Frame>({ current: props, sequence: 0 });
   const { current, outgoing, sequence } = frame;
-  if (current.identity !== props.identity) {
+  if (current.identity !== props.identity && !props.disabled) {
     // Retarget the moving edge in place. Only a return to its origin reverses it.
     const continuing = outgoing && outgoing.identity !== props.identity;
     setFrame({
@@ -71,7 +72,11 @@ function Layers(props: Swap) {
           props.mix === undefined && (props.order ?? 0) < (current.order ?? 0),
       sequence: sequence + 1,
     });
-  } else if (current.children !== props.children || current.order !== props.order) {
+  } else if (
+    current.identity !== props.identity ||
+    current.children !== props.children ||
+    current.order !== props.order
+  ) {
     setFrame({ ...frame, current: props });
   }
   const back = frame.backward;

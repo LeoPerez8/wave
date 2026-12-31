@@ -160,7 +160,7 @@ type WaveNativeEvents = {
 declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
   /**
    * Holds the current app frame over the app, for the theme applied next to spread from [x, y]
-   * once `playThemeReveal` says it's drawn.
+   * once `playThemeReveal` says it's drawn. False when the frame couldn't be taken in time.
    */
   revealThemeAt?(x: number, y: number, durationMs: number): Promise<boolean>;
   /**
@@ -173,6 +173,13 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
     durationMs: number,
   ): Promise<boolean>;
   playThemeReveal?(): Promise<void>;
+  /**
+   * Puts a picture of the view [tag] over it, as last drawn, once its scroll has stopped; false
+   * when it couldn't be taken in time. One that stands already is kept.
+   */
+  coverList?(tag: number): Promise<boolean>;
+  /** Fades that picture out over [durationMs], once what changed under it is drawn; 0 for at once. */
+  uncoverList?(durationMs: number): Promise<void>;
   phoneStorage?(): Promise<PhoneStorage>;
   /**
    * A native Playlists list's delta (#2252), converted and applied off the UI thread to the
@@ -256,6 +263,16 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    */
   drawnTextSizes?(fontScale: number, largest: number): number[];
   phoneCountry?(): string;
+  /**
+   * The page of route [route] closes with [animation], whatever it opened with. Heard by the pop of
+   * the commit under way.
+   */
+  closePageWith(route: string, animation: "default" | "none" | "fade_from_bottom"): void;
+  /**
+   * Lets the closing page of route [route] go, held until then. With [covers], what flies home is
+   * drawn over the places it left, which are hidden. Absent from an older APK.
+   */
+  releasePage?(route: string, covers: boolean): void;
   showCountries?(language: string): { code: string; name: string }[];
   /**
    * Posts a new invite's notification on the Playlist invites channel, a tap opening its

@@ -37,9 +37,10 @@ import {
 import { scheduleOnRN } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
+import { BackExclusion } from "@/native/BackExclusion";
 import { NativeVisibilitySurface } from "@/native/NativeVisibilitySurface";
 import { heldTouchFree } from "@/motion/heldTouchFree";
-import { useUiTap } from "./uiTap";
+import { UI_TAP_FACE, useUiTap } from "./uiTap";
 import { createPageTurn, createRelatedMotion } from "./pageTurn";
 import { screenTurned } from "./panelsTurned";
 import { useIsSelecting } from "@/selection/selection";
@@ -593,9 +594,12 @@ export function QueueEdgeMark({
   onPress,
   tapQueue,
   shown = true,
+  front,
 }: {
   /** False while the slots are edited. */
   shown?: boolean;
+  /** The player is the screen that shows: a drag from the mark is its own, not Android's Back. */
+  front: boolean;
   onPress: (event: import("react-native").GestureResponderEvent) => void;
   tapQueue: (() => void) | undefined;
 }) {
@@ -614,8 +618,10 @@ export function QueueEdgeMark({
   return (
     <MotionPresence shown={shown} fades style={MARK_PLACE}>
       <RelatedRiseArea style={MARK_TARGET}>
+        {front && <BackExclusion />}
         <GestureDetector gesture={tap}>
           <Press
+            {...UI_TAP_FACE}
             accessibilityRole="button"
             accessibilityLabel={strings.playbackText.queue}
             onPress={onPress}

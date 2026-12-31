@@ -515,7 +515,7 @@ export interface TimingFrames {
   readonly longestGapMs: number;
   /**
    * The part of the transition after its motion started, when the motion started after the
-   * screen's first frame (a tab's slide, #1536): the gaps that began at or after its start.
+   * screen's first frame (a held row's menu, #1611): the gaps that began at or after its start.
    */
   readonly motion?: Omit<TimingFrames, "motion">;
 }

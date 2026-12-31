@@ -13,14 +13,13 @@ import { useAlbumFlight } from "./albumFlight";
  * What the player lends to the screens it turns into: its cover, title and artist, which fly
  * (`motion/flight.ts`) to Lyrics' header and to Share Song's card, and back. The Queue takes them
  * by the pages' own position instead, under the finger (`playerMorph.tsx`). Its album's page takes
- * the album line too (`albumDeparture.tsx`).
+ * the cover (`albumDeparture.tsx`).
  */
 export const LYRICS_FLIGHT = "nowPlaying:lyrics";
 export const SHARE_FLIGHT = "songShare";
 
-export type CarriedName = SharedName | "album";
-type SharedName = "cover" | "title" | "artist";
-const SHARED: readonly SharedName[] = ["cover", "title", "artist"];
+type CarriedName = "cover" | "title" | "artist";
+const SHARED: readonly CarriedName[] = ["cover", "title", "artist"];
 
 interface Carry {
   readonly view: RefObject<ComponentRef<typeof View> | null>;
@@ -44,7 +43,7 @@ export const setPlayerInFront = (now: boolean): void => {
 export const partsToShare = (
   window: readonly [number, number],
   song: string,
-): Partial<Record<SharedName, FlightPart>> | null => {
+): Partial<Record<CarriedName, FlightPart>> | null => {
   const parts = inFront ? playerParts(window, song) : {};
   return Object.keys(parts).length === 0 ? null : parts;
 };
@@ -69,8 +68,8 @@ const partOf = (
 export const playerParts = (
   window?: readonly [number, number],
   song?: string,
-): Partial<Record<SharedName, FlightPart>> => {
-  const parts: Partial<Record<SharedName, FlightPart>> = {};
+): Partial<Record<CarriedName, FlightPart>> => {
+  const parts: Partial<Record<CarriedName, FlightPart>> = {};
   for (const name of SHARED) {
     const part = partOf(name, window, song);
     if (part !== undefined) parts[name] = part;

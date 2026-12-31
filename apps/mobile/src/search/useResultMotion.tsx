@@ -1,16 +1,14 @@
-import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
+import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import { MOTION_MS, type SearchFilter } from "@wave/core";
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Animated, {
-  Easing,
-  useAnimatedStyle,
   useSharedValue,
-  withTiming,
   type EntryAnimationsValues,
   type ExitAnimationsValues,
   type LayoutAnimationFunction,
 } from "react-native-reanimated";
 import { useScreenSight } from "@/lib/screenSight";
+import { keyframes } from "@/motion/keyframes";
 import { enterContent, leaveContent } from "@/motion/MotionSlot";
 import { arrivedKeys, useRowArrivals } from "@/motion/rowArrivals";
 import { rowTransition } from "@/motion/rowTransition";
@@ -29,7 +27,12 @@ type Change = { until: number; added: string[]; removed: string[] };
 const IN_SIGHT = 16;
 /** How far such a row rises to its place, in dp. */
 const RISE = 48;
-const RISE_EASE = Easing.out(Easing.cubic);
+/** Hidden by its own style, so a row is out of sight from the commit that says it rises. */
+const LOW = { opacity: 0, transform: [{ translateY: RISE }] };
+const risesFor = (ms: number) => [
+  LOW,
+  keyframes({ "0%": LOW, "100%": { opacity: 1, transform: [{ translateY: 0 }] } }, ms, "ease-out"),
+];
 const NONE: ReadonlySet<string> = new Set();
 
 const rowKey = (row: ResultRow): string => row.key;
@@ -53,10 +56,11 @@ export function useResultMotion(
   const { arrivalOf } = useRowArrivals(rows, rowKey, { scope: query ?? "", fresh: "still" });
   const previous = useRef({ query, rows });
   const change = useSharedValue<Change | null>(null);
-  const [batch, setBatch] = useState({ filters, rows, rising: NONE });
+  const [batch, setBatch] = useState({ filters, rows, rising: NONE, rises: risesFor(0) });
   if (batch.filters !== filters || batch.rows !== rows) {
-    const added = filters.length > batch.filters.length;
+    const added = !reduced && filters.length > batch.filters.length;
     setBatch({
+      rises: added ? risesFor(motionDuration(MOTION_MS.filterToFront)) : batch.rises,
       filters,
       rows,
       rising: added
@@ -66,25 +70,16 @@ export function useResultMotion(
           : NONE,
     });
   }
-  const { rising } = batch;
-  const rise = useSharedValue(1);
-  useLayoutEffect(() => {
-    if (rising.size === 0 || reduced) {
-      rise.set(1);
-      return;
-    }
-    rise.set(0);
-    rise.set(
-      withTiming(1, {
-        ...timingConfig(motionDuration(MOTION_MS.filterToFront)),
-        easing: RISE_EASE,
-      }),
+  const { rising, rises } = batch;
+  useEffect(() => {
+    if (rising.size === 0) return;
+    const timer = setTimeout(
+      // Up by now: a row that scrolls back later is simply there.
+      () => setBatch((now) => (now.rising === rising ? { ...now, rising: NONE } : now)),
+      motionDuration(MOTION_MS.filterToFront),
     );
-  }, [rising, reduced, rise]);
-  const rises = useAnimatedStyle(() => ({
-    opacity: rise.get(),
-    transform: [{ translateY: RISE * (1 - rise.get()) }],
-  }));
+    return () => clearTimeout(timer);
+  }, [rising]);
   useLayoutEffect(() => {
     const before = previous.current;
     previous.current = { query, rows };
@@ -138,13 +133,16 @@ export function useResultMotion(
           : { initialValues: {}, animations: {} };
       };
       return (
-        <Animated.View
-          key={key}
-          entering={reduced || rose ? undefined : enter}
-          exiting={reduced ? undefined : leave}
-          style={rose ? rises : undefined}
-        >
-          {child}
+        // The list gives a cell out of sight to another row, and what leaves stays drawn for a frame:
+        // only a row that goes with its cell has anything to leave with.
+        <Animated.View exiting={reduced ? undefined : leave}>
+          <Animated.View
+            key={key}
+            entering={reduced || rose ? undefined : enter}
+            style={rose ? rises : undefined}
+          >
+            {child}
+          </Animated.View>
         </Animated.View>
       );
     },

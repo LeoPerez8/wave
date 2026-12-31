@@ -1,7 +1,6 @@
 import IconStack2 from "@tabler/icons-react-native/IconStack2";
 import {
   artistSongLeading,
-  MOTION_MS,
   type Catalogue,
   type FollowShow,
   type QueueContext,
@@ -9,16 +8,16 @@ import {
 } from "@wave/core";
 import type { SongRow } from "@wave/client";
 import type { FollowTarget } from "@wave/client/db/follows";
-import { useCallback, useLayoutEffect, useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
 import type { ArtistImageSource } from "@/catalog/ArtistImage";
-import { pageShown } from "@/catalog/artistHero";
+import { useHeroArrival } from "@/catalog/artistFlight";
+import { OVER_PHOTO } from "@/catalog/artistHero";
 import { grid } from "@/catalog/grid";
 import { Crossfade } from "@/motion/Crossfade";
-import { useFlightHeading, useFlightProgress } from "@/motion/FlightLayer";
-import { motionDuration, timingConfig } from "@/motion/motionDuration";
+import { useHeldInFlight } from "@/motion/FlightLayer";
+import { useLateContent } from "@/motion/lateContent";
 import { usePageFlight } from "@/motion/pageFlight";
 import { QuietFooter } from "@/catalog/QuietFooter";
 import { TrackSkeletons } from "@/catalog/Skeletons";
@@ -64,6 +63,8 @@ export interface ArtistPageShown<S extends ArtistSong> {
   /** The hero's photo, and whether it is still being read (a skeleton while nothing is known). */
   readonly hero: ArtistImageSource;
   readonly heroLoading: boolean;
+  /** Whether the Library is still being read: what it brings comes in at once (`useLateContent`). */
+  readonly reading?: boolean;
   /** The page-top gradient's cover (`PageTopGradient`): a local path, "loading", or the playing song's. */
   readonly cover: string | null | "loading" | undefined;
   /** Whether Play and Shuffle play the open tab (once there's something to play). */
@@ -126,13 +127,15 @@ function ArtistTabs<S extends ArtistSong>({
     [statsOf],
   );
   const flight = usePageFlight();
-  const progress = useFlightProgress(flight, 1, true);
-  const arriving = useAnimatedStyle(() => ({ opacity: pageShown(progress.get()) }));
+  const reading = model.reading === true;
+  const arrival = useLateContent(!reading);
   const head = (play: readonly S[]) => (
     <ArtistHero
       artist={hero}
       flight={songsOnly ? "" : flight}
       loading={heroLoading}
+      arrival={arrival}
+      playComes={model.known.unread === true}
       onPlay={
         playable && play.length > 0
           ? (shuffle) => void playPage(play, undefined, context, { shuffle })
@@ -141,40 +144,30 @@ function ArtistTabs<S extends ArtistSong>({
     />
   );
   return (
-    <Animated.View style={[{ flex: 1 }, arriving]}>
-      <ArtistTabsList
-        known={model.known}
-        head={songsOnly ? null : head}
-        context={context}
-        entry={entry}
-        yourAlbums={model.yourAlbums}
-        integrated={model.integrated}
-        shows={model.shows}
-        stats={stats}
-        target={model.target}
-        sortable={model.sortable}
-        rankedPopular={ranked}
-        popularFooter={
-          quiet === null ? null : (
-            <QuietFooter
-              line={quiet.note === null ? null : noteText(quiet.note, strings)}
-              retry={quiet.retry}
-            />
-          )
-        }
-      />
-    </Animated.View>
+    <ArtistTabsList
+      known={model.known}
+      head={songsOnly ? null : head}
+      reading={reading}
+      arrival={arrival}
+      context={context}
+      entry={entry}
+      yourAlbums={model.yourAlbums}
+      integrated={model.integrated}
+      shows={model.shows}
+      stats={stats}
+      target={model.target}
+      sortable={model.sortable}
+      rankedPopular={ranked}
+      popularFooter={
+        quiet === null ? null : (
+          <QuietFooter
+            line={quiet.note === null ? null : noteText(quiet.note, strings)}
+            retry={quiet.retry}
+          />
+        )
+      }
+    />
   );
-}
-
-/** Back and Follow, which the flying photo passes over: they fade in as it lands. */
-function useHeaderArrival() {
-  const flying = useFlightHeading(usePageFlight()) === "to";
-  const shown = useSharedValue(flying ? 0 : 1);
-  useLayoutEffect(() => {
-    shown.set(flying ? 0 : withTiming(1, timingConfig(motionDuration(MOTION_MS.searchCrossfade))));
-  }, [flying, shown]);
-  return useAnimatedStyle(() => ({ opacity: shown.get() }));
 }
 
 /**
@@ -192,8 +185,10 @@ export function ArtistPage<S extends ArtistSong>({
 }) {
   const { strings } = useLocalisation();
   const shown = model.status === "shown" ? model : null;
-  const headerArrival = useHeaderArrival();
-  return (
+  const flight = usePageFlight();
+  const headerArrival = useHeroArrival(flight);
+  return useHeldInFlight(
+    flight,
     <CompactTitleFrame title={shown === null || shown.name === "" ? undefined : shown.name}>
       <View className="flex-1 bg-background">
         <PageTopGradient
@@ -202,6 +197,7 @@ export function ArtistPage<S extends ArtistSong>({
         <ScreenHeader
           overlay={shown !== null && !songsOnly}
           rowStyle={headerArrival}
+          rowID={OVER_PHOTO}
           title={shown !== null && songsOnly ? shown.name : undefined}
           actions={
             shown === null || songsOnly || shown.follow === null ? null : (
@@ -227,6 +223,6 @@ export function ArtistPage<S extends ArtistSong>({
           )}
         </Crossfade>
       </View>
-    </CompactTitleFrame>
+    </CompactTitleFrame>,
   );
 }

@@ -81,11 +81,11 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
     "PlayShuffleSkeleton",
     "TrackSkeletons",
   ),
+  "@/motion/FlightFade": stubModule("export const FlightFade = ({ children }) => children;"),
   "@/motion/FlightLayer": stubModule(`
     export const FlightEnd = ({ children }) => children;
-    export const useFlightProgress = () => ({ get: () => 1 });
+    export const useFlightProgress = () => ({ get: () => 1 }), useFlightLanded = () => true;
   `),
-  "@/motion/FlightFade": stubModule("export const FlightFade = ({ children }) => children;"),
   "@/motion/flight": stubModule(`
     export const flights = { get: () => new Map(), subscribe: () => () => {} };
     export const settleFlight = () => {}, landFlight = () => {};
@@ -93,8 +93,9 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
   "@/theme/useThemeColor": stubModule("export const useThemeColor = () => 'white';"),
   "@/motion/pageFlight": stubModule("export const usePageFlight = () => '';"),
   "@/nowPlaying/albumFlight": stubModule(`
-    export const albumPageSubject = () => "", albumFlight = { get: () => ({ key: "", trackId: null }) };
+    export const albumPageSubject = () => "", useFlownCover = () => undefined;
   `),
+  "expo-image": stubModule(`export const Image = "image";`),
   "@/catalog/Artwork": nothing("Artwork"),
   "@/catalog/CoverViewer": nothing("openCoverViewer"),
   "@/components/CompactTitle": stubModule(`
@@ -150,7 +151,9 @@ const [{ AlbumPage }, { useLibraryAlbumPage }] = await loadWithStubs<
     export const useOpenedIntegrated = () => false;
   `),
   "@/library/ArtistChoice": nothing("followArtistLink"),
-  "@/lib/screenTiming": nothing("useScreenContent"),
+  "@/lib/screenTiming": stubModule(
+    "export const useScreenContent = () => null, useScreenSettled = () => true;",
+  ),
   "@/lib/useVisitState": stubModule(`export { useState as useVisitState } from ${react};`),
   "@/ytmusic/albumSection": stubModule(
     "export const useYtAlbumSection = () => ({ view: null, retry: null });",

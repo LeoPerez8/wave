@@ -380,13 +380,16 @@ export function useSongRows<T>({
     },
     [items, shownOf],
   );
-  /** The row keyed [key] as this list last drew it: a page read again may have let its song go. */
-  const drawn = useCallback(
-    (key: string): ReactNode | null => {
-      const kept = elements.get(key);
-      return kept === undefined ? still(key) : <SongRow {...kept.shown} onPress={ignore} />;
+  /** The key a tap on [item]'s row acts on, or undefined where a tap does nothing. */
+  const tapKey = useCallback(
+    (item: T, index: number) => {
+      const key = keyExtractor(item, index);
+      const row = shownOf(item, key);
+      return row === null || row.shown.disabled || row.entry.source.kind === "discHeader"
+        ? undefined
+        : key;
     },
-    [elements, still],
+    [keyExtractor, shownOf],
   );
-  return { render, still, drawn, model, state, menu, checks };
+  return { render, still, model, state, press, tapKey, menu, checks };
 }

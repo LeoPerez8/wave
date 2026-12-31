@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { stagedMounts } from "@wave/core";
+import { Children, createElement } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
@@ -18,6 +19,8 @@ const scope = {
   params: {} as { period?: string },
   taste: undefined as unknown,
   lists: undefined as unknown,
+  arrived: true,
+  staged: undefined as unknown,
 };
 Object.assign(globalThis, { __stats: scope });
 
@@ -54,9 +57,7 @@ const [{ default: StatsScreen }] = await loadWithStubs<
         })()`,
       },
       "@/lib/screenTiming": { useScreenContent: `() => {}` },
-      "@/motion/pageFlight": { usePageFlight: `() => ""` },
-      "@/motion/flightScene": { FlightStage: `"stage"` },
-      "@/motion/HeldScrollLock": { HeldAnimatedScrollView: `"scroll"` },
+      "@/stats/StatsScroll": { StatsScroll: `"scroll"` },
       "@/catalog/grid": {
         CELL: "8",
         grid: "{ margin: 24, row: 56 }",
@@ -76,8 +77,17 @@ const [{ default: StatsScreen }] = await loadWithStubs<
       "./taste": { useStatsTaste: reads("taste", "globalThis.__stats.taste") },
       "./statsSongsRead": { useStatsSongs: reads("songLists", "globalThis.__stats.lists") },
       "@/chrome/chrome": { useChromeInset: `() => 0` },
-      "@/components/ScreenHeader": { ScreenHeader: `"header"` },
-      "@/components/StagedSections": { StagedSections: `({ children }) => children` },
+      "@/components/ScreenHeader": {
+        ScreenHeader: `"header"`,
+        useOverlayHeaderHeight: `() => 90`,
+      },
+      "@/components/StagedSections": {
+        StagedSections: `(props) => {
+          globalThis.__stats.staged = props;
+          return props.children;
+        }`,
+      },
+      "@/lib/useTransitionOver": { useTransitionOver: `() => globalThis.__stats.arrived` },
       "@/library/routes": Object.fromEntries(
         [
           "openStatsGenre",
@@ -197,6 +207,28 @@ test("Stats opens on 30 days, and on the route's period for that visit alone", (
     scope.params = {};
   }
   assert.equal(opensOn(), "month");
+});
+
+test("Stats' first frame has the sections in sight, and the others wait for the page to arrive", (t) => {
+  t.after(() => {
+    scope.arrived = true;
+    scope.recaps = [];
+  });
+  scope.arrived = false;
+  scope.recaps = [{}];
+  withScreen(() => {
+    const { children, estimate, viewport, waitFor } = scope.staged as {
+      children: unknown;
+      estimate: (index: number) => number;
+      viewport: number;
+      waitFor: boolean;
+    };
+    const estimates = Children.toArray(children as never).map((_, index) => estimate(index));
+    // The Recaps, the tabs, the total, Nothing played's empty slot, the cards and Most played.
+    assert.equal(stagedMounts({ estimates, viewport })[0], 6);
+    assert.equal(stagedMounts({ estimates, viewport: viewport - 100 })[0], 5);
+    assert.equal(waitFor, false);
+  });
 });
 
 test("Most played opens on five songs, and keeps its toggle across periods", () => {

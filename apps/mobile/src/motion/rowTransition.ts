@@ -1,6 +1,7 @@
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
-import { Easing, withTiming, type LayoutAnimationFunction } from "react-native-reanimated";
+import { withTiming, type LayoutAnimationFunction } from "react-native-reanimated";
 
 /**
  * Apply on AnimatedLegendList's itemLayoutAnimation. It owns the absolute positions
@@ -26,7 +27,7 @@ export const rowTransition: LayoutAnimationFunction = (frame) => {
     animations: {
       originY: withTiming(targetOriginY, {
         ...timingConfig(duration),
-        easing: Easing.out(Easing.exp),
+        easing: easeOutExpo,
       }),
     },
   };
@@ -47,7 +48,7 @@ export const cellTransition: LayoutAnimationFunction = (frame) => {
     animations: {
       originX: withTiming(targetOriginX, {
         ...timingConfig(duration),
-        easing: Easing.out(Easing.exp),
+        easing: easeOutExpo,
       }),
     },
   };
@@ -74,7 +75,7 @@ export const tileTransition: LayoutAnimationFunction = (frame) => {
     animations: {
       originX: withTiming(targetOriginX, {
         ...timingConfig(duration),
-        easing: Easing.out(Easing.exp),
+        easing: easeOutExpo,
       }),
     },
   };

@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   PROGRESS_BAR,
   progressBarAtRest,
+  progressBarOnPixels,
   progressBarPaths,
   progressBarRestMs,
   progressBarShape,
@@ -496,6 +497,25 @@ test("with Remove animations nothing travels", () => {
   assert.equal(bar.rests(), Number.POSITIVE_INFINITY, "the still packet costs no frame");
   bar.set({ waiting: null });
   assert.equal(bar.shape().packet, null);
+});
+
+test("a song that just plays draws its bar again only as it reaches another pixel", () => {
+  const bar = makeBar({ playing: true });
+  const drawn = new Set<string>();
+  let frames = 0;
+  // Three minutes across the bar: under 2 dp a second.
+  for (let ms = 0; ms < 2000; ms += FRAME, frames++) {
+    bar.set({ position: 120 + (WIDTH * ms) / 180_000 });
+    bar.run(FRAME);
+    drawn.add(JSON.stringify(progressBarOnPixels(bar.shape(), 3)));
+  }
+  assert.ok(frames > 100);
+  assert.ok(drawn.size <= 13, `${drawn.size} drawings`);
+});
+
+test("on pixels the bar still ends where it did", () => {
+  const bar = makeBar({ position: WIDTH });
+  assert.equal(progressBarOnPixels(bar.shape(), 2.75).join, WIDTH);
 });
 
 test("a step leaves the state it was given alone", () => {

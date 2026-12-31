@@ -3,7 +3,7 @@
  * year of plays in place of the snapshot's history (in memory; the snapshot file never changes).
  */
 import { replaceWithSongPlays, type SongPlay } from "./madeUpSongPlays";
-import { releaseNoticeSaid } from "./screenScenarios";
+import { nowPlaying, releaseNoticeSaid } from "./screenScenarios";
 import type { UntargetedScenario } from "./scenarios";
 import { waitForControl } from "./waitFor";
 
@@ -97,6 +97,26 @@ export const STATS_MAIN_SCENARIOS: readonly UntargetedScenario[] = [
     "Stats over a made-up year: Time listened, its cards, Most played, Genres, the map of hours and Discovery.",
     "/library/stats",
   ),
+  // With the plays its Recap reads: a tap opens it from the card.
+  scenario(
+    "now-playing-library-album",
+    "Now Playing on a song whose album line opens its page.",
+    "/",
+    {
+      after: async () => {
+        const { canvasDatabase } = await import("./canvasDatabase");
+        const { playTrackIds } = await import("@/playback/actions");
+        const song = canvasDatabase().row("SELECT id FROM tracks ORDER BY id DESC LIMIT 1", []);
+        if (song !== undefined)
+          await playTrackIds([Number(song["id"])], new Set(), 0, { kind: "songs", id: null });
+        await nowPlaying();
+      },
+    },
+  ),
+  scenario("home-recap", "Home announcing the 2026 year in music.", "/", {
+    after: async () =>
+      (await import("@/stats/preparedRecap")).prepareRecap({ kind: "year", year: 2026 }),
+  }),
   scenario("stats-main-artists", "The same screen on Most played's Artists.", "/library/stats", {
     after: async () => {
       const label = (await strings()).stats.facts.artists;

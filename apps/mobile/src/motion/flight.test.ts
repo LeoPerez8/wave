@@ -6,15 +6,18 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from "rea
 import { drawnStyle as flat, flightStubs, phone, viewAt as view } from "../perf/flightPhoneStub.ts";
 import { loadWithStubs } from "../perf/renderHarness.ts";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: (run: () => void) => run(),
+});
 
 const [flight, layer] = await loadWithStubs<
   [typeof import("./flight.ts"), typeof import("./FlightLayer.tsx")]
 >([import.meta.resolve("./flight.ts"), import.meta.resolve("./FlightLayer.tsx")], {
   ...flightStubs,
 });
-const { endFlight, flights, returnFlight, startFlight } = flight;
-const { FlightEnd, FlightLayer, useFlightHeading, useFlightProgress } = layer;
+const { afterFlights, endFlight, endLook, flights, returnFlight, startFlight } = flight;
+const { FlightEnd, FlightLayer, useFlightHeading, useFlightProgress, useHeldInFlight } = layer;
 
 type Rect = { left: number; top: number; right: number; bottom: number };
 const row: Rect = { left: 24, top: 480, right: 72, bottom: 528 };
@@ -45,12 +48,19 @@ const end = (part: string, extra: object = {}) =>
 
 const hosts = (type: string): ReactTestInstance[] =>
   tree.root.findAll((node) => (node.type as unknown) === type);
+/** Whether something round [node] keeps it out of sight. */
+const hidden = ({ parent }: ReactTestInstance): boolean =>
+  parent !== null &&
+  (((parent.type as unknown) === "view" && flat(parent.props.style)["opacity"] === 0) ||
+    hidden(parent));
 /** The boxes the copies cover on screen now. */
 const copies = (): Rect[] =>
-  hosts("view").flatMap(({ props }) => {
-    const style = flat(props.style);
+  hosts("view").flatMap((node) => {
+    const style = flat(node.props.style);
+    // One that only loads is out of sight.
+    if (hidden(node)) return [];
     const moves = style["transform"] as Record<string, number>[] | undefined;
-    if (moves === undefined || style["width"] === undefined) return [];
+    if (!moves?.some((move) => "translateX" in move) || style["width"] === undefined) return [];
     const { translateX, translateY, scaleX, scaleY } = Object.assign({}, ...moves);
     const width = style["width"] as number;
     const height = style["height"] as number;
@@ -112,10 +122,11 @@ afterEach(async () => {
   mock.timers.reset();
 });
 
-test("nothing is drawn while idle, nor by the tap itself", async () => {
-  assert.deepEqual(hosts("view"), []);
+test("nothing is drawn while idle, and the tap itself only starts to load the picture", async () => {
+  assert.equal(hosts("view").length, 0);
   await tap();
-  assert.deepEqual(hosts("view"), []);
+  assert.equal(hosts("image").length, 1);
+  assert.deepEqual(copies(), []);
   assert.equal(phone.running.size, 0);
 });
 
@@ -124,8 +135,9 @@ test("a tapped portrait grows into the page's and hands over to it", async () =>
   await show(end("portrait"));
   // The page's own never shows ahead of the copy.
   assert.equal(shown("portrait"), 0);
-  assert.deepEqual(copies(), [row]);
+  assert.deepEqual(copies(), [], "the row shows its own until the copy is ready");
   await imageLoads();
+  assert.deepEqual(copies(), [row]);
   await pass(300);
   assert.deepEqual(copies(), [{ left: 12, top: 240, right: 228, bottom: 456 }]);
   await pass(300);
@@ -222,13 +234,103 @@ test("an image that isn't ready stays out, and never holds the parts that are", 
     },
   });
   await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
-  assert.equal(copies().length, 2);
+  assert.equal(copies().length, 0);
   assert.equal(phone.running.size, 0);
-  await act(async () => mock.timers.tick(100));
+  await act(async () => (mock.timers.tick(100), mock.timers.tick(1)));
   assert.equal(copies().length, 1);
   await pass(150);
   assert.equal(shown("portrait"), 0.5);
   assert.equal(shown("name"), 0);
+});
+
+const LED = {
+  lead: "portrait",
+  parts: {
+    portrait: {
+      draw: { image: "file:///a" },
+      from: { at: row },
+      window: [0, 0.8],
+      dissolves: true,
+    },
+    name: { draw: { text: "Name" }, from: { at: { ...row, right: 120 }, size: 15 } },
+  },
+};
+
+test("without its lead's picture the page just opens, and no name flies alone", async () => {
+  await tap(LED);
+  await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
+  await act(async () => (mock.timers.tick(100), mock.timers.tick(1)));
+  assert.deepEqual(copies(), []);
+  assert.deepEqual([shown("portrait"), shown("name")], [1, 1]);
+  await show(null);
+  assert.equal(flights.get().get("artist")?.towards, "from", "Back still has it to fly home");
+});
+
+test("a part that only goes out isn't drawn on Back, and its source shows at once", async () => {
+  const { portrait, name } = LED.parts;
+  await tap({ ...LED, parts: { portrait, name: { ...name, outward: true } } });
+  await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
+  await imageLoads();
+  assert.equal(copies().length, 2);
+  await pass(5000);
+  await show(null);
+  const home = flights.get().get("artist");
+  assert.equal(home?.towards, "from");
+  assert.equal(copies().length, 1);
+  assert.equal(endLook(home, "name", "from"), "here");
+  assert.equal(endLook(home, "portrait", "from"), "away");
+});
+
+test("only a picture's place is marked for Android to hide", async () => {
+  await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
+  const marks = hosts("view").flatMap(({ props }) => props.nativeID ?? []);
+  assert.deepEqual(marks, ["flight-end"]);
+});
+
+test("a page's ends land, and their loaded pictures leave, in one change for all", async () => {
+  const cover = { draw: { image: "file:///a" }, from: { at: row } };
+  places = { cover: page, disc: page };
+  await tap({ parts: { cover, disc: { ...cover, draw: { image: "file:///b" } } } });
+  let changes = 0;
+  const stop = flights.subscribe(() => changes++);
+  await imageLoads();
+  assert.equal(changes, 0, "a picture ready before its page is no news");
+  await show(createElement(Fragment, null, end("cover"), end("disc")));
+  stop();
+  assert.equal(flights.get().get("artist")?.stage, "flying");
+  assert.equal(changes, 1);
+});
+
+test("a picture that shrinks on its way loads at the size its source has it", async () => {
+  await tap({}, { left: 24, top: 120, right: 360, bottom: 456 });
+  const box = hosts("view").find(
+    ({ props }) =>
+      "translateX" in ((flat(props.style)["transform"] as object[] | undefined)?.[0] ?? {}),
+  );
+  assert.equal(flat(box!.props.style)["width"], 336);
+});
+
+test("a lead that dissolves shows its end under it from its landing, and covers it again before it leaves", async () => {
+  await tap({ ...LED, keeps: true });
+  await show(createElement(Fragment, null, end("portrait"), end("name", { size: 26 })));
+  await imageLoads();
+  await pass(470);
+  assert.equal(shown("portrait"), 0);
+  await pass(20);
+  assert.equal(shown("portrait"), 1);
+  await pass(110);
+  assert.equal(hosts("image").length, 1, "its picture waits for Back");
+  assert.deepEqual(copies(), [], "out of sight");
+  await show(null);
+  assert.equal(flights.get().get("artist")?.stage, "flying", "with nothing to load");
+  await pass(30);
+  assert.deepEqual(copies()[0], page, "half in, it stands still over the page's own");
+  await pass(30);
+  assert.deepEqual(copies()[0], page);
+  await pass(60);
+  assert.notDeepEqual(copies()[0], page);
+  await pass(420);
+  assert.equal(flights.get().size, 0);
 });
 
 test("a destination that comes too late opens as usual", async () => {
@@ -303,6 +405,21 @@ test("a card's flight goes back as it closes, with what it carries drawn afresh"
   await act(async () => assert.equal(returnFlight("artist"), false));
 });
 
+test("a flight on its own screen sets off within two frames, whatever hasn't loaded (#3358)", async () => {
+  await act(async () =>
+    startFlight("artist", {
+      ms: 600,
+      parts: {
+        portrait: { draw: { image: "file:///a" }, from: { at: row }, to: { at: page } },
+        bar: { draw: { shape: "#fff" }, from: { at: row }, to: { at: page } },
+      },
+    }),
+  );
+  assert.equal(phone.running.size, 0);
+  await act(async () => mock.timers.tick(34));
+  assert.equal(phone.running.size, 1);
+});
+
 test("only the last flights are kept to fly home", async () => {
   for (let at = 0; at < 12; at++) {
     await act(async () =>
@@ -366,4 +483,52 @@ test("a screen reads where the flight is heading until it is over", async () => 
   await imageLoads();
   await pass(600);
   assert.deepEqual([...new Set(heard)], ["to", "rest", "from", ""]);
+});
+
+test("what a page left for later waits until nothing is on its way", async () => {
+  const done: string[] = [];
+  afterFlights(() => done.push("at rest"));
+  assert.deepEqual(done, ["at rest"]);
+  await tap();
+  await show(end("portrait"));
+  afterFlights(() => done.push("landed"));
+  await imageLoads();
+  await pass(300);
+  assert.deepEqual(done, ["at rest"]);
+  await pass(400);
+  assert.deepEqual(done, ["at rest", "landed"]);
+});
+
+test("a page that draws its place anew keeps its flight", async () => {
+  await tap();
+  await show(createElement("view" as never, { key: "a" }, end("portrait")));
+  await imageLoads();
+  await pass(600);
+  await show(createElement("view" as never, { key: "b" }, end("portrait")));
+  assert.equal(flights.get().get("artist")?.stage, "resting");
+  assert.deepEqual(copies(), []);
+});
+
+test("what a page reads while its flight is on its way shows once it has landed", async () => {
+  let renders = 0;
+  const Songs = ({ count }: { count: number }) => {
+    renders++;
+    return String(count);
+  };
+  const Page = ({ count }: { count: number }) =>
+    useHeldInFlight(
+      "artist",
+      createElement(Fragment, null, end("portrait"), createElement(Songs, { count })),
+    );
+  const shows = () => tree.root.findByType(Songs).props.count;
+  await tap();
+  await show(createElement(Page, { count: 0 }));
+  await show(createElement(Page, { count: 9 }));
+  assert.deepEqual([shows(), renders], [9, 2], "read in time: the page is still unseen");
+  await imageLoads();
+  await show(createElement(Page, { count: 20 }));
+  await pass(300);
+  assert.deepEqual([shows(), renders], [9, 2]);
+  await pass(400);
+  assert.deepEqual([shows(), renders], [20, 3]);
 });

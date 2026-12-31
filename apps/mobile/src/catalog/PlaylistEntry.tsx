@@ -17,7 +17,7 @@ import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { CheckSpace, useCheck } from "./CheckCell";
+import { CheckSpace, useRowCheck } from "./CheckCell";
 import { CELL, twoLineRowHeight } from "./grid";
 import { Mosaic } from "./Mosaic";
 
@@ -90,7 +90,7 @@ export function PlaylistEntry({
   onAccessibilityAction,
 }: Props) {
   const selecting = checked !== undefined;
-  const check = useCheck(checked, name);
+  const { check, beside } = useRowCheck(checked, name);
   const { fontScale } = useWindowDimensions();
   const [secondary] = useThemeColor(["secondary"]);
   return (
@@ -118,26 +118,31 @@ export function PlaylistEntry({
             : { minHeight: twoLineRowHeight(fontScale), gap: CELL * 1.5 }
         }
       >
-        {check && <CheckSpace check={check} />}
-        <View ref={mosaicRef} collapsable={mosaicRef === undefined}>
-          <Mosaic owner={name} paths={paths} size={MOSAIC} radius={RADIUS.badge} />
-          {landing?.landed && <MosaicGulp name={name} paths={paths} />}
-        </View>
-        <View className="flex-1">
-          <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
-            {name}
-          </Text>
-          <MotionSwap swapKey={detail} owner={name} wraps>
-            <Text
-              variant="footnote"
-              tone="secondary"
-              tabular
-              numberOfLines={trailing === undefined ? 1 : 2}
-            >
-              {detail}
+        <Animated.View
+          className="flex-1 flex-row items-center"
+          style={[{ gap: CELL * 1.5 }, beside]}
+        >
+          {check && <CheckSpace check={check} />}
+          <View ref={mosaicRef} collapsable={mosaicRef === undefined}>
+            <Mosaic owner={name} paths={paths} size={MOSAIC} radius={RADIUS.badge} />
+            {landing?.landed && <MosaicGulp name={name} paths={paths} />}
+          </View>
+          <View className="flex-1">
+            <Text verbatim variant="subheadline" weight={500} numberOfLines={1}>
+              {name}
             </Text>
-          </MotionSwap>
-        </View>
+            <MotionSwap swapKey={detail} owner={name} wraps>
+              <Text
+                variant="footnote"
+                tone="secondary"
+                tabular
+                numberOfLines={trailing === undefined ? 1 : 2}
+              >
+                {detail}
+              </Text>
+            </MotionSwap>
+          </View>
+        </Animated.View>
         <MotionSwap
           swapKey={trailing && (trailing.kind === "check" ? "check" : trailing.text)}
           owner={name}

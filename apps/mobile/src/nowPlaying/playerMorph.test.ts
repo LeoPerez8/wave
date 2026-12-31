@@ -277,6 +277,40 @@ test("right after Next, the copies stand in until the player draws their song (#
   assert.equal(own(HEIGHT * 0.7)["opacity"], 1);
 });
 
+test("the copy stands in for the player's cover until it has a picture, never once it is up (#3358)", () => {
+  morph.measureMiniPart("art", ref(8, 6, 44, 44), ref(0, 0, 0, 0));
+  let cover: string | null = "a";
+  let loaded = (): void => {};
+  function Cover() {
+    loaded = morph.useCoverDrawn(cover);
+    return null;
+  }
+  let drawn: ReturnType<typeof create> | undefined;
+  act(() => {
+    drawn = create(createElement(Cover));
+  });
+  const own = styleOf(createElement(morph.MorphingPart, { part: "cover" }));
+  const title = styleOf(createElement(morph.MorphingPart, { part: "title" }));
+  const copy = part("cover");
+  const both = (offset: number) => [own(offset)["opacity"], copy(offset)["opacity"]];
+  assert.deepEqual(both(HEIGHT * 0.2), [0, 1], "nothing loaded yet");
+  assert.equal(title(HEIGHT * 0.2)["opacity"], 1, "the lines don't wait");
+  assert.deepEqual(both(0), [1, 0], "up, the player shows its own whatever came of it");
+  assert.deepEqual(both(HEIGHT), [1, 0], "closed too");
+  loaded();
+  assert.deepEqual(both(HEIGHT * 0.2), [1, 0]);
+  cover = "b";
+  act(() => drawn!.update(createElement(Cover)));
+  assert.deepEqual(both(HEIGHT * 0.2), [0, 1], "another cover waits again");
+  cover = null;
+  act(() => drawn!.update(createElement(Cover)));
+  assert.deepEqual(both(HEIGHT * 0.2), [1, 0], "with none there is nothing to wait for");
+  cover = "c";
+  act(() => drawn!.update(createElement(Cover)));
+  act(() => drawn!.unmount());
+  assert.deepEqual(both(HEIGHT * 0.2), [1, 0], "the player's gone");
+});
+
 test("the scrubber shows only once the album line is off it, and whole when open (#3283)", async () => {
   const scrubber = styleOf(createElement(morph.ArrivingPart, { when: "scrubber" }));
   const foot = styleOf(createElement(morph.ArrivingPart, { when: "foot" }));
@@ -352,13 +386,13 @@ test("over Lyrics the mini player's cover leaves with the corner it has there (#
   draw(true);
 });
 
-/** The player's three parts and the header's, laid out, with the pages [turned] so far. */
+/** The player's three parts, the header's and the player's credits, laid out, with the pages [turned] so far. */
 const pages = async (cover: boolean, step = 1) => {
   const turned = { at: 0, get: () => turned.at };
   const parts = ["cover", "title", "artist"] as const;
   const PLAYER = [ref(20, 100, 336, 336), ref(20, 450, 200, 26), ref(20, 480, 100, 22)];
-  const HEADER = [ref(20, 60, 56, 56), ref(88, 66, 160, 22), ref(88, 88, 80, 22)];
-  const places = [...PLAYER, ...HEADER];
+  const HEADER = ref(20, 60, 56, 56);
+  const places = [...PLAYER, HEADER];
   let made = 0;
   let tree: ReturnType<typeof create> | undefined;
   morph.playerContent({} as never);
@@ -380,12 +414,13 @@ const pages = async (cover: boolean, step = 1) => {
           }),
         ),
         parts.map((name) => createElement(morph.TurnedPart, { key: `queue-${name}`, part: name })),
+        createElement(morph.ArrivingPart, { when: "credits" }),
       ),
       { createNodeMock: () => places[made++]!.current },
     );
   });
   const views = tree!.root.findAllByType("view" as never);
-  for (const view of views) (view.props["onLayout"] as (event: object) => void)({});
+  for (const view of views) (view.props["onLayout"] as ((event: object) => void) | undefined)?.({});
   await Promise.resolve();
   state.offset = 0;
   const styles = views.map((view) => (view.props["style"] as [unknown, () => Style])[1]);
@@ -399,17 +434,17 @@ const pages = async (cover: boolean, step = 1) => {
 };
 const REST = [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }];
 
-test("the cover and lines go to the Queue's header under the finger, one of each showing", async () => {
+test("the cover goes to the Queue's header under the finger, one showing", async () => {
   const { at, leave } = await pages(true);
   assert.deepEqual(
     at(0).map(({ opacity }) => opacity),
-    [1, 1, 1, 1, 1, 1],
+    [1, 1, 1, 1, 1, 1, 1],
   );
   assert.deepEqual(at(0)[0]!["transform"], REST);
   const half = at(0.5);
   assert.deepEqual(
     half.map(({ opacity }) => opacity),
-    [1, 1, 1, 0, 0, 0],
+    [1, 0, 0, 0, 0, 0, 0],
   );
   // The page is half a window to the left by then: the cover stands midway on the screen.
   const [x, y, scale] = half[0]!["transform"] as [Style, Style, Style];
@@ -421,8 +456,58 @@ test("the cover and lines go to the Queue's header under the finger, one of each
   assert.deepEqual(at(0.5), half);
   assert.deepEqual(
     at(1).map(({ opacity }) => opacity),
-    [0, 0, 0, 1, 1, 1],
+    [0, 0, 0, 1, 1, 1, 0],
   );
+  leave();
+});
+
+test("the header's own cover takes over in the same place, one always whole (#3358)", async () => {
+  const { at, leave } = await pages(true);
+  // Where each is drawn on the screen, its page sliding under it: middle across, middle down, side.
+  const drawn = (style: Style, [x, y, side]: number[], page: number) => {
+    const [dx, dy, by] = style["transform"] as [Style, Style, Style];
+    return [
+      x! + page + Number(dx["translateX"]),
+      y! + Number(dy["translateY"]),
+      side! * Number(by["scale"]),
+    ];
+  };
+  for (let step = 1; step < 100; step += 1) {
+    const turned = step / 100;
+    const styles = at(turned);
+    const own = drawn(styles[0]!, [188, 268, 336], -turned * 400);
+    const header = drawn(styles[3]!, [48, 88, 56], (1 - turned) * 400);
+    own.forEach((value, n) => assert.ok(Math.abs(value - header[n]!) < 1e-6, `at ${turned}`));
+    assert.equal(Math.max(Number(styles[0]!["opacity"]), Number(styles[3]!["opacity"])), 1);
+  }
+  assert.deepEqual(at(1)[3]!["transform"], REST);
+  leave();
+});
+
+test("the words never travel: the player's fade out early, the header's in where they stay (#3358)", async () => {
+  const { at, leave } = await pages(true);
+  let before = 1;
+  for (let step = 1; step <= 100; step += 1) {
+    const turned = step / 100;
+    const [cover, title, artist, , headTitle, headArtist, credits] = at(turned) as Style[];
+    assert.deepEqual(title!["transform"], REST);
+    // The star, the chevron and the album line go with the title.
+    for (const other of [artist, credits]) assert.equal(other!["opacity"], title!["opacity"]);
+    assert.ok(Number(title!["opacity"]) <= before);
+    before = Number(title!["opacity"]);
+    // Its page is still that far to the right: on the screen the header's title stands still.
+    const [{ translateX }] = headTitle!["transform"] as [{ translateX: number }];
+    assert.ok(Math.abs(translateX + (1 - turned) * 400) < 1e-9);
+    assert.deepEqual(headArtist, headTitle);
+    const shows = Number(headTitle!["opacity"]);
+    assert.ok(shows === 0 || Number(title!["opacity"]) === 0, `two titles at ${turned}`);
+    // The cover's right edge has passed the header's words before any of them shows.
+    const [x, , by] = cover!["transform"] as [Style, Style, Style];
+    const right = 188 - turned * 400 + Number(x["translateX"]) + 168 * Number(by["scale"]);
+    assert.ok(shows === 0 || right <= 88, `the cover reaches ${right} at ${turned}`);
+  }
+  assert.equal(at(0.3)[1]!["opacity"], 0);
+  assert.deepEqual(at(1)[4], { opacity: 1, transform: REST });
   leave();
 });
 
@@ -433,13 +518,11 @@ test("a paused cover arrives as large as the header's", async () => {
   leave();
 });
 
-test("under a party's code only the lines are carried, and with animations removed nothing is", async () => {
+test("under a party's code, or with animations removed, each page keeps its own parts", async () => {
   const code = await pages(false);
-  assert.deepEqual(code.at(0.5)[0], { opacity: 1, transform: REST });
-  assert.deepEqual(
-    code.at(0.5).map(({ opacity }) => opacity),
-    [1, 1, 1, 1, 0, 0],
-  );
+  const styles = code.at(0.5);
+  for (const style of styles) assert.equal(style["opacity"], 1);
+  for (const style of styles.slice(0, 6)) assert.deepEqual(style["transform"], REST);
   code.leave();
   state.reduced = true;
   const still = await pages(true);

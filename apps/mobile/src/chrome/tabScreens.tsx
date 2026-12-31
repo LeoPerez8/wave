@@ -38,7 +38,7 @@ import { ScreenKey } from "@/lib/screenKey";
 import { appLog } from "@/log/appLog";
 import { timingCommitting } from "@/lib/timing";
 import { router } from "@/lib/timingRouter";
-import { openedByFlight } from "@/motion/pageFlight";
+import { FADES_IN, openedByFlight } from "@/motion/pageFlight";
 import { PageGradientScope } from "@/pageGradient/PageGradient";
 import { PERF_ENABLED, perfMark, registerPerfMeta } from "@/perf/perf";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -51,7 +51,7 @@ import { attachedOnUi } from "./uiTabSwitch";
 /**
  * How hidden tabs are kept (#304), fixed for the session by the phone's measured frame-time verdict
  * (`measuredVerdict`, #1357), never by the owner's Full glass (#1538): a weak phone with Full glass
- * on still freezes them, and the tab slide (#1551) stays off there too (#1653). Either way a
+ * on still freezes them. Either way a
  * hidden tab is taken out of the window and hidden with `display: none`; its stores pause
  * (`useSightedStore`) and catch up once when it shows, and `TabContent` keeps the navigator's
  * renders out of it (#1534).
@@ -95,10 +95,10 @@ registerPerfMeta("tabs", () => ({ screens: describeTabScreens(TAB_SCREENS) }), t
  * screen under a push frozen (#1423), so a list or Home under a pushed album renders nothing
  * until it shows again. Hidden tabs aren't frozen since #1535; screens under a push still are,
  * since pops weren't measured there. `thaw-stacks` bundles leave them live.
- * A push and a pop follow the effects in use (`stackTransition`, #1608): full effects keep the
- * platform's slide; simple effects show the screen at once, as a tab does (#1551), and the
- * owner's Full glass brings the slide back.
- * A page a flight opened (`motion/pageFlight.ts`) fades instead, so its list leaves in place.
+ * A push and a pop follow the effects in use (`stackTransition`, #1608): full effects fade the
+ * screen in place; simple effects show it at once, as a tab does (#1551), and the owner's Full
+ * glass brings the fade back.
+ * A page a flight opened (`motion/pageFlight.ts`) fades in over its list instead (`PageArrival`).
  * `perf/memoryGuards.test.ts` keeps every stack on these.
  */
 export const useStackScreenOptions = () => {
@@ -106,11 +106,11 @@ export const useStackScreenOptions = () => {
   const effects = usePhoneEffects();
   return useMemo(
     () =>
-      ({ route }: { route: { readonly params?: object | undefined } }) => ({
+      ({ route }: { route: Parameters<typeof openedByFlight>[0] }) => ({
         headerShown: false,
         contentStyle: { backgroundColor: background },
         freezeOnBlur: TAB_SCREENS.freezeStacks,
-        ...stackTransition(effects, openedByFlight(route)),
+        ...(openedByFlight(route) ? FADES_IN : stackTransition(effects)),
       }),
     [background, effects],
   );

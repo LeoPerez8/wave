@@ -6,17 +6,20 @@ import {
   useEffect,
   useInsertionEffect,
   useLayoutEffect,
+  useReducer,
   useRef,
   useState,
   useSyncExternalStore,
   type ComponentRef,
+  type ReactElement,
   type ReactNode,
 } from "react";
-import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
+import { Dimensions, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated, {
   interpolateColor,
   makeMutable,
   useAnimatedStyle,
+  useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
 
@@ -25,13 +28,17 @@ import { useDrawnTextSizes } from "@/native/drawnTextSizes";
 import { useThemeColor } from "@/theme/useThemeColor";
 
 import {
+  afterFlights,
   canCarry,
   dropWaiting,
   endLook,
   flightDrawn,
+  flightUndrawn,
+  keptFlight,
   flights,
   landFlight,
   leaveFlight,
+  settleFlight,
   type Flight,
   type FlightDrawing,
   type FlightGoal,
@@ -40,18 +47,27 @@ import {
 } from "./flight";
 import {
   coveredAt,
+  dissolvedAt,
   flightAt,
   flightFrame,
   homeFrom,
-  keptUnder,
+  mix,
   type FlightLeg,
 } from "./flightPath";
 import type { Measurable } from "./measureRect";
+
+/** The share of its way by which a flown image has what lies over it. */
+const COVERED_BY = 0.12;
+/** Shares of its way in which a text changes from its source's weight to its own. */
+const NEW_WEIGHT_BY = 0.04;
+const OLD_WEIGHT_GOES = [0.04, 0.1] as const;
 
 /** The standard crossfade, for an end whose copy could not fly. */
 const FADE_MS = MOTION_MS.tileCrossfade;
 
 const WHOLE: readonly [number, number] = [0, 1];
+
+const NOWHERE = makeMutable<FlightGoal>({ left: 0, top: 0, right: 1, bottom: 1, opacity: 0 });
 
 const useFlight = (key: string): Flight | undefined =>
   useSyncExternalStore(flights.subscribe, () => flights.get().get(key));
@@ -82,7 +98,7 @@ const legOf = (
           height: Math.max(heightOf(from), heightOf(to)),
         }
       : "node" in draw
-        ? { width: widthOf(from), height: heightOf(from) }
+        ? { width: draw.side ?? widthOf(from), height: draw.side ?? heightOf(from) }
         : {
             width: Math.max(widthOf(from), widthOf(to)),
             height: Math.max(heightOf(from), heightOf(to)),
@@ -112,76 +128,88 @@ const sourceNow = (
   return turned > 0 ? homeFrom(progress, turned, tookOff.get(), now()) : tookOff.get();
 };
 
-/** One moving copy. It renders once; the UI thread does the rest. */
+/**
+ * Until a copy knows where it lands it only loads, out of sight and about as large as it will be: as
+ * its source when that is already large, whose picture is then in memory at that size.
+ */
+const loadingLeg = (part: FlightPart, from: OverlayRect, ease: FlightLeg["ease"]): FlightLeg => {
+  const { width } = Dimensions.get("window");
+  const side = widthOf(from) > width / 2 ? widthOf(from) : width;
+  const to = { left: 0, top: 0, right: side, bottom: side };
+  return legOf(part, from, "image" in part.draw ? to : from, ease, (size) => size);
+};
+
+/** One moving copy. Once it knows where it lands it renders no more; the UI thread does the rest. */
 function Copy({
   part,
   from,
-  to,
   toNow,
+  seen,
   tookOff,
   turned,
   ease,
   progress,
-  over,
-  shown,
+  trip,
   onDrawn,
+  onGone,
 }: {
-  part: FlightPart;
+  part: FlightPart & { readonly toRect: OverlayRect | undefined };
   from: OverlayRect;
-  to: OverlayRect;
-  toNow: SharedValue<FlightGoal>;
+  /** Undefined while its destination hasn't come. */
+  toNow: SharedValue<FlightGoal> | undefined;
+  /** Its source shows until it takes off. */
+  seen: boolean;
   tookOff: SharedValue<OverlayRect> | undefined;
   turned: SharedValue<number>;
   ease: FlightLeg["ease"];
   progress: SharedValue<number>;
-  /** The part it stays `under`. */
-  over: Flight["parts"][string] | undefined;
-  shown: SharedValue<number>;
+  trip: number;
   onDrawn: () => void;
+  onGone: () => void;
 }) {
   const { draw } = part;
   const sizes = useDrawnTextSizes();
-  // Kept as it took off: a destination that moves is followed through [toNow] alone.
-  const [leg] = useState(() => legOf(part, from, to, ease, (size) => drawnTextSize(sizes, size)));
-  const [above] = useState(() =>
-    over !== undefined && canCarry(over)
-      ? {
-          leg: { from: over.fromRect, window: over.window ?? WHOLE, ease },
-          to: over.toNow,
-        }
-      : undefined,
-  );
+  // Kept for the whole trip: a destination that moves is followed through [toNow] alone.
+  const { toRect } = part;
+  const goal = toNow ?? NOWHERE;
+  const [taken, setTaken] = useState<{ readonly trip: number; readonly leg: FlightLeg }>();
+  if (taken?.trip !== trip && toRect !== undefined)
+    setTaken({ trip, leg: legOf(part, from, toRect, ease, (size) => drawnTextSize(sizes, size)) });
+  const [loading] = useState(() => loadingLeg(part, from, ease));
+  const leg = taken?.leg ?? loading;
   const { width, height } = leg.base;
   const { now } = part.from;
+  const { dissolves = false } = part;
   const style = useAnimatedStyle(() => {
     const { translateX, translateY, scaleX, scaleY, borderRadius, opacity } = flightFrame(
       flightAt(progress.get(), leg),
       leg,
-      toNow.get(),
+      goal.get(),
       sourceNow(now, tookOff, turned.get(), progress.get()),
     );
-    const down =
-      above === undefined
-        ? 0
-        : keptUnder(
-            progress.get(),
-            { leg, to: toNow.get() },
-            { leg: above.leg, to: above.to.get() },
-          );
     return {
       // A source that moves stands for its copy until takeoff.
       opacity:
-        now !== undefined && progress.get() === 0 && turned.get() === 0 ? 0 : opacity * shown.get(),
+        now !== undefined && progress.get() === 0 && turned.get() === 0
+          ? 0
+          : opacity * (dissolves ? dissolvedAt(progress.get(), leg.window[1], turned.get()) : 1),
       borderRadius,
-      transform: [{ translateX }, { translateY: translateY + down }, { scaleX }, { scaleY }],
+      transform: [{ translateX }, { translateY }, { scaleX }, { scaleY }],
     };
   });
-  const later = "image" in draw || ("node" in draw && draw.waits === true);
+  const later = loads(draw);
   useLayoutEffect(() => {
     if (!later) onDrawn();
   }, [later, onDrawn]);
-  return (
+  const gone = useRef(onGone);
+  useEffect(() => {
+    const tell = gone.current;
+    return tell;
+  }, []);
+  const copy = (
     <Animated.View
+      // As one picture: Android else fades each of its layers, and what is behind shows through them all.
+      needsOffscreenAlphaCompositing={dissolves}
       style={[
         { position: "absolute", left: 0, top: 0, width, height },
         "text" in draw ? { justifyContent: "center" } : { overflow: "hidden" },
@@ -189,20 +217,51 @@ function Copy({
       ]}
     >
       {"image" in draw ? (
-        <Picture
-          uri={draw.image}
-          preview={draw.preview}
-          leg={leg}
-          to={to}
-          toNow={toNow}
-          progress={progress}
-          onDrawn={onDrawn}
-        />
+        <>
+          <View style={draw.cover ? styles.footed : StyleSheet.absoluteFill}>
+            <Picture
+              uri={draw.image}
+              preview={draw.preview}
+              leg={leg}
+              toNow={goal}
+              progress={progress}
+              onDrawn={onDrawn}
+            />
+          </View>
+          {draw.cover && (
+            <PictureCover leg={leg} progress={progress}>
+              {draw.cover()}
+            </PictureCover>
+          )}
+        </>
       ) : "node" in draw ? (
         draw.node({ progress, onDrawn })
       ) : (
         <Ink draw={draw} part={part} leg={leg} progress={progress} />
       )}
+    </Animated.View>
+  );
+  // In the commit that hides the source.
+  return <View style={[StyleSheet.absoluteFill, { opacity: seen ? 1 : 0 }]}>{copy}</View>;
+}
+
+/** What lies over a flown image, all there after the first steps: its source has none. */
+function PictureCover({
+  leg,
+  progress,
+  children,
+}: {
+  leg: FlightLeg;
+  progress: SharedValue<number>;
+  children: ReactNode;
+}) {
+  const shows = useAnimatedStyle(() => ({
+    opacity: Math.min(1, flightAt(progress.get(), leg) / COVERED_BY),
+  }));
+  return (
+    // A little past the box that clips it: edge on edge, the image shows through as a thin line.
+    <Animated.View style={[StyleSheet.absoluteFill, { transform: [{ scale: 1.04 }] }, shows]}>
+      {children}
     </Animated.View>
   );
 }
@@ -212,7 +271,6 @@ function Picture({
   uri,
   preview,
   leg,
-  to,
   toNow,
   progress,
   onDrawn,
@@ -220,12 +278,10 @@ function Picture({
   uri: string;
   preview: string | undefined;
   leg: FlightLeg;
-  to: OverlayRect;
   toNow: SharedValue<FlightGoal>;
   progress: SharedValue<number>;
   onDrawn: () => void;
 }) {
-  const { from, base } = leg;
   const picture = (address: string) => (
     <Image
       source={{ uri: address }}
@@ -246,10 +302,8 @@ function Picture({
         {picture(uri)}
       </>
     );
-  const reshapes = Math.abs(widthOf(from) * heightOf(to) - widthOf(to) * heightOf(from)) > 1;
-  if (!reshapes) return image;
   return (
-    <Reshaped leg={leg} base={base} toNow={toNow} progress={progress}>
+    <Reshaped leg={leg} base={leg.base} toNow={toNow} progress={progress}>
       {image}
     </Reshaped>
   );
@@ -334,22 +388,115 @@ function Ink({
     ],
   } as const;
   // The role only lends its weight; the size is the flight's.
-  return draw.weight === 300 ? (
-    <Text variant="title1" {...words}>
-      {draw.text}
-    </Text>
-  ) : (
-    <Text variant="body" weight={draw.weight ?? 400} {...words}>
-      {draw.text}
-    </Text>
+  const text =
+    draw.weight === 300 ? (
+      <Text variant="title1" {...words}>
+        {draw.text}
+      </Text>
+    ) : (
+      <Text variant="body" weight={draw.weight ?? 400} {...words}>
+        {draw.text}
+      </Text>
+    );
+  const { weight } = part.from;
+  if (weight === undefined || weight === draw.weight) return text;
+  return (
+    <Reweighted
+      leg={leg}
+      progress={progress}
+      before={
+        <Text variant="body" weight={weight} {...words} style={[words.style, UNTRACKED]}>
+          {draw.text}
+        </Text>
+      }
+    >
+      {text}
+    </Reweighted>
   );
 }
+
+const UNTRACKED = { letterSpacing: 0 } as const;
+
+/**
+ * A text that leaves in its source's weight, [before], and takes its own on the way's first steps. The
+ * two are as wide as each other all the while, so their letters lie on one another.
+ */
+function Reweighted({
+  leg,
+  progress,
+  before,
+  children,
+}: {
+  leg: FlightLeg;
+  progress: SharedValue<number>;
+  before: ReactNode;
+  children: ReactNode;
+}) {
+  const old = useSharedValue(0);
+  const own = useSharedValue(0);
+  const widthNow = (): number => {
+    "worklet";
+    const at = Math.min(1, flightAt(progress.get(), leg) / OLD_WEIGHT_GOES[1]);
+    return mix(old.get(), own.get(), at);
+  };
+  const comes = useAnimatedStyle(() => ({
+    opacity: Math.min(1, flightAt(progress.get(), leg) / NEW_WEIGHT_BY),
+    transform: [{ scaleX: own.get() === 0 || old.get() === 0 ? 1 : widthNow() / own.get() }],
+  }));
+  const goes = useAnimatedStyle(() => {
+    const [start, end] = OLD_WEIGHT_GOES;
+    const at = (flightAt(progress.get(), leg) - start) / (end - start);
+    return {
+      opacity: 1 - Math.max(0, Math.min(1, at)),
+      transform: [{ scaleX: own.get() === 0 || old.get() === 0 ? 1 : widthNow() / old.get() }],
+    };
+  });
+  return (
+    <>
+      <Animated.View
+        onLayout={({ nativeEvent }) => own.set(nativeEvent.layout.width)}
+        style={[styles.weighed, comes]}
+      >
+        {children}
+      </Animated.View>
+      <View style={[StyleSheet.absoluteFill, { justifyContent: "center" }]}>
+        <Animated.View
+          onLayout={({ nativeEvent }) => old.set(nativeEvent.layout.width)}
+          style={[styles.weighed, goes]}
+        >
+          {before}
+        </Animated.View>
+      </View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Under a cover that ends in the page's colour the image stops short of the foot: on the edge
+  // both are clipped to, it would show through as a thin line.
+  footed: { ...StyleSheet.absoluteFill, bottom: "1.5%", overflow: "hidden" },
+  weighed: { alignSelf: "flex-start", transformOrigin: "left" },
+});
+
+/** Whether [draw] takes a moment to show, unlike a text or a shape. */
+const loads = (draw: FlightDrawing): boolean =>
+  "image" in draw || ("node" in draw && draw.waits === true);
+
+/** What the layer draws of a flight: what flies, and from the tap on what has to load for it. */
+const drawnParts = ({ parts, stage }: Flight) =>
+  Object.entries(parts).flatMap(([name, part]) => {
+    const { fromRect } = part;
+    if (fromRect === undefined || (part.toNow === undefined && stage === "flying")) return [];
+    if (!canCarry(part) && !loads(part.draw)) return [];
+    return [[name, { ...part, fromRect }] as const];
+  });
 
 /** Draws the copies above everything, and nothing while none flies. Mounted once, at the root. */
 export function FlightLayer() {
   const all = useSyncExternalStore(flights.subscribe, flights.get);
-  const aloft = [...all].filter(([, { stage }]) => stage === "loading" || stage === "flying");
-  if (aloft.length === 0) return null;
+  const kept = keptFlight(all);
+  const aloft = [...all].filter(([key, { stage }]) => stage !== "resting" || key === kept);
+  if (!aloft.some(([, flight]) => drawnParts(flight).length > 0)) return null;
   return (
     <View
       pointerEvents="none"
@@ -357,28 +504,29 @@ export function FlightLayer() {
       importantForAccessibility="no-hide-descendants"
       style={StyleSheet.absoluteFill}
     >
-      {aloft.map(([key, { plan, born, parts, progress, shown, turned }]) => (
-        <Fragment key={`${key}:${born}`}>
-          {Object.entries(parts).map(([name, part]) =>
-            canCarry(part) ? (
+      {aloft.map(([key, flight]) => {
+        const { plan, born, trip, progress, turned, stage } = flight;
+        return (
+          <Fragment key={`${key}:${born}`}>
+            {drawnParts(flight).map(([name, part]) => (
               <Copy
                 key={name}
                 part={part}
                 from={part.fromRect}
-                to={part.toRect}
                 toNow={part.toNow}
+                seen={stage === "flying" || flight.towards === "from"}
                 tookOff={part.tookOff}
                 turned={turned}
                 ease={plan.ease ?? "inOut"}
                 progress={progress}
-                over={part.under === undefined ? undefined : parts[part.under]}
-                shown={shown}
+                trip={trip}
                 onDrawn={() => flightDrawn(key, name)}
+                onGone={() => flightUndrawn(key, name)}
               />
-            ) : null,
-          )}
-        </Fragment>
-      ))}
+            ))}
+          </Fragment>
+        );
+      })}
     </View>
   );
 }
@@ -418,6 +566,48 @@ export const useFlightHeading = (key: string): "from" | "to" | "rest" | "" =>
     return flight.stage === "resting" ? "rest" : flight.towards;
   });
 
+/** Whether the page [flight] opened has it landed: from the start without one, and then for good. */
+export const useFlightLanded = (flight: string): boolean => {
+  const [landed, setLanded] = useState(() => !flights.get().has(flight));
+  useEffect(() => {
+    if (landed) return;
+    // It may still wait for its place: some pages are laid out before they draw it.
+    const heard = () => {
+      const stage = flights.get().get(flight)?.stage;
+      if (stage !== undefined && stage !== "resting") return;
+      stop();
+      // The frame it lands in is still its own.
+      requestAnimationFrame(() => setLanded(true));
+    };
+    const stop = flights.subscribe(heard);
+    heard();
+    return stop;
+  }, [landed, flight]);
+  return landed;
+};
+
+const onItsWay = (key: string): boolean => {
+  const flight = flights.get().get(key);
+  return flight?.towards === "to" && flight.stage === "flying";
+};
+
+/**
+ * [page] as drawn before [flight] left, until it has landed: what a read brings meanwhile then comes
+ * at once. The same element, so React doesn't render the page at all.
+ */
+export const useHeldInFlight = (flight: string, page: ReactElement): ReactElement => {
+  "use no memo";
+  const held = useRef(page);
+  const [, again] = useReducer((count: number) => count + 1, 0);
+  // oxlint-disable-next-line react/refs -- What the last commit drew, read only while it flies.
+  const drawn = onItsWay(flight) ? held.current : page;
+  useLayoutEffect(() => {
+    held.current = drawn;
+    if (drawn !== page) afterFlights(again);
+  }, [drawn, page]);
+  return drawn;
+};
+
 /**
  * A place where a [part] of a flight lands, wrapped round what belongs there. It shows its
  * children unless their copy is on its way, and sends the flight home when it unmounts. With
@@ -431,7 +621,6 @@ export function FlightEnd({
   radius,
   size,
   fixed,
-  oneLine,
   colour,
   opacity,
   place,
@@ -462,29 +651,49 @@ export function FlightEnd({
         radius,
         size,
         fixed,
-        oneLine,
         colour,
         opacity,
       });
-  }, [key, part, end, radius, size, fixed, oneLine, colour, opacity, place]);
+  }, [key, part, end, radius, size, fixed, colour, opacity, place]);
   useLayoutEffect(land, [land, awaited]);
   // An insertion effect ends only as the view is removed. A layout effect would also end when a
   // deeper page freezes this one, and send the copy home under it.
+  const inSight = useRef(false);
   useInsertionEffect(() => {
-    if (end === "to" && !stays) return () => leaveFlight(key);
-    return undefined;
+    if (end !== "to" || stays) return undefined;
+    // Closed along with the page over it, it isn't what leaves the screen: nothing flies from it.
+    return () => (inSight.current ? leaveFlight(key) : settleFlight(key));
   }, [key, end, stays]);
+  // As it's removed, this one ends after the one above.
+  useLayoutEffect(() => {
+    inSight.current = true;
+    return () => {
+      inSight.current = false;
+    };
+  }, []);
   const fading = look === "fading";
+  const carried = flight?.parts[part];
+  // Under a copy that dissolves it shows from the moment that one has landed.
+  const under =
+    end === "to" && look === "away" && flight?.stage === "flying" && carried?.dissolves === true;
+  const landed = carried?.window?.[1] ?? 1;
   const fade = useAnimatedStyle(() => ({
-    opacity: fading ? Math.min(1, (progress.get() * ms) / FADE_MS) : 1,
+    opacity: fading
+      ? Math.min(1, (progress.get() * ms) / FADE_MS)
+      : under && progress.get() < landed
+        ? 0
+        : 1,
   }));
   return (
     // React hides it in the commit that shows or drops the copy, so the two never both leave.
     <View
       ref={view}
+      // Android finds a closing page's pictures by it (PageClose.kt, in the react-native-screens
+      // patch). A text fades with its page instead.
+      nativeID={end === "to" && size === undefined ? "flight-end" : undefined}
       collapsable={false}
       onLayout={land}
-      style={[style, { opacity: look === "away" ? 0 : 1 }]}
+      style={[style, { opacity: look === "away" && !under ? 0 : 1 }]}
     >
       <Animated.View style={fade}>{children}</Animated.View>
     </View>

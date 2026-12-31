@@ -35,6 +35,7 @@ const [{ ArtistTabBar, PinnedArtistTabBar, ReleaseKindPills }, held] = await loa
     export const useWindowDimensions = () => ({ width: 400 });
   `),
   "react-native-reanimated": stubModule(`
+    export const useDerivedValue = read => ({ get: read });
     import { useState } from ${JSON.stringify(import.meta.resolve("react"))};
     export const Easing = { out: value => value, cubic: "cubic", exp: value => value };
     export const interpolateColor = (value, _, colors) => value >= 1 ? colors[1] : colors[0];

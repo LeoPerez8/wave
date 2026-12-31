@@ -1,4 +1,4 @@
-import { Easing } from "react-native-reanimated";
+import { easeOutExpo } from "@/motion/easeOutExpo";
 
 /**
  * How content that a tap brings in arrives: it slides a short way from where
@@ -6,17 +6,9 @@ import { Easing } from "react-native-reanimated";
  * and settles quietly. With reduce motion it only fades.
  */
 export const ENTRY = {
-  ease: Easing.out(Easing.exp),
-  /** A tab switch hints at its direction with a short 8dp travel. */
-  slide: 8,
+  ease: easeOutExpo,
   slideMs: 180,
   riseMs: 220,
-  /**
-   * The opacity a tapped tab starts from. Not 0: the tab's content is there
-   * from the first frame (at once for a kept tab), and fading it up from
-   * nothing hid it behind near-blank first frames on every switch.
-   */
-  tabOpacity: 0.5,
   /** The reduce-motion fade. */
   fadeMs: 150,
 } as const;

@@ -10,6 +10,7 @@ export const smokeScenarios = async (
   baseURL: string,
   scenarios: readonly CanvasScenarioEntry[],
 ): Promise<void> => {
+  const own = new URL(baseURL).origin;
   // Each worker takes the next scenario only after its previous context closes.
   const queue = scenarios.values();
   let stopped = false;
@@ -17,6 +18,15 @@ export const smokeScenarios = async (
     console.log(`Canvas scenario: ${scenario.name} (${scenario.route})`);
     const context = await browser.newContext({ viewport: canvasDevice("s24plus") });
     context.setDefaultTimeout(30000);
+    // No other site has a say in the result: Deezer turning a request away failed a build (#3358).
+    await context.route(
+      ({ origin, protocol }) => protocol.startsWith("http") && origin !== own,
+      (route) =>
+        route.fulfill({
+          status: 503,
+          headers: { "access-control-allow-origin": "*", "access-control-allow-headers": "*" },
+        }),
+    );
     const errors: string[] = [];
     try {
       const page = await context.newPage();

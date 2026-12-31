@@ -13,9 +13,11 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
+import { easeOutExpo } from "@/motion/easeOutExpo";
 import { CELL } from "@/catalog/grid";
 import { measureRectNow } from "@/motion/measureRect";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
@@ -27,6 +29,8 @@ import { useGlide } from "@/motion/useGlide";
 import { posterRail } from "./posterRail";
 import { coverGrowthAt, type CoverPlace } from "./recapPath";
 
+/** How far back a grown cover is, of its way, when only its poster's crop shows. */
+const WHOLE_FROM = 0.7;
 const FILLS = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as const;
 
 /** What full screen takes away and brings back. */
@@ -60,11 +64,13 @@ export function ViewerControl({ children }: { children: ReactNode }) {
 /** The line over the segment of the poster in sight, sliding to the next one's in its colour. */
 export function PageMarker({ index, count, tint }: { index: number; count: number; tint: string }) {
   const at = useGlide(index, MOTION_MS.skipIn);
-  const place = useAnimatedStyle(() => ({ left: `${(at.get() * 100) / count}%` as const }));
+  const place = useAnimatedStyle(() => ({
+    transform: [{ translateX: `${at.get() * 100}%` as const }],
+  }));
   return (
     <Animated.View
       pointerEvents="none"
-      className="absolute inset-y-0 justify-center"
+      className="absolute inset-y-0 left-0 justify-center"
       style={[{ width: `${100 / count}%`, paddingHorizontal: CELL / 2 }, place]}
     >
       <View className="rounded-full" style={{ height: 3, backgroundColor: tint }}>
@@ -101,13 +107,12 @@ export function useViewerArea(fullscreen: boolean, count: number) {
     const before = stood.current;
     if (now === null || now.poster === 0) return;
     stood.current = { width: now.poster, middle: now.middle };
-    if (before === null) return;
-    // The new room, before it's painted with the old poster.
+    // The new room, before it's painted with the old poster, or with none.
     setArea({ width: now.width, height: now.height });
-    if (reduced) return;
+    if (before === null || reduced) return;
     const timing = {
       ...timingConfig(motionDuration(MOTION_MS.skipIn)),
-      easing: Easing.out(Easing.exp),
+      easing: easeOutExpo,
     };
     scale.set((before.width * scale.get()) / now.poster);
     shift.set(before.middle + shift.get() - now.middle);
@@ -133,16 +138,68 @@ export function useViewerArea(fullscreen: boolean, count: number) {
   return { area, view, moved, onLayout };
 }
 
+/** Draws a poster's cover at a size, in its crop or whole, and tells which picture it has loaded. */
+export type DrawCover = (
+  size: number,
+  fit: "cover" | "contain",
+  onReady?: (uri: string | undefined) => void,
+) => ReactNode;
+
 export interface GrownCover {
-  readonly draw: (size: number) => ReactNode;
+  readonly draw: DrawCover;
   /** Where the poster has it; undefined when that place is gone, and it only fades. */
   readonly from: CoverPlace | undefined;
+  /** The size the poster draws it at; undefined when that wasn't found. */
+  readonly edge: number | undefined;
   readonly open: boolean;
 }
 
-/** A poster's cover grown to the middle of the window from its place there, and back into it. */
+/** The whole cover at its full size: it comes in once loaded, and goes before the way back. */
+function WholeCover({
+  draw,
+  size,
+  ground,
+  progress,
+}: {
+  draw: DrawCover;
+  size: number;
+  ground: string;
+  progress: SharedValue<number>;
+}) {
+  const reduced = useReducedMotion();
+  const shown = useSharedValue(0);
+  const onReady = useCallback(
+    (uri: string | undefined) => {
+      if (uri === undefined) shown.set(0);
+      else
+        shown.set(
+          reduced
+            ? 1
+            : withTiming(1, {
+                ...timingConfig(motionDuration(MOTION_MS.tabSwitch)),
+                easing: Easing.out(Easing.cubic),
+              }),
+        );
+    },
+    [shown, reduced],
+  );
+  const shows = useAnimatedStyle(() => ({
+    opacity: shown.get() * Math.max(0, (progress.get() - WHOLE_FROM) / (1 - WHOLE_FROM)),
+  }));
+  return (
+    <Animated.View style={[FILLS, { backgroundColor: ground }, shows]}>
+      {draw(size, "contain", onReady)}
+    </Animated.View>
+  );
+}
+
+/**
+ * A poster's cover grown to the middle of the window from its place there, and back into it. What
+ * moves is the picture the poster has already loaded, in its crop; the whole one comes over it once
+ * it has landed (#3358).
+ */
 export function CoverGrowing({
-  cover: { draw, from, open },
+  cover: { draw, from, edge, open },
   ground,
   onGone,
 }: {
@@ -154,9 +211,13 @@ export function CoverGrowing({
   const size = Math.min(width, height);
   const reduced = useReducedMotion();
   const progress = useSharedValue(0);
+  const [landed, setLanded] = useState<DrawCover | null>(null);
+  const small = edge ?? size;
   useLayoutEffect(() => {
     const goal = open ? 1 : 0;
+    const land = () => setLanded(() => draw);
     if (reduced) {
+      if (open) land();
       progress.set(goal);
       if (!open) onGone();
       return;
@@ -170,11 +231,11 @@ export function CoverGrowing({
         },
         (done) => {
           "worklet";
-          if (done && !open) scheduleOnRN(onGone);
+          if (done) scheduleOnRN(open ? land : onGone);
         },
       ),
     );
-  }, [open, reduced, progress, onGone]);
+  }, [open, draw, reduced, progress, onGone]);
   const back = useAnimatedStyle(() => ({ opacity: progress.get() }));
   const grown = useAnimatedStyle(() => {
     const at = coverGrowthAt(progress.get(), from, width, height);
@@ -205,7 +266,19 @@ export function CoverGrowing({
           grown,
         ]}
       >
-        {draw(size)}
+        <View
+          style={{
+            width: small,
+            height: small,
+            transformOrigin: "top left",
+            transform: [{ scale: size / small }],
+          }}
+        >
+          {draw(small, "cover")}
+        </View>
+        {landed === draw && (
+          <WholeCover draw={draw} size={size} ground={ground} progress={progress} />
+        )}
       </Animated.View>
     </View>
   );

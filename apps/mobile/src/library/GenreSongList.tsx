@@ -10,7 +10,6 @@ import * as Effect from "effect/Effect";
 import { useTabScrollToTop } from "@/lib/useTabScrollToTop";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { GenrePageBody } from "@/catalog/genreFlight";
 import { SongList } from "@/songs/SongList";
 import { songsListEntry } from "@/songs/songListSources";
 import { useChromeInset } from "@/chrome/chrome";
@@ -31,7 +30,7 @@ import {
   type GenreOrderLoad,
 } from "./genreOrder";
 import { findableSongListProps } from "./findableSongList";
-import { FIND_LINE_ABOVE, FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
+import { FindFrame, FindHead, useFindInLegendList } from "./FindInPlaylist";
 import { LibraryReadNote } from "./LibraryReadFeedback";
 import { LibraryStore } from "./LibraryStore";
 import {
@@ -208,7 +207,7 @@ export function GenreSongList({
     ((findTexts === null && findTextsState === "error") ||
       (whole === null && load !== null && orderFailed === load));
   const { pages, version } = usePagedSongs(shownIds, opening?.songs ?? NO_SUMMARIES);
-  const spine = useSpineEntries(whole?.spine ?? NO_SPINE, list);
+  const spine = useSpineEntries(whole?.spine ?? NO_SPINE, list, { prepare: pages.prepare });
 
   // Play, Shuffle and taps wait for the opening (a press on the known header)
   // and then for the whole order, which they read at once if it hasn't arrived;
@@ -345,54 +344,52 @@ export function GenreSongList({
 
   return (
     <FindFrame find={find} of="genre">
-      <GenrePageBody lineAbove={find.pinned ? FIND_LINE_ABOVE : undefined}>
-        <SongList
-          {...listProps}
-          {...findableSongListProps(find, spine, bottomInset, `${sort.key}:${sort.descending}`)}
-          ref={list}
-          className="flex-1"
-          song={source}
-          decorateRow={(row, id) => (
-            <ReadSong id={id} ready={pages.rowOf(id) !== undefined}>
-              {row}
-            </ReadSong>
-          )}
-          extraData={version}
-          context={context}
-          selection={selectable}
-          onPlay={(id) => play(id)}
-          onViewableItemsChanged={onViewableItemsChanged}
-          ListHeaderComponent={
-            <SpineHead spine={spine}>
-              <FindHead
-                find={find}
-                of="genre"
-                header={
-                  <ListIntroLayout
-                    line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
-                    onPlay={() => play(undefined)}
-                    onShuffle={() => play(undefined, { shuffle: true })}
-                  />
-                }
-              />
-              {findFailed && (
-                <LibraryReadNote
-                  queryKey={textsQuery.key}
-                  state="error"
-                  list="songMatches"
-                  onRetry={() => {
-                    if (findTextsState === "error") retryLibraryQuery(textsQuery.key);
-                    if (whole === null) {
-                      setOrderFailed(null);
-                      readWhole();
-                    }
-                  }}
+      <SongList
+        {...listProps}
+        {...findableSongListProps(find, spine, bottomInset, `${sort.key}:${sort.descending}`)}
+        ref={list}
+        className="flex-1"
+        song={source}
+        decorateRow={(row, id) => (
+          <ReadSong id={id} ready={pages.rowOf(id) !== undefined}>
+            {row}
+          </ReadSong>
+        )}
+        extraData={version}
+        context={context}
+        selection={selectable}
+        onPlay={(id) => play(id)}
+        onViewableItemsChanged={onViewableItemsChanged}
+        ListHeaderComponent={
+          <SpineHead spine={spine}>
+            <FindHead
+              find={find}
+              of="genre"
+              header={
+                <ListIntroLayout
+                  line={songCount(opening?.genre.trackCount ?? genre.trackCount, strings)}
+                  onPlay={() => play(undefined)}
+                  onShuffle={() => play(undefined, { shuffle: true })}
                 />
-              )}
-            </SpineHead>
-          }
-        />
-      </GenrePageBody>
+              }
+            />
+            {findFailed && (
+              <LibraryReadNote
+                queryKey={textsQuery.key}
+                state="error"
+                list="songMatches"
+                onRetry={() => {
+                  if (findTextsState === "error") retryLibraryQuery(textsQuery.key);
+                  if (whole === null) {
+                    setOrderFailed(null);
+                    readWhole();
+                  }
+                }}
+              />
+            )}
+          </SpineHead>
+        }
+      />
     </FindFrame>
   );
 }

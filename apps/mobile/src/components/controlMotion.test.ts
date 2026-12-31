@@ -247,21 +247,26 @@ test("an editor's rows make room for one added, but the drag alone places a drag
   assert.equal(rows().length, 0);
 });
 
+/** The views on their way in or out. */
+const fading = () =>
+  tree!.root.findAll(
+    (node) => (node.type as unknown) === "view" && node.props.entering !== undefined,
+  );
+
 test("a button at rest holds no animation, and a new label or icon fades", () => {
   const button = (label: string) => createElement(TextButton, { label, onPress: () => {} });
   const icon = (glyph: string) =>
     createElement(IconButton, { icon: glyph, label: glyph, onPress: () => {} } as never);
   draw(button("Pause"));
   draw(button("Resume"));
-  assert.equal(timedAnimations(), 1);
+  assert.equal(fading().length, 2);
   act(() => tree!.unmount());
   tree = undefined;
   resetAnimationCounts();
   draw(createElement("view", null, button("Pause"), icon("play")));
   assert.deepEqual(animationCounts(), { sharedValues: 0, animatedStyles: 0 });
-  resetTimedAnimations();
   draw(createElement("view", null, button("Pause"), icon("pause")));
-  assert.equal(timedAnimations(), 1);
+  assert.equal(fading().length, 2, "the glyph's two");
 });
 
 const covers = (name: string) =>

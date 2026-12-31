@@ -597,10 +597,10 @@ and the played part keeps its wave while paused.
 
 **Accepted.** In the player: the cover turns in Wave's liquid with Crossfade, always in 2 s and
 ending on a beat (#3340); the next song rises to the Queue's header and a removed cover waits in the
-toast (#3328); a lyric line becomes its note's title (#3329); the player lands on the album page
+toast (#3328; the rise and the cover's flight were removed, as they could not be made clean, #3358); a lyric line becomes its note's title (#3329); the player lands on the album page
 (#3333); a held skip leaves a trail and the lyrics fade at the edges (#3337); a party request flies
 as a paper plane (#3341). In lists and Search: rows walk to a new order, only without a performance
-cost (#3330); the sort highlight slides and a swiped row shows its limit (#3338); a curve on every
+cost (#3330; it had one on long lists, so a short fade took its place, #3358); the sort highlight slides and a swiped row shows its limit (#3338); a curve on every
 side index (#3343); a chosen filter comes to the front with the others in sight (#3331); the
 artist completes itself and Recognize grows from its button (#3339); a playlist opens from its
 mosaic and a Library row becomes its page (#3332); offline, playable songs rise in Wave's own lists
@@ -617,6 +617,15 @@ Recap cover's back, an accordion of albums, a number to drag, hold to restore, a
 the Look preview.
 
 DJ's three similar artists pass under their neighbours, not over them as the study drew it.
+
+**Dropped after it was built (2026-12-31, #3358).** Home's seven bars spreading into the Stats curve,
+approved in round two. On the phone the bars and the title crossed over Home's songs, and on Back
+they lay on top of them. The tapped podium bar growing into the genre's page had the same fault, and
+a bright block as wide as the screen: redrawn as a bar that carries its name to the title, it still
+cut long names, showed two weights at once and lay over Stats on Back. A decade's bar splitting into
+its page's covers (#3326) emptied the screen instead: Taste vanished at the tap, one bar stood on a
+blank page, and the songs came 1.2 s later. The owner found it stuttery. All three open with the
+usual transition.
 
 ## Carousel controls on Home (2026-12-30, #3320)
 

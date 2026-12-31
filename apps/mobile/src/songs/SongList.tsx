@@ -11,12 +11,12 @@ import {
   createElement,
   isValidElement,
   useCallback,
+  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
 } from "react";
 import type { ComponentProps, ComponentType, ReactNode, Ref } from "react";
-import { useWindowDimensions, View } from "react-native";
+import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, {
   FadeIn,
@@ -31,14 +31,7 @@ import { ListSpine } from "@/catalog/ListSpine";
 import { IconButton } from "@/components/IconButton";
 import { Text } from "@/components/Text";
 import { Press } from "@/motion/Press";
-import {
-  CELL,
-  DISC_MENU,
-  discHeadHeight,
-  grid,
-  songRowHeight,
-  twoLineRowHeight,
-} from "@/catalog/grid";
+import { DISC_MENU, discHeadHeight, grid, songRowHeight, twoLineRowHeight } from "@/catalog/grid";
 import { SpineRow } from "@/library/SpineHead";
 import type { Spine } from "@/library/useSpine";
 import { heldAnimatedListScroll, heldListScroll } from "@/motion/HeldScrollLock";
@@ -53,9 +46,10 @@ import { RowChecksContext } from "./rowChecks";
 import { RowInsetContext } from "./rowInset";
 import type { SongRowActions } from "./SongRow";
 import { useSongRows, type SongRowsOptions } from "./useSongRows";
-import { RankNumber } from "@/catalog/RankNumber";
-import { LeavingRows, useRowMotion, type RowMotion } from "./useRowMotion";
-import { useStagedRows } from "./stagedRows";
+import { FixedRankLabels } from "./FixedRankLabels";
+import { useRowMotion, type RowMotion } from "./useRowMotion";
+import { useFingerLift, useTurnTaps } from "./useTurnTaps";
+import { useStagedRows, type OpeningRows } from "./stagedRows";
 import { useMiniPlayerClearance } from "./miniPlayerClearance";
 import type { SongListEntry } from "./songListSources";
 
@@ -77,7 +71,7 @@ export type SongListProps<T> = Omit<
      * then takes an animated ref (`useRowDrag`).
      */
     readonly animated?: boolean;
-    /** A transition on the animated list’s positioned cells, outside the row content. */
+    /** A transition on the animated list’s positioned cells, outside the row content. With `motion`, its `moves`. */
     readonly itemLayoutAnimation?: ComponentProps<typeof Animated.View>["layout"];
     /** Follows this order and Find's words: rows then fade, close up and make room as they change. */
     readonly motion?: RowMotion | undefined;
@@ -99,6 +93,8 @@ export type SongListProps<T> = Omit<
      * starts sooner. The footer waits for the last row.
      */
     readonly stagedRows?: boolean;
+    /** With `stagedRows`: which rows may come while the screen opens (`useAlbumOpening`). */
+    readonly openingRows?: OpeningRows | undefined;
     /**
      * In selection mode, a swipe scrolls and a hold starts drag-select.
      * Each selectable song row also offers TalkBack's "Select to here" then.
@@ -173,7 +169,7 @@ const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind ===
 /** The list owns subscriptions. Recycled leaves receive primitive display props and stable actions. */
 export function SongList<T>({
   ref,
-  data,
+  data: ordered,
   keyExtractor,
   song,
   context,
@@ -197,6 +193,7 @@ export function SongList<T>({
   lifted,
   extraData,
   stagedRows = false,
+  openingRows,
   dragSelect,
   ListHeaderComponent,
   ListFooterComponent,
@@ -209,22 +206,18 @@ export function SongList<T>({
   const { height: windowHeight, fontScale } = useWindowDimensions();
   const listRef = useLegendListRef(ref);
   const clearance = useMiniPlayerClearance(listRef, list);
-  const given = useStagedRows(data, stagedRows, windowHeight, fontScale);
-  const head = useRef(0);
-  const isSong = useCallback((item: T) => song(item) !== null, [song]);
-  const sightOf = useCallback(() => {
-    const state = listRef.current?.getState();
-    if (state === undefined) return undefined;
-    return {
-      top: head.current - state.scroll,
-      height: state.scrollLength,
-      rowHeight: twoLineRowHeight(fontScale),
-    };
-  }, [listRef, fontScale]);
-  const { wrap, slide, walking, dropLeaving, sorted } = useRowMotion(data, keyExtractor, motion, {
-    isSong,
-    sightOf,
-  });
+  const finger = useFingerLift();
+  const {
+    rows: data,
+    wrap,
+    slide,
+    turned,
+    inSight,
+    sorted,
+  } = useRowMotion(ordered, keyExtractor, motion, finger.whenLifted);
+  const given = useStagedRows(data, stagedRows, windowHeight, fontScale, openingRows);
+  const followTurns = dragSelect?.followTurns;
+  useLayoutEffect(() => followTurns?.(inSight), [followTurns, inSight]);
   const selecting = selection?.selecting === true;
   // TalkBack's drag-select: "Select to here" on each row the list can check, while selecting.
   const selectToLabel =
@@ -267,7 +260,27 @@ export function SongList<T>({
     onRowAction: onListedAction,
     decorateRow,
   });
-  const { render, still, drawn, model, menu, checks } = rows;
+  const { render, still, model, press, tapKey, menu, checks } = rows;
+  const taps = useTurnTaps({
+    list: listRef,
+    data: given,
+    keyOf: tapKey,
+    // A decorated row may hold a button at its end, which is no tap on its song.
+    end: decorateRow === undefined ? 0 : grid.margin + grid.upNextTrailing,
+    inSight,
+    finger,
+    onTap: press,
+  });
+  const touches = motion === undefined ? undefined : taps.touches;
+  const onDragHeader = dragSelect?.onHeaderLayout;
+  const onTapHeader = taps.onHeaderLayout;
+  const onHeaderLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      onDragHeader?.(event);
+      onTapHeader(event);
+    },
+    [onDragHeader, onTapHeader],
+  );
   const inset = spine?.show ? spine.rowInset : 0;
   const placed = useCallback(
     (props: LegendListRenderItemProps<T>) => {
@@ -295,7 +308,8 @@ export function SongList<T>({
   );
   const row = useCallback(
     (props: LegendListRenderItemProps<T>) => {
-      const content = wrap(placed(props), keyExtractor(props.item, props.index));
+      const { item, index } = props;
+      const content = wrap(placed(props), keyExtractor(item, index), song(item) !== null);
       return (
         <SpineRow inset={inset}>
           {itemEntering !== undefined || itemExiting !== undefined ? (
@@ -308,16 +322,18 @@ export function SongList<T>({
         </SpineRow>
       );
     },
-    [placed, wrap, keyExtractor, inset, itemEntering, itemExiting],
+    [placed, wrap, keyExtractor, song, inset, itemEntering, itemExiting],
   );
   // Legend List draws a mounted row again only when its item or this changes, and a disc's head and
   // what a list wraps its rows in (`decorateRow`) are as tall as the text makes them (#2755).
   const state = useMemo(
-    () => ({ rows: rows.state, extraData, fontScale, walks: walking?.styles }),
-    [rows.state, extraData, fontScale, walking?.styles],
+    () => ({ rows: rows.state, extraData, fontScale }),
+    [rows.state, extraData, fontScale],
   );
   // Same props: the Reanimated list only drives its scroll view from the UI thread.
-  const List = (animated ? AnimatedLegendList : LegendList) as typeof LegendList;
+  // Its rows slide only in that list, so one with a motion is given it too (#3358).
+  const slides = animated || motion !== undefined || itemLayoutAnimation !== undefined;
+  const List = (slides ? AnimatedLegendList : LegendList) as typeof LegendList;
   // An album download replaces a stream with a Library track. Keep its physical cell
   // while selection, playback and menus immediately use the new track's key.
   const albumCellKey = useCallback(
@@ -332,36 +348,38 @@ export function SongList<T>({
     },
     [keyExtractor, song],
   );
+  const album = context.kind === "album" || context.kind === "ytAlbum";
+  // A song is another row in another order (`useOrderFade`); the slots among them stay.
+  const listKey = useCallback(
+    (item: T, index: number) => {
+      const key = (album ? albumCellKey : keyExtractor)(item, index);
+      return song(item) === null ? key : turned(key);
+    },
+    [album, albumCellKey, keyExtractor, song, turned],
+  );
+  const { alwaysRender } = list;
+  const kept = useMemo(
+    () => alwaysRender?.keys && { ...alwaysRender, keys: alwaysRender.keys.map(turned) },
+    [alwaysRender, turned],
+  );
   const listView = (
     <List
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
-      renderScrollComponent={animated ? heldAnimatedListScroll : heldListScroll}
+      renderScrollComponent={slides ? heldAnimatedListScroll : heldListScroll}
       {...list}
       {...clearance}
+      alwaysRender={kept ?? alwaysRender}
       ref={listRef}
       data={given}
       // Holding a song in its place is for rows that change by themselves. A chosen order starts
       // where the list stands.
       maintainVisibleContentPosition={sorted ? undefined : list.maintainVisibleContentPosition}
-      {...(walking === null
-        ? {}
-        : {
-            onScrollBeginDrag: (event) => {
-              dropLeaving();
-              list.onScrollBeginDrag?.(event);
-            },
-          })}
       ListHeaderComponent={
         (dragSelect === undefined && motion === undefined) || ListHeaderComponent == null ? (
           ListHeaderComponent
         ) : (
-          // Drag-select and a new order find the rows in sight below the header.
-          <View
-            onLayout={(event) => {
-              head.current = event.nativeEvent.layout.height;
-              dragSelect?.onHeaderLayout(event);
-            }}
-          >
+          // Drag-select, and a tap as the order turns, find the rows in sight below the header.
+          <View onLayout={onHeaderLayout}>
             {isValidElement(ListHeaderComponent) ? (
               ListHeaderComponent
             ) : (
@@ -371,13 +389,11 @@ export function SongList<T>({
         )
       }
       ListFooterComponent={given === data ? ListFooterComponent : null}
-      keyExtractor={
-        context.kind === "album" || context.kind === "ytAlbum" ? albumCellKey : keyExtractor
-      }
+      keyExtractor={listKey}
       renderItem={row}
       extraData={state}
       recycleItems
-      {...(animated ? { itemLayoutAnimation: itemLayoutAnimation ?? slide } : {})}
+      {...(slides ? { itemLayoutAnimation: slide ?? itemLayoutAnimation } : {})}
       estimatedItemSize={twoLineRowHeight(fontScale)}
       getItemType={(item) => {
         const entry = song(item);
@@ -414,27 +430,23 @@ export function SongList<T>({
     <RowChecksContext value={checks}>
       <RowInsetContext value={inset}>
         {dragSelect === undefined ? (
-          <View className="flex-1" collapsable={false}>
+          <View className="flex-1" collapsable={false} {...touches}>
             {listView}
           </View>
         ) : (
           <GestureDetector gesture={dragSelect.gesture}>
-            <View ref={frameRef} className="flex-1" collapsable={false} onLayout={onFrameLayout}>
+            <View
+              ref={frameRef}
+              className="flex-1"
+              collapsable={false}
+              onLayout={onFrameLayout}
+              {...touches}
+            >
               {listView}
             </View>
           </GestureDetector>
         )}
       </RowInsetContext>
-      {walking === null || walking.walk.leaving.length === 0 ? null : (
-        <RowInsetContext value={inset}>
-          <LeavingRows
-            walking={walking}
-            left={grid.margin}
-            right={grid.margin + inset}
-            draw={drawn}
-          />
-        </RowInsetContext>
-      )}
       <ListSpine spine={spine} />
       {lifted != null && (
         <Animated.View
@@ -490,6 +502,9 @@ export function SongPreview<T>(
       ? [count]
       : listMounts({ count, perFrame: SONG_PREVIEW_PER_FRAME, screen: count }),
   );
+  const { selection } = props;
+  const checkableAt = (index: number): boolean =>
+    selection?.selecting === true && selection.checkable?.(props.data[index]!) !== false;
   return (
     <View>
       {props.data.slice(0, shown).map((item, index) => (
@@ -519,27 +534,9 @@ export function SongPreview<T>(
           )}
         </Fragment>
       ))}
-      {props.fixedRankLabels && <FixedRankLabels count={Math.min(shown, props.data.length)} />}
-    </View>
-  );
-}
-
-/** Rank labels stay at the slots while keyed song rows animate between them. */
-function FixedRankLabels({ count }: { count: number }) {
-  const { fontScale } = useWindowDimensions();
-  return (
-    <View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      className="absolute top-0"
-      style={{ left: grid.stateCell + CELL * 1.5 }}
-    >
-      {Array.from({ length: count }, (_, index) => (
-        <View key={index} style={{ height: twoLineRowHeight(fontScale) }}>
-          <RankNumber rank={index + 1} top={index === 0} width={grid.rankCell} />
-        </View>
-      ))}
+      {props.fixedRankLabels && (
+        <FixedRankLabels count={Math.min(shown, count)} checkable={checkableAt} />
+      )}
     </View>
   );
 }

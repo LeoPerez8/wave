@@ -18,6 +18,10 @@ const [{ CheckCell, CheckSpace, TileCheck, useCheck }] = await loadWithStubs<
   ...iconStubs({ IconCircle: "ring", IconCircleCheckFilled: "checked" }),
 });
 
+/** The UI thread has drawn the checks' move to its end. */
+const checksLand = () =>
+  (globalThis as { __waveTimingDone?: (finished: boolean) => void }).__waveTimingDone?.(true);
+
 type Props = { checked: boolean | undefined; owner: string };
 const Row = ({ checked, owner }: Props) => {
   const check = useCheck(checked, owner);
@@ -48,8 +52,7 @@ test("row and tile checks fade in the same cell when one is checked", async () =
 });
 
 for (const Marked of [Row, Tile])
-  test(`a ${Marked.name.toLowerCase()} has no check outside selection, and it leaves as it last stood`, async (t) => {
-    t.mock.timers.enable({ apis: ["setTimeout"] });
+  test(`a ${Marked.name.toLowerCase()} has no check outside selection, and it leaves as it last stood`, async () => {
     let tree!: ReturnType<typeof create>;
     const show = (checked: boolean | undefined, owner = "a") =>
       act(() => tree.update(createElement(Marked, { checked, owner })));
@@ -61,12 +64,14 @@ for (const Marked of [Row, Tile])
       await show(true);
       await show(undefined);
       assert.equal(tree.root.findAllByType("checked" as never).length, 1);
-      await act(() => t.mock.timers.tick(180));
+      await act(checksLand);
       assert.equal(tree.toJSON(), null);
       await show(true);
       await show(undefined, "b");
       assert.equal(tree.toJSON(), null, "another row's check doesn't linger in a recycled cell");
     } finally {
       await act(() => tree.unmount());
+      // The clock is the whole app's: its move ends before the next test's begins.
+      checksLand();
     }
   });

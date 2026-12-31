@@ -9,6 +9,7 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PixelFormat
+import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -36,7 +37,8 @@ internal class OpeningWaveMotion private constructor(
   private val logo: SplashLogo,
   private val pill: View,
   private val pillTag: Int,
-  private val sweep: Float,
+  /** How far through its sweep the splash's logo is now. */
+  private val sweepNow: () -> Float,
   private val inks: IntArray,
   private val surface: Int,
 ) {
@@ -46,17 +48,38 @@ internal class OpeningWaveMotion private constructor(
   private val landing = LandingBox(pillBox())
   private var animator: ValueAnimator? = null
   private var progress = 0f
+  private var sweep = 0f
   private var splashGone = false
   /** When another screen came over the mini player, in progress; the lines fade from there. */
   private var leftAt: Float? = null
   private var finished = false
 
   private fun start(scale: Float) {
-    // Whatever stops the animator, the splash and the lines go and the mini player shows.
+    // Whatever stops the motion, the splash and the lines go and the mini player shows.
     main.postDelayed(::finish, (OpeningWave.DURATION_MS * scale).toLong() + END_WITHIN_MS)
     pill.transitionAlpha = 0f
     lines.setBounds(0, 0, decor.width, decor.height)
     decor.overlay.add(lines)
+    // One logo at every moment, however long the next frame takes. The icon has a surface of its
+    // own, over the window: from 13 Android takes it away with the window's next frame, the one that
+    // first has the lines. Android 12 and 12L take it at once, so there the lines come first.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      splash.iconView?.visibility = View.INVISIBLE
+      move()
+    } else {
+      decor.viewTreeObserver.registerFrameCommitCallback {
+        main.post {
+          if (!finished) guarded {
+            splash.iconView?.visibility = View.INVISIBLE
+            move()
+          }
+        }
+      }
+      decor.invalidate()
+    }
+  }
+
+  private fun move() {
     animator = ValueAnimator.ofFloat(0f, 1f).apply {
       duration = OpeningWave.DURATION_MS
       interpolator = LinearInterpolator()
@@ -71,9 +94,7 @@ internal class OpeningWaveMotion private constructor(
   private fun frame(at: Float) {
     if (finished) return
     progress = at
-    // A frame after the lines first show, so the logo is never missing in between.
-    if (at > 0f) splash.iconView?.visibility = View.INVISIBLE
-    if (at < OpeningWave.VEIL_ENDS) splash.alpha = OpeningWave.veil(at) else removeSplash()
+    if (at < OpeningWave.VEIL_ENDS) splash.alpha = OpeningWave.veil(at) else clearSplash()
     if (leftAt == null && (!pill.isShown || OpeningPill.parse(pill.getTag(pillTag) as? String) == null)) {
       leftAt = at
     }
@@ -86,10 +107,11 @@ internal class OpeningWaveMotion private constructor(
     return PillBox(spot[0].toFloat(), spot[1].toFloat(), pill.width.toFloat(), pill.height.toFloat())
   }
 
-  private fun removeSplash() {
+  /** Out of sight and of touch. Taking it out of the window lays it out again: that waits for the end. */
+  private fun clearSplash() {
     if (splashGone) return
     splashGone = true
-    splash.remove()
+    splash.visibility = View.INVISIBLE
   }
 
   fun finish() {
@@ -98,7 +120,7 @@ internal class OpeningWaveMotion private constructor(
     main.removeCallbacksAndMessages(null)
     // Each on its own: one that fails can't keep the others from happening.
     quietly { pill.transitionAlpha = 1f }
-    quietly { removeSplash() }
+    quietly { splash.remove() }
     quietly { decor.overlay.remove(lines) }
     quietly { animator?.cancel() }
   }
@@ -123,6 +145,8 @@ internal class OpeningWaveMotion private constructor(
 
     override fun draw(canvas: Canvas) = guarded {
       if (finished) return@guarded
+      // In step with the splash's own logo until the lines leave its place.
+      if (progress == 0f) sweep = sweepNow()
       // Where it is now: the insets can move it as the splash goes.
       val box = landing.follow(leftAt == null && pill.isAttachedToWindow, ::pillBox)
       val now = OpeningWave.lines(progress, logo, box, sweep)
@@ -163,8 +187,6 @@ internal class OpeningWaveMotion private constructor(
     private const val END_WITHIN_MS = 500L
     /** The lines' fade when another screen comes, as a share of the motion: 120 ms. */
     private const val LEAVES_WITHIN = 0.2f
-    /** The splash icon's side, in dp (Core's `LAUNCH_LOGO.size`). */
-    private const val ICON_DP = 288f
     private const val SPLASH_STYLE = "Theme.App.SplashScreen"
 
     /** Starts the motion, or answers false having changed nothing: the splash then fades. */
@@ -189,7 +211,7 @@ internal class OpeningWaveMotion private constructor(
       val tag = activity.resources.getIdentifier("view_tag_native_id", "id", activity.packageName)
       val found = if (tag == 0) null else findPill(decor, tag)
       val view = found?.first
-      val icon = splash.iconView
+      val logo = splash.iconView?.let(::logoIn)
       val style = found?.let { SplashStyle.of(activity) }
       val fades = Opening(
         animations = ValueAnimator.areAnimatorsEnabled(),
@@ -197,18 +219,26 @@ internal class OpeningWaveMotion private constructor(
         splash = SplashGround((splash.background as? ColorDrawable)?.color, style?.ground),
         pill = found?.second,
         pillPlaced = view != null && placed(view, decor),
-      ).fadesFor() ?: if (icon == null || icon.width <= 0) "the splash has no logo" else null
-      if (fades != null || view == null || icon == null || style == null) {
+      ).fadesFor() ?: if (logo == null) "the splash has no logo Wave can follow" else null
+      if (fades != null || view == null || logo == null || style == null) {
         WaveLog.i(TAG, "The splash fades: $fades")
         return null
       }
-      val at = IntArray(2).also(icon::getLocationInWindow)
-      val logo = SplashLogo(at[0] + icon.width / 2f, at[1] + icon.height / 2f, icon.width / ICON_DP)
-      val elapsed = splash.iconAnimationStart?.let { Duration.between(it, Instant.now()).toMillis() } ?: 0
+      val started = splash.iconAnimationStart
       val stops = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-      return OpeningWaveMotion(
-        splash, decor, logo, view, tag,
-        OpeningWave.sweep(elapsed, scale, stops), style.inks, found.second.surface,
+      val sweepNow = {
+        val elapsed = started?.let { Duration.between(it, Instant.now()).toMillis() } ?: 0
+        OpeningWave.sweep(elapsed, scale, stops)
+      }
+      return OpeningWaveMotion(splash, decor, logo, view, tag, sweepNow, style.inks, found.second.surface)
+    }
+
+    private fun logoIn(icon: View): SplashLogo? {
+      val at = IntArray(2).also(icon::getLocationInWindow)
+      return SplashLogo.of(
+        at[0], at[1], icon.width, icon.height,
+        density = icon.resources.displayMetrics.density,
+        drawn = 1 + 2 * AdaptiveIconDrawable.getExtraInsetFraction(),
       )
     }
 
