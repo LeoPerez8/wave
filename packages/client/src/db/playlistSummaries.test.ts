@@ -479,6 +479,58 @@ describe("selectPlaylistCovers", () => {
     });
   });
 
+  test("a third URL and hash pair at the end needs only one walk past the first two pairs", () => {
+    const id = newPlaylist("Late collision");
+    ids.Two = addTrack(db, { title: "Two", album: "Two", artworkHash: "two" });
+    ids.Three = addTrack(db, { title: "Three", album: "Three", artworkHash: "three" });
+    addToPlaylist(
+      db,
+      id,
+      [
+        stream(yt("first", { artworkUrl: "ok" })),
+        library("Airbag"),
+        library("Two"),
+        stream(yt("second", { artworkUrl: "two" })),
+        ...Array.from({ length: 250 }, (_, i) => stream(yt(`s${i}`, { artworkUrl: "ok" }))),
+        library("Three"),
+        stream(yt("third", { artworkUrl: "three" })),
+      ],
+      0,
+    );
+    const read = () => selectPlaylistCovers(db, id).get(id);
+    const { result, visits } = tracePlaylistVisits(db, read);
+    assert.deepEqual(result?.thumbPaths, ["ok"]);
+    assert.ok(visits <= 280, `checked ${visits} entries`);
+    assert.ok(traceQueries(db, read).queries.reduce((sum, q) => sum + q.rows, 0) <= 7);
+  });
+
+  test("a collision near the top does not scan a long tail after the fourth tile", () => {
+    const id = newPlaylist("Early fill");
+    ids.Two = addTrack(db, { title: "Two", album: "Two", artworkHash: "two" });
+    addToPlaylist(
+      db,
+      id,
+      [
+        stream(yt("first", { artworkUrl: "ok" })),
+        library("Airbag"),
+        library("Two"),
+        stream(yt("second", { artworkUrl: "two" })),
+        stream(yt("third")),
+        stream(yt("fourth")),
+        ...Array.from({ length: 100 }, (_, i) => stream(yt(`s${i}`, { artworkUrl: "ok" }))),
+      ],
+      0,
+    );
+    const { result, visits } = tracePlaylistVisits(db, () => selectPlaylistCovers(db, id).get(id));
+    assert.deepEqual(result?.thumbPaths, [
+      "ok",
+      "/covers/two.thumb.jpg",
+      "https://yt/third",
+      "https://yt/fourth",
+    ]);
+    assert.ok(visits <= 20, `checked ${visits} entries`);
+  });
+
   test("stored URLs that read back as the same text use one tile and bounded transfers", () => {
     const id = newPlaylist("Damaged URLs");
     const stored = [
