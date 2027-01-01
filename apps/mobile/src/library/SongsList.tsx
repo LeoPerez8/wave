@@ -115,6 +115,16 @@ export function SongsList() {
   );
 }
 
+// Pages fill in place. Pass their version into the read so React Compiler
+// rechecks the first song on arrival even when its ID stays the same (#3400).
+function firstSongLoaded(
+  pages: ReturnType<typeof useSongPages>,
+  first: number | undefined,
+  _version: number,
+): boolean {
+  return first !== undefined && pages.rowOf(first) !== undefined;
+}
+
 const NO_ROWS: ReadonlyMap<number, SongRow> = new Map();
 
 /**
@@ -237,7 +247,7 @@ function PagedSongList({
 
   // The response in the release runner's push-tracklist scenario: the first rows on screen.
   const first = order.ids[0];
-  const ready = first !== undefined && pages.rowOf(first) !== undefined;
+  const ready = firstSongLoaded(pages, first, version);
   const marked = useRef(false);
   useEffect(() => {
     // Once per visit: later reads of the rows aren't the screen opening.
