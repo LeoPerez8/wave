@@ -56,7 +56,10 @@ export function useListSelection<T>({
   place = "screen",
   selectAll = true,
 }: {
-  items: readonly T[] | (() => readonly T[]);
+  items:
+    | readonly T[]
+    | (() => readonly T[])
+    | Required<Pick<SelectionSource<T>, "items" | "selected" | "allSelected">>;
   keyOf: (item: T) => string;
   target: (selected: readonly T[]) => ActionItems | null;
   lookup?: ((key: string) => T | undefined) | undefined;
@@ -72,6 +75,8 @@ export function useListSelection<T>({
   const selecting = selection !== null;
 
   const source = useMemo<SelectionSource<T>>(() => {
+    if (typeof items === "object" && "items" in items)
+      return { ...items, keyOf, target, selectAll };
     const shown = typeof items === "function" ? items : () => items;
     return {
       items:

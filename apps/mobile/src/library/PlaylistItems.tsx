@@ -24,6 +24,8 @@ import {
   playlistAddSongsPath,
   playlistPillShown,
   playlistQueueItems,
+  playlistQueueStart,
+  selectableRows,
   playlistSuggestionsPlace,
   type PlaylistPill as PlaylistPillShown,
   type PlaylistPlace,
@@ -73,7 +75,6 @@ import { FLOATING_PILL_ROOM } from "@/components/FloatingPill";
 import { afterPaint } from "@/lib/afterPaint";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { useRenderCost } from "@/lib/renderCost";
-import { usePositions } from "@/lib/usePositions";
 import { useFlightRows } from "@/catalog/albumOpening";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { leastPlaylistHead } from "@/catalog/playlistHeadHeight";
@@ -469,9 +470,27 @@ export const playPlaylistEntries = (
   void playPlaylist(entries, startIndex, context, {
     ...options,
     contextItems: own === undefined ? undefined : playlistQueueItems(own),
-  }).then((notice) => {
-    if (notice !== null) void showToast(notice);
-  });
+  }).then(showPlayNotice);
+};
+
+const showPlayNotice = (notice: string | null): void => {
+  if (notice !== null) void showToast(notice);
+};
+
+/** Library taps already need the full queue context. Find the occurrence in that same pass. */
+const playEntry = (
+  order: readonly PlaylistPageEntry[],
+  entry: PlaylistPageEntry,
+  context: QueueContext,
+): void => {
+  const own = keptRows(order);
+  if (own !== undefined && entry.source !== "unavailable") {
+    const { startIndex, contextItems } = playlistQueueStart(own, entry);
+    void playPlaylist(order, startIndex, context, { contextItems }).then(showPlayNotice);
+    return;
+  }
+  const index = order.lastIndexOf(entry);
+  playPlaylistEntries(order, index < 0 ? undefined : index, context, { ownEntries: true });
 };
 
 /**
@@ -558,7 +577,7 @@ export function PlaylistItems({
     },
     [tracksOf],
   );
-  const selectable = useMemo(() => order.filter(checkable), [order]);
+  const selectable = useMemo(() => selectableRows(order, entryKey, checkable), [order]);
   const listSelection = useListSelection({
     items: selectable,
     keyOf: entryKey,
@@ -584,7 +603,6 @@ export function PlaylistItems({
   useLayoutEffect(() => {
     orderRef.current = order;
   });
-  const places = usePositions(order);
 
   const reorder = useCallback(
     (fromIndex: number, toIndex: number): boolean => {
@@ -1119,10 +1137,9 @@ export function PlaylistItems({
     (item: Item) => {
       if (!abilities.songActions) return;
       const entry = entryOf(item);
-      if (entry !== null)
-        playPlaylistEntries(order, places.get(entry), context, { ownEntries: true });
+      if (entry !== null) playEntry(order, entry, context);
     },
-    [abilities.songActions, order, places, context],
+    [abilities.songActions, order, context],
   );
   const onSongRemove = useCallback(
     (item: Item) => {

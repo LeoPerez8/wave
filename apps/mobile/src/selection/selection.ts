@@ -24,6 +24,9 @@ import { SelectionTravelContext } from "./selectionTravel";
 export interface SelectionSource<T> {
   /** The list's items, in the order it shows them now (read when needed). */
   readonly items: () => readonly T[];
+  /** A list with ineligible rows can gather its first target and membership together. */
+  readonly selected?: (selection: Selection<string>) => readonly T[];
+  readonly allSelected?: (selection: Selection<string>) => boolean;
   /** What Select All checks, when it isn't all of `items` (checked ones a filter hides). */
   readonly all?: (() => readonly T[]) | undefined;
   /** An item's key: stable across sorts (its id). */
@@ -182,7 +185,9 @@ const targetOf = (current: SelectionState): ActionItems | null => {
   const target =
     source === null
       ? null
-      : source.target(selectedInOrder(selection, source.items(), source.keyOf));
+      : source.target(
+          source.selected?.(selection) ?? selectedInOrder(selection, source.items(), source.keyOf),
+        );
   targets.set(current, target);
   return target;
 };
@@ -240,7 +245,9 @@ export const useSelectionSummary = (): {
     count: selectedCount(selection),
     selectAll,
     // Without Select All, nothing reads the list to answer it.
-    all: selectAll && allSelected(selection, allOf(source), source.keyOf),
+    all:
+      selectAll &&
+      (source.allSelected?.(selection) ?? allSelected(selection, allOf(source), source.keyOf)),
   };
 };
 
