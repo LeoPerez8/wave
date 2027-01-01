@@ -1538,16 +1538,12 @@ const WALKED_MOSAICS = 4;
 const walkCovers = (db: LibraryDatabase, playlistId: number): PlaylistCovers | null => {
   type Tile = { cover: string; thumbPath: string | null; path: string | null };
   const tiles = new Map<string, Tile>();
-  // DISTINCT can return both a local file and a URL with the same key.
-  // Keep the first. Each key has at most two forms, so even three collisions
-  // need at most seven rows to find four tiles.
-  for (let offset = 0; tiles.size < MOSAIC_TILES;) {
-    const limit = MOSAIC_TILES - tiles.size;
+  const read = (limit: number, offset: number, source = sql`playlist_items`) => {
     // substr matches the text reader, which stops at an embedded NUL, before DISTINCT.
     const rows = db.all<Tile>(sql`
       SELECT DISTINCT coalesce(aw.hash, substr(json_extract(pi.yt_song, '$.artworkUrl'), 1)) AS cover,
         aw.thumb_path AS thumbPath, aw.path
-      FROM playlist_items pi
+      FROM ${source} pi
       LEFT JOIN tracks t ON t.id = pi.track_id
       LEFT JOIN albums al ON al.id = t.album_id
       LEFT JOIN artwork aw ON aw.hash = al.artwork_hash
@@ -1558,9 +1554,27 @@ const walkCovers = (db: LibraryDatabase, playlistId: number): PlaylistCovers | n
       LIMIT ${limit} OFFSET ${offset}`);
     for (const row of rows) {
       if (!tiles.has(row.cover)) tiles.set(row.cover, row);
+      if (tiles.size === MOSAIC_TILES) break;
     }
-    if (rows.length < limit) break;
-    offset += rows.length;
+    return rows.length;
+  };
+  // A local file and a URL can share a key. Each key has at most two
+  // forms, so the seventh distinct form always supplies a fourth tile.
+  const count = read(MOSAIC_TILES, 0);
+  if (count === MOSAIC_TILES && tiles.size < MOSAIC_TILES) {
+    // Try the top entries before looking for all remaining forms. Otherwise
+    // a complete mosaic at entry five can cause a scan of a long tail.
+    const remaining = MOSAIC_TILES - 1;
+    const found = read(
+      remaining,
+      count,
+      sql`(
+      SELECT track_id, yt_song, playlist_id, deleted, order_key, sync_id
+      FROM playlist_items WHERE playlist_id = ${playlistId}
+      ORDER BY order_key, sync_id LIMIT 16
+    )`,
+    );
+    if (tiles.size < MOSAIC_TILES && found < remaining) read(remaining - found, count + found);
   }
   if (tiles.size === 0) return null;
   const covers = [...tiles.values()];
