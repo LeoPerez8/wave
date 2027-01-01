@@ -1,11 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  createElement,
+  Fragment,
+  isValidElement,
+  useLayoutEffect,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   catalogueOf,
-  selectableRows,
-  selectedInOrder,
-  selectionOf,
   playlistAbilities,
   releaseAnswerKey,
   type PlaylistAbilities,
@@ -62,13 +66,14 @@ Object.assign(globalThis, {
   },
 });
 
-const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedReleaseDate }] =
+const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, selection] =
   await loadWithStubs<
     [
       typeof import("./PlaylistItems.tsx"),
       typeof import("./PlaylistsList.tsx"),
       typeof import("./usePlaylistDates.ts"),
       typeof import("./typedReleaseDates.ts"),
+      typeof import("../selection/selection.ts"),
     ]
   >(
     [
@@ -76,6 +81,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       import.meta.resolve("./PlaylistsList.tsx"),
       import.meta.resolve("./usePlaylistDates.ts"),
       import.meta.resolve("./typedReleaseDates.ts"),
+      import.meta.resolve("../selection/selection.ts"),
     ],
     {
       ...nativeStubs(),
@@ -154,9 +160,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "export const openTrackActions=()=>{},openUnsearchedActions=()=>{},openPlaylistActions=p=>globalThis.playlistRenderTest.menuIds.push(p.id)",
       ),
       "@/playback/rowSwipe": stubModule("export const runTrackSwipe=()=>null"),
-      "@/selection/useListSelection": stubModule(
-        "export const selection={get selecting(){return !!globalThis.playlistRenderTest.selecting},end:()=>{}},useListSelection=options=>{globalThis.playlistRenderTest.source=options;return selection}",
-      ),
+      "@/overlay/back": stubModule("export const addScreenBackHandler=()=>()=>{}"),
       "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
       "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>null"),
       "@/songs/SongList": stubModule(
@@ -251,6 +255,8 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
     },
   );
 
+const { setTypedReleaseDate } = dates;
+
 /** A playlist's songs as its page takes them, with none to show yet. */
 const songs = {
   playlistId: 1,
@@ -265,6 +271,7 @@ const songs = {
 } as const;
 
 interface ListProps {
+  readonly selection: import("../songs/SongList").SongListSelection<unknown>;
   readonly data: readonly unknown[];
   readonly onRowAction: (item: unknown, name: string) => void;
   readonly onPlay: (item: unknown) => void;
@@ -301,36 +308,120 @@ const streamed = (place: object) => ({ source: "stream", song: { videoId: "same"
 const kept = [{ itemId: 1 }, { itemId: 2 }].map(streamed) as unknown as Entries;
 const listed = [{ key: "a" }, { key: "b" }].map(streamed) as unknown as Entries;
 
-test("only a complete playlist order can retire a checked occurrence", async () => {
+type PageProps = Partial<Parameters<typeof PlaylistItems>[0]>;
+const mountPlaylist = async (props: PageProps) => {
   const shared = (
-    globalThis as unknown as {
-      playlistRenderTest: { source: { reconcile?: unknown } };
-    }
+    globalThis as unknown as { playlistRenderTest: { list: ListProps; filter?: boolean } }
   ).playlistRenderTest;
-  for (const more of [
-    { entries: undefined },
-    { entries: [], provisional: true },
-    { entries: kept, skeletons: "rest" as const },
-    { entries: listed, playlistId: null },
-  ]) {
-    await listOf(playlistAbilities("owned"), more);
-    assert.equal(shared.source.reconcile, undefined);
+  let summary: ReturnType<typeof selection.useSelectionSummary>;
+  let target: ReturnType<typeof selection.useSelectionBarTarget>;
+  function Chrome() {
+    const heading = selection.useSelectionSummary();
+    const actions = selection.useSelectionBarTarget();
+    useLayoutEffect(() => {
+      summary = heading;
+      target = actions;
+    });
+    return null;
   }
-  for (const entries of [kept, []]) {
-    await listOf(playlistAbilities("collaborative"), { entries });
-    assert.equal(typeof shared.source.reconcile, "function");
+  const page = (more: PageProps) =>
+    createElement(
+      Fragment,
+      null,
+      createElement(PlaylistItems, {
+        ...songs,
+        abilities: playlistAbilities("owned"),
+        ...props,
+        ...more,
+      }),
+      createElement(Chrome),
+    );
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(page({}));
+  });
+  return {
+    get list() {
+      return shared.list;
+    },
+    get summary() {
+      return summary;
+    },
+    get ids() {
+      return target?.kind === "track"
+        ? target.items.map((item) => item.playlistItem?.itemId)
+        : null;
+    },
+    update: async (more: PageProps, filter = false) => {
+      shared.filter = filter;
+      await act(() => tree.update(page(more)));
+    },
+    close: async () => {
+      delete shared.filter;
+      await act(() => tree.unmount());
+    },
+  };
+};
+
+test("only a complete playlist order can retire a checked occurrence", async () => {
+  const page = await mountPlaylist({
+    abilities: playlistAbilities("collaborative"),
+    entries: kept,
+  });
+  try {
+    await act(() => page.list.selection.start(kept[0]));
+    await act(() => page.list.selection.toggle(kept[1]));
+    assert.equal(page.summary?.count, 2);
+    assert.deepEqual(page.ids, [1, 2]);
+    for (const more of [
+      { entries: undefined },
+      { entries: [], provisional: true },
+      { entries: kept.slice(1), skeletons: "rest" as const },
+    ]) {
+      await page.update(more);
+      assert.equal(page.summary?.count, 2);
+    }
+    await page.update({}, true);
+    assert.equal(page.list.data.length, 1);
+    assert.equal(page.summary?.count, 2);
+    assert.deepEqual(page.ids, [1, 2]);
+    await page.update({ entries: kept.slice(1) });
+    assert.equal(page.summary?.count, 1);
+    assert.deepEqual(page.ids, [2]);
+    await page.update({});
+    assert.equal(page.list.selection.isChecked(kept[0]), false);
+    assert.equal(page.list.selection.isChecked(kept[1]), true);
+    assert.deepEqual(page.ids, [2]);
+    await page.update({ entries: [] });
+    assert.equal(page.summary, null);
+    assert.equal(page.ids, null);
+  } finally {
+    await page.close();
+  }
+});
+
+test("a partial community playlist keeps checks until the same copy returns", async () => {
+  const page = await mountPlaylist({
+    abilities: playlistAbilities("notOwned"),
+    playlistId: null,
+    entries: listed,
+  });
+  try {
+    await act(() => page.list.selection.start(listed[0]));
+    await page.update({ entries: listed.slice(1) });
+    assert.equal(page.summary?.count, 1);
+    await page.update({});
+    assert.equal(page.list.selection.isChecked(listed[0]), true);
+    assert.equal(page.list.selection.isChecked(listed[1]), false);
+  } finally {
+    await page.close();
   }
 });
 
 test("opening, tapping, selecting and reordering use the same entries as 581caa027", async () => {
-  type Entry = Entries[number];
   const shared = (
     globalThis as unknown as {
       playlistRenderTest: {
-        source: {
-          items: ReturnType<typeof selectableRows<Entry, string>>;
-          keyOf: (item: Entry) => string;
-        };
         play: [Entries, number | undefined, unknown, { contextItems: unknown[] }];
       };
     }
@@ -348,35 +439,47 @@ test("opening, tapping, selecting and reordering use the same entries as 581caa0
           return Reflect.get(target, key, receiver);
         },
       });
-      const list = await listOf(playlistAbilities("owned"), { entries });
-      // The drag keys and list data still read the order. The two extra passes in
-      // 581caa027 below used to run on both opening and each replacement order.
-      assert.ok(reads <= 2 * size + 1);
-      const open = reads;
-      const positions = new Map(entries.map((entry, index) => [entry, index]));
-      const eligible = entries.filter((entry) => entry.source !== "unavailable");
-      assert.equal(reads - open, 2 * size);
+      const page = await mountPlaylist({ entries });
+      try {
+        const list = page.list;
+        // The drag keys and list data still read the order. The two extra passes in
+        // 581caa027 below used to run on both opening and each replacement order.
+        assert.ok(reads <= 2 * size + 1);
+        const open = reads;
+        const positions = new Map(entries.map((entry, index) => [entry, index]));
+        const eligible = entries.filter((entry) => entry.source !== "unavailable");
+        assert.equal(reads - open, 2 * size);
 
-      const tapped = rows.at(-1)!;
-      reads = 0;
-      list.onPlay(tapped);
-      assert.ok(reads <= size + 1, "only queue context and the reader check");
-      assert.equal(shared.play[1], positions.get(tapped));
-      assert.deepEqual(
-        shared.play[3].contextItems,
-        eligible.map((entry) => ({ trackId: "yt:same", itemId: entry.itemId })),
-      );
+        const tapped = rows.at(-1)!;
+        reads = 0;
+        list.onPlay(tapped);
+        assert.ok(reads <= size + 1, "only queue context and the reader check");
+        assert.equal(shared.play[1], positions.get(tapped));
+        assert.deepEqual(
+          shared.play[3].contextItems,
+          eligible.map((entry) => ({ trackId: "yt:same", itemId: entry.itemId })),
+        );
 
-      const { items, keyOf } = shared.source;
-      const first = selectionOf([keyOf(tapped)]);
-      reads = 0;
-      assert.equal(items.allSelected(first), false);
-      assert.deepEqual(items.selected(first), selectedInOrder(first, eligible, keyOf));
-      assert.equal(reads, size, "one combined pass for membership and the first target");
-      const drag = selectionOf([keyOf(tapped), keyOf(rows[0]!)]);
-      assert.deepEqual(items.selected(drag), selectedInOrder(drag, eligible, keyOf));
-      assert.deepEqual(items.items(), eligible);
-      assert.equal(reads, size, "drag and Select All reuse membership");
+        reads = 0;
+        await act(() => list.selection.start(rows[1]));
+        assert.equal(page.list.selection.selecting, false);
+        await act(() => list.selection.start(tapped));
+        assert.equal(page.summary?.all, false);
+        assert.deepEqual(page.ids, [size - 1]);
+        assert.ok(reads <= size + 1, "one combined pass for membership and the first target");
+        await act(() => page.list.selection.toggle(rows[0]));
+        assert.deepEqual(page.ids, order === rows ? [0, size - 1] : [size - 1, 0]);
+        await act(selection.selectAllInList);
+        assert.equal(page.summary?.all, true);
+        assert.equal(page.summary?.count, eligible.length);
+        assert.deepEqual(
+          page.ids,
+          eligible.map((entry) => entry.itemId),
+        );
+        assert.ok(reads <= size + 3, "one reader check per render, no repeated membership scans");
+      } finally {
+        await page.close();
+      }
     }
   }
 });
@@ -1028,11 +1131,8 @@ test("filtering moves a surviving song in the viewport without animating parked 
 });
 
 test("selection closes Add Songs and restores it without replacing the playlist head", async () => {
-  const shared = (globalThis as unknown as { playlistRenderTest: { selecting?: boolean } })
-    .playlistRenderTest;
-  const header = async () =>
-    (await listOf(playlistAbilities("owned"), { entries: kept })).ListHeaderComponent;
-  const initial = await header();
+  const page = await mountPlaylist({ entries: kept });
+  const initial = page.list.ListHeaderComponent;
   let tree!: ReactTestRenderer;
   await act(() => {
     tree = create(initial);
@@ -1046,19 +1146,19 @@ test("selection closes Add Songs and restores it without replacing the playlist 
     resetTimedAnimations();
     measure(72);
     assert.equal(timedAnimations(), 0);
-    shared.selecting = true;
-    const selecting = await header();
-    await act(() => tree.update(selecting));
+    await act(() => page.list.selection.start(kept[0]));
+    await act(() => tree.update(page.list.ListHeaderComponent));
     measure(0);
     assert.equal(tree.root.findAllByType("press" as never).length, 0);
     assert.equal(timedAnimations(), 1);
-    await act(() => tree.update(initial));
+    await act(selection.endSelection);
+    await act(() => tree.update(page.list.ListHeaderComponent));
     measure(72);
     assert.equal(tree.root.findAllByType("press" as never).length, 1);
     assert.equal(timedAnimations(), 2);
     assert.equal(tree.root.findByType("header" as never), title);
   } finally {
-    delete shared.selecting;
+    await page.close();
     await act(() => tree.unmount());
   }
 });
