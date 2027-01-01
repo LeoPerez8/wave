@@ -310,10 +310,10 @@ const keepBeside = (
     offer = null,
     artist = null,
   }: TrackGenreDecision,
+  own: string | null = db.get<{ own: string | null }>(
+    sql`SELECT ${ownGenresSql(sql`${trackId}`)} AS own`,
+  )?.own ?? null,
 ): boolean => {
-  const own =
-    db.get<{ own: string | null }>(sql`SELECT ${ownGenresSql(sql`${trackId}`)} AS own`)?.own ??
-    null;
   const row = {
     recording,
     rules,
@@ -358,10 +358,14 @@ export const keepTaggedTrackDecision = (
   decision: TrackGenreDecision,
 ): boolean =>
   db.transaction((tx) => {
-    // Deleted while its classification was under way.
-    if (trackGenres(tx, trackId) === null) return false;
+    // The song may have lost its tag or been deleted during classification.
+    const track = tx.get<{ own: string | null }>(
+      sql`SELECT coalesce(t.genres, g.name) AS own FROM tracks t
+        LEFT JOIN genres g ON g.id = t.genre_id WHERE t.id = ${trackId}`,
+    );
+    if (track == null) return false;
     forgetTrackGenreCopies(tx, [trackId]);
-    return keepBeside(tx, trackId, decision);
+    return keepBeside(tx, trackId, decision, track.own);
   });
 
 /** The recording [copy] was classified under, linked to it or not, or null. */
