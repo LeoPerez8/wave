@@ -14,7 +14,14 @@ import { phoneEffects } from "@/glass/phoneEffects";
 import { WaveNative } from "@/native/waveNative";
 import { useThemeColor } from "@/theme/useThemeColor";
 
-import { endFlight, flights, giveUpFlight, onceCovered } from "./flight";
+import {
+  endFlight,
+  endFlightsHome,
+  fadeFlightsHome,
+  flights,
+  giveUpFlight,
+  onceCovered,
+} from "./flight";
 import { onceMounted, onFlightClock } from "./flightClock";
 import { FADES_IN, flightOf, type PageRoute } from "./pageFlight";
 import { PageLeaving } from "./pageLeaving";
@@ -74,6 +81,9 @@ export function PageArrival({
     leaving.current = false;
     return () => {
       leaving.current = true;
+      // Those of pages closed before this one: this one's own flight turns round after the commit.
+      if (usualClose(undefined) === "none") endFlightsHome();
+      else fadeFlightsHome();
     };
   }, []);
   return (
