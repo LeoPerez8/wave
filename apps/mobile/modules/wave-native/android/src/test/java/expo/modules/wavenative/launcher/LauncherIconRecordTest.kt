@@ -3,6 +3,7 @@ package expo.modules.wavenative.launcher
 import android.content.SharedPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class LauncherIconRecordTest {
@@ -84,5 +85,31 @@ class LauncherIconRecordTest {
     preferences.values["appliedAlias"] = "LauncherIcon_coral_ember"
     assertEquals("LauncherIcon_coral_ember", LauncherIconRecord.lastApplied(preferences))
     assertEquals("LauncherIcon_coral_ember", LauncherIconRecord.reconciled(preferences, installedAt = 1))
+  }
+
+  @Test
+  fun staleRecordDoesNotPreventRepairingTheLauncher() {
+    val target = "LauncherIcon_teal_ember"
+    val old = "LauncherIcon_gold_ember"
+    LauncherIconRecord.save(preferences, 1, target)
+    var enabled = setOf(old)
+    LauncherIconRecord.reconcile(preferences, 1, target, { enabled }) { changes ->
+      assertEquals(listOf(AliasChange(target, true), AliasChange(old, false)), changes)
+      enabled = setOf(target)
+    }
+    assertEquals(setOf(target), enabled)
+    assertEquals(target, LauncherIconRecord.lastApplied(preferences))
+  }
+
+  @Test
+  fun aPartialSwitchIsNotRecordedEvenWhenAndroidReportsNoError() {
+    val target = "LauncherIcon_teal_ember"
+    val old = "LauncherIcon_gold_ember"
+    LauncherIconRecord.save(preferences, 1, old)
+    var enabled = setOf(old)
+    assertThrows(IllegalStateException::class.java) {
+      LauncherIconRecord.reconcile(preferences, 1, target, { enabled }) { enabled += target }
+    }
+    assertNull(LauncherIconRecord.lastApplied(preferences))
   }
 }

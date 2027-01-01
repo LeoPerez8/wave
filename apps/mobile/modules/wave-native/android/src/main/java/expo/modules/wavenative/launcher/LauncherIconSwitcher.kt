@@ -6,11 +6,39 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
-import android.util.Log
+import expo.modules.wavenative.log.WaveLog
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicReference
+
+private const val TAG = "WaveLauncherIcon"
+
+/** Only a successful stop consumes its request. The serial worker never replaces a newer choice. */
+internal class LauncherIconRequests(private val worker: Executor, private val reconcile: (String) -> Unit) {
+  private class Request(val alias: String)
+  private val pending = AtomicReference<Request?>(null)
+  private var verified: String? = null
+
+  fun request(alias: String) = pending.set(Request(alias))
+
+  fun applyPending() {
+    val request = pending.get() ?: return
+    worker.execute {
+      if (pending.get() !== request) return@execute
+      try {
+        if (request.alias != verified) reconcile(request.alias)
+        verified = request.alias
+        pending.compareAndSet(request, null)
+      } catch (error: Exception) {
+        verified = null
+        WaveLog.w(TAG, "Couldn't verify ${request.alias}, will retry if still requested", error)
+      }
+    }
+  }
+}
 
 /**
  * Switches Wave's launcher icon (an activity alias, see [LauncherAliases]).
@@ -29,70 +57,54 @@ class LauncherIconSwitcher(
 ) : Application.ActivityLifecycleCallbacks {
   private val packageManager: PackageManager = context.packageManager
 
-  private val pending = AtomicReference<String?>(null)
-  private val worker = Executors.newSingleThreadExecutor()
-
-  // Read on the worker, once per process. An app update invalidates the saved reconciliation:
-  // newly shipped aliases may have manifest defaults that must be checked too.
+  private val requests = LauncherIconRequests(Executors.newSingleThreadExecutor(), ::apply)
   private val preferences by lazy { LauncherIconRecord.preferences(context) }
   private val installedAt by lazy {
     @Suppress("DEPRECATION")
     packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
   }
-  private var appliedAlias: String? = null
-  private var restored = false
 
   /** Makes [alias] (simple name) the launcher icon once Wave leaves the screen. */
   fun request(alias: String) {
-    pending.set(alias)
+    if (alias.startsWith(ALIAS_PREFIX)) requests.request(alias)
   }
 
-  /** Queues reconciliation off the activity thread; requests are applied in stop order. */
-  fun applyPending() {
-    val request = pending.getAndSet(null) ?: return
-    worker.execute {
-      try {
-        apply(request)
-      } catch (error: Exception) {
-        // The next theme request reconciles a partial switch, including after a restart.
-        appliedAlias = null
-        Log.w("WaveLauncherIcon", "Couldn't switch launcher icon", error)
-      }
-    }
-  }
+  fun applyPending() = requests.applyPending()
 
   private fun apply(target: String) {
-    if (!restored) {
-      appliedAlias = LauncherIconRecord.reconciled(preferences, installedAt)
-      restored = true
-    }
-    if (target == appliedAlias || !target.startsWith(ALIAS_PREFIX)) return
-    // Only enabled entries can need disabling. Query them once instead of reading
-    // every disabled alias individually or moving the full palette across the bridge.
+    val switched = LauncherIconRecord.reconcile(preferences, installedAt, target, ::enabledAliases, ::switchAliases)
+    WaveLog.i(TAG, "Verified launcher icon $target switched=$switched")
+    if (switched) onSwitched()
+  }
+
+  /** Only enabled entries can need disabling. Avoid reading every alias in the palette. */
+  private fun enabledAliases(): Set<String> {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.packageName)
     @Suppress("DEPRECATION")
-    val enabled = packageManager.queryIntentActivities(intent, 0)
+    return packageManager.queryIntentActivities(intent, 0)
       .map { it.activityInfo.name.removePrefix("${context.packageName}.") }
       .filter { it.startsWith(ALIAS_PREFIX) }
-    val aliases = (enabled + target).distinct()
-    val changes = LauncherAliases.plan(target, aliases, appliedAlias) { isEnabled(component(it)) }
-    // Clear the durable marker before changing PackageManager, so an interrupted switch retries.
-    check(LauncherIconRecord.clear(preferences))
-    appliedAlias = null
-    for (change in changes) {
-      packageManager.setComponentEnabledSetting(
-        component(change.alias),
-        if (change.enabled) {
-          PackageManager.COMPONENT_ENABLED_STATE_ENABLED
-        } else {
-          PackageManager.COMPONENT_ENABLED_STATE_DISABLED
-        },
-        PackageManager.DONT_KILL_APP,
-      )
+      .toSet()
+  }
+
+  private fun switchAliases(changes: List<AliasChange>) {
+    fun state(change: AliasChange) = if (change.enabled) {
+      PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+    } else {
+      PackageManager.COMPONENT_ENABLED_STATE_DISABLED
     }
-    check(LauncherIconRecord.save(preferences, installedAt, target))
-    appliedAlias = target
-    if (changes.isNotEmpty()) onSwitched()
+    val flags = PackageManager.DONT_KILL_APP
+    if (Build.VERSION.SDK_INT >= 33) {
+      packageManager.setComponentEnabledSettings(changes.map {
+        PackageManager.ComponentEnabledSetting(component(it.alias), state(it), flags)
+      })
+    } else {
+      for (change in changes) {
+        packageManager.setComponentEnabledSetting(component(change.alias), state(change), flags)
+        // On Android 12, keep the old entry if enabling its replacement silently failed.
+        if (change.enabled) check(change.alias in enabledAliases())
+      }
+    }
   }
 
   override fun onActivityStopped(activity: Activity) {
@@ -103,17 +115,6 @@ class LauncherIconSwitcher(
   }
 
   private fun component(alias: String) = ComponentName(context.packageName, "${context.packageName}.$alias")
-
-  /** On or off, falling back to the manifest's `android:enabled` until Wave first switched it. */
-  private fun isEnabled(component: ComponentName): Boolean =
-    when (packageManager.getComponentEnabledSetting(component)) {
-      PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
-      PackageManager.COMPONENT_ENABLED_STATE_DEFAULT ->
-        runCatching {
-          packageManager.getActivityInfo(component, PackageManager.MATCH_DISABLED_COMPONENTS).enabled
-        }.getOrDefault(false)
-      else -> false
-    }
 
   override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
   override fun onActivityStarted(activity: Activity) = Unit
