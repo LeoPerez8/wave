@@ -197,6 +197,7 @@ interface Asked {
 
 /** What a pass answers from: the read's rows so far, and the rows it has mapped. */
 interface Pass {
+  readonly connection: ReadConnection;
   readonly rows: Map<string, readonly unknown[]>;
   readonly mapped: Map<string, MappedRows>;
   /** Statements whose kept rows this pass already handed out: asked again, it maps afresh. */
@@ -215,6 +216,9 @@ interface Part {
 
 /** The pass running now. Passes are synchronous, so one at a time. */
 let current: Pass | null = null;
+
+/** The replay database is shared. Key database-specific caches by the pool behind this pass. */
+export const readDatabaseKey = (db: LibraryDatabase): object => current?.connection ?? db;
 
 /** The decoder `decodedRows` hands the raw statement it runs next, in a pass. */
 let decoding: ((row: never) => unknown) | null = null;
@@ -678,7 +682,7 @@ export const replayRead = <A>(
         const start = now();
         let stopped: Miss | Unmapped;
         const asked = new Map<string, Asked>();
-        current = { rows, mapped, handed: new Set(), asked, parts };
+        current = { connection, rows, mapped, handed: new Set(), asked, parts };
         try {
           const value = replayPass(() => read(replayDb()), name);
           learn(read, asked);
