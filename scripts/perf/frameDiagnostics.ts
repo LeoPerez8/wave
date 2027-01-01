@@ -60,7 +60,7 @@ export const frameDiagnostics = (text: string) => {
   for (let i = 1; i < parts.length; i += 2) {
     const [columns = "", ...lines] = parts[i]!.split(/\r?\n/).filter((line) => line.trim());
     const header = columns.split(",");
-    const keep = blocks.length < 16 ? Math.min(lines.length, remaining) : 0;
+    const keep: number = blocks.length < 16 ? Math.min(lines.length, remaining) : 0;
     const column = header.indexOf(fields.token);
     if (column >= 0) {
       for (const [index, line] of lines.entries()) {
