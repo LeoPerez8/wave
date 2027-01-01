@@ -62,6 +62,8 @@ export type SongListProps<T> = Omit<
   SongRowsOptions<T> & {
     readonly ref?: Ref<LegendListRef> | undefined;
     readonly spine?: Spine | undefined;
+    /** Only for lists of two-line summaries and loading rows. Read the live page when pooling. */
+    readonly hasSummary?: (item: T) => boolean;
     readonly renderSlot?: ((props: LegendListRenderItemProps<T>) => ReactNode) | undefined;
     readonly slotType?: ((item: T) => string) | undefined;
     /** A slot's fixed height (default one row); undefined lets it size itself. */
@@ -170,6 +172,7 @@ const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind ===
 export function SongList<T>({
   ref,
   data: ordered,
+  hasSummary,
   rowLookup,
   keyExtractor,
   song,
@@ -360,16 +363,18 @@ export function SongList<T>({
   // A song is another row in another order (`useOrderFade`); the slots among them stay.
   const listKey = useCallback(
     (item: T, index: number) => {
+      if (hasSummary) return turned(keyExtractor(item, index));
       const key = (album ? albumCellKey : keyExtractor)(item, index);
       return song(item) === null ? key : turned(key);
     },
-    [album, albumCellKey, keyExtractor, song, turned],
+    [album, albumCellKey, hasSummary, keyExtractor, song, turned],
   );
   const { alwaysRender } = list;
   const kept = useMemo(
     () => alwaysRender?.keys && { ...alwaysRender, keys: alwaysRender.keys.map(turned) },
     [alwaysRender, turned],
   );
+  const rowHeight = twoLineRowHeight(fontScale);
   const listView = (
     <List
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
@@ -402,8 +407,9 @@ export function SongList<T>({
       extraData={state}
       recycleItems
       {...(slides ? { itemLayoutAnimation: slide ?? itemLayoutAnimation } : {})}
-      estimatedItemSize={twoLineRowHeight(fontScale)}
+      estimatedItemSize={rowHeight}
       getItemType={(item) => {
+        if (hasSummary) return hasSummary(item) ? "librarySong" : "loadingRow";
         const entry = song(item);
         if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
         if (isLead(entry)) return "leadSong";
@@ -421,6 +427,7 @@ export function SongList<T>({
         return recycleType;
       }}
       getFixedItemSize={(item, index) => {
+        if (hasSummary) return rowHeight;
         const entry = song(item);
         return entry === null
           ? slotSize === undefined

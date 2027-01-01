@@ -1,0 +1,224 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createPagedRows, songRowShape } from "@wave/core";
+import { createElement, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { act, create, type ReactTestRenderer } from "react-test-renderer";
+
+import { twoLineRowHeight } from "../catalog/grid.ts";
+import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
+import { songsListEntry } from "../songs/songListSources.ts";
+
+// Capture layout callbacks from the compiled screen and list, with Core handling page changes.
+interface List {
+  data: readonly number[];
+  keyExtractor: (id: number, index: number) => string;
+  getItemType: (id: number, index: number) => string;
+  getFixedItemSize: (id: number, index: number) => number;
+  extraData: { extraData: number };
+  onLoad: () => void;
+}
+type Summary = { id: number; hasFile: boolean };
+const order = { ids: [7, 9], missing: [9], spine: [] };
+let settle!: (rows: readonly Summary[] | null) => void;
+const makePages = () =>
+  createPagedRows<number, Summary>({
+    keyOf: (row) => row.id,
+    read: (_, done) => {
+      settle = done;
+    },
+  });
+const pages = makePages();
+let list!: List;
+let open!: (value: typeof order) => void;
+let replacePages!: (value: typeof pages) => void;
+let resize!: (scale: number) => void;
+let opening!: () => boolean;
+let entries = 0;
+const turned = (key: string) => (key === "7" ? key : key + "-turned");
+const fixture = {
+  capture(props: List) {
+    list = props;
+    return null;
+  },
+  entry(...args: Parameters<typeof songsListEntry>) {
+    entries++;
+    return songsListEntry(...args);
+  },
+  useSongOrder() {
+    const [value, set] = useState<typeof order | null>(null);
+    open = set;
+    return value;
+  },
+  useSongPages() {
+    const [value, set] = useState(pages);
+    replacePages = set;
+    return value;
+  },
+  usePagedSongs(store: typeof pages, ids: readonly number[]) {
+    const version = useSyncExternalStore(store.subscribe, store.revision);
+    useLayoutEffect(() => store.setOrder(ids), [store, ids]);
+    return version;
+  },
+  useWindowDimensions() {
+    const [fontScale, set] = useState(1);
+    resize = set;
+    return { height: 800, fontScale };
+  },
+  motion: (rows: readonly number[]) => ({ rows, turned }),
+  rows({
+    decorateRow,
+  }: {
+    decorateRow?: (row: null, id: number) => { props: { opening: boolean } };
+  }) {
+    if (decorateRow) opening = () => decorateRow(null, 7).props.opening;
+    return { model: { shape: songRowShape } };
+  },
+};
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+  requestAnimationFrame: () => 1,
+  cancelAnimationFrame: () => {},
+  songsLayout: fixture,
+});
+
+const urls = [
+  import.meta.resolve("./SongsList.tsx"),
+  import.meta.resolve("../songs/SongList.tsx"),
+  import.meta.resolve("./findableSongList.ts"),
+] as const;
+const [{ SongsList }, { SongList }] = await loadWithStubs<
+  [
+    typeof import("./SongsList.tsx"),
+    typeof import("../songs/SongList.tsx"),
+    typeof import("./findableSongList.ts"),
+  ]
+>(
+  urls,
+  stubImports(
+    urls,
+    /^(react|@wave\/core|@\/songs\/SongList|@\/catalog\/grid|\.\/(findableSongList|pagedSongRows|rowChecks|rowInset))$/,
+    {
+      "./pagedSongs": {
+        useSongOrder: "globalThis.songsLayout.useSongOrder",
+        useSongPages: "globalThis.songsLayout.useSongPages",
+        usePagedSongs: "globalThis.songsLayout.usePagedSongs",
+        useSongFindTexts: "() => null",
+        songOrderQueryKey: '() => "title"',
+      },
+      "./songSort": { useSongSort: '() => ({ key: "title", descending: false })' },
+      "./LibraryReadFeedback": {
+        LibraryReadFeedback: "() => null",
+        ReadList: "({ children }) => children",
+      },
+      "./FindInPlaylist": {
+        useFindInLegendList: '(_, shown) => ({ shown, query: "", found: null })',
+        FindFrame: "({ children }) => children",
+      },
+      "@/selection/useListSelection": { useListSelection: "() => ({ selection: null })" },
+      "@/selection/useDragSelect": { useDragSelect: "() => undefined" },
+      "@/lib/useListScroll": { useListScroll: "() => ({ listProps: {} })" },
+      "@/songs/songListSources": { songsListEntry: "globalThis.songsLayout.entry" },
+      "./useSpine": { useSpineEntries: "() => undefined" },
+      "./useRowMotion": { useRowMotion: "globalThis.songsLayout.motion" },
+      "./useSongRows": { useSongRows: "globalThis.songsLayout.rows" },
+      "./stagedRows": { useStagedRows: "(data) => data" },
+      "./miniPlayerClearance": { useMiniPlayerClearance: "() => ({})" },
+      "@/catalog/ListSpine": { ListSpine: "() => null" },
+      "react-native": {
+        View: '"view"',
+        useWindowDimensions: "globalThis.songsLayout.useWindowDimensions",
+      },
+      "@legendapp/list/reanimated": { AnimatedLegendList: "globalThis.songsLayout.capture" },
+      "@legendapp/list/react-native": { LegendList: "globalThis.songsLayout.capture" },
+    },
+  ),
+  { compiled: true },
+);
+
+test("Songs keeps its keys and sizes while live summaries change pools without building entries", () => {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(createElement(SongsList));
+  });
+  try {
+    // A pending order at mount makes onLoad change opening, even on a fast memory hit.
+    act(() => open(order));
+    const { keyExtractor, getItemType } = list;
+    assert.equal(list.data, order.ids);
+    assert.equal("hasSummary" in list, false);
+    const check = (type: string, revision: number) => {
+      assert.equal(list.extraData.extraData, revision);
+      assert.equal(list.keyExtractor, keyExtractor);
+      entries = 0;
+      for (const [index, id] of order.ids.entries()) {
+        assert.equal(list.keyExtractor(id, index), turned(String(id)));
+        assert.equal(list.getFixedItemSize(id, index), twoLineRowHeight(1));
+        assert.equal(list.getItemType(id, index), type);
+        assert.equal(getItemType(id, index), type);
+      }
+      assert.equal(entries, 0, "layout must not build song entries");
+    };
+    check("loadingRow", 0);
+    assert.equal(opening(), true);
+    act(() => list.onLoad());
+    assert.equal(opening(), false);
+    check("loadingRow", 0);
+    act(() => settle(null));
+    check("loadingRow", 1);
+    const rows = [
+      { id: 7, hasFile: true },
+      { id: 9, hasFile: false },
+    ];
+    act(() => {
+      pages.view(0, 2);
+      settle(rows);
+    });
+    check("librarySong", 2);
+    // The first order change keeps the leaving rows. The next drops them.
+    pages.setOrder([]);
+    pages.setOrder([]);
+    pages.setOrder(order.ids);
+    check("loadingRow", 2);
+    act(() => settle(rows));
+    check("librarySong", 3);
+    act(() => resize(1.75));
+    assert.equal(list.getFixedItemSize(9, 1), twoLineRowHeight(1.75));
+    act(() => replacePages(makePages()));
+    assert.equal(list.getItemType(7, 0), "loadingRow");
+    act(() => settle([rows[1]!]));
+    assert.equal(list.getItemType(7, 0), "loadingRow");
+    assert.equal(list.getItemType(9, 1), "librarySong");
+    assert.equal(list.getFixedItemSize(7, 0), twoLineRowHeight(1.75));
+  } finally {
+    act(() => tree.unmount());
+  }
+});
+
+test("a mixed list keeps its custom slot outside the song turn", () => {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      createElement(SongList<number>, {
+        data: [9, 11],
+        context: { kind: "songs", id: null },
+        motion: { query: "" },
+        keyExtractor: String,
+        song: (id) => (id === 9 ? null : songsListEntry(id, undefined)),
+        slotType: () => "notice",
+        slotSize: () => 91,
+        onMenu: () => {},
+        onPlay: () => {},
+      }),
+    );
+  });
+  try {
+    assert.equal(list.keyExtractor(9, 0), "9");
+    assert.equal(list.getItemType(9, 0), "slot:notice");
+    assert.equal(list.getFixedItemSize(9, 0), 91);
+    assert.equal(list.keyExtractor(11, 1), turned("11"));
+    assert.equal(list.getItemType(11, 1), "loadingRow");
+    assert.equal(list.getFixedItemSize(11, 1), twoLineRowHeight(1));
+  } finally {
+    act(() => tree.unmount());
+  }
+});

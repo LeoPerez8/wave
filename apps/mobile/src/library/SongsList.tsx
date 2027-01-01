@@ -259,6 +259,7 @@ function PagedSongList({
     return () => cancelAnimationFrame(frame);
   }, [ready]);
 
+  const hasSummary = useCallback((id: number) => pages.rowOf(id) !== undefined, [pages]);
   const source = useCallback((id: number) => songsListEntry(id, pages.rowOf(id)), [pages]);
 
   const header: ReactElement = (
@@ -298,6 +299,7 @@ function PagedSongList({
         ref={list}
         className="flex-1"
         song={source}
+        hasSummary={hasSummary}
         onLoad={() => setOpening(false)}
         decorateRow={(row, id) => (
           <ReadSong id={id} opening={opening} ready={pages.rowOf(id) !== undefined}>
