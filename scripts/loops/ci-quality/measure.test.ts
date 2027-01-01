@@ -355,6 +355,17 @@ test("an equivalents entry that matches several bugs is reported", (t) => {
 const seen = ({ notes }: Report): string =>
   notes.find((note) => note.startsWith("Files with a result")) ?? "";
 
+test("a one-file round can pick only a test that fails even without the bug", (t) => {
+  const { run } = setUp(t);
+  const report = run("--files", "1", "--seed", "2027-01-01");
+  assert.match(seen(report), /: 0 of 5, 0 measured tonight/);
+  assert.ok(
+    report.notes.includes(
+      "Bugs not counted: 1 × scripts/ci/broken.test.ts then failed without the bug too",
+    ),
+  );
+});
+
 test("a round keeps each result until its file or a test that decided it changes", (t) => {
   const { home, git, write, run } = setUp(t);
   const commit = (file: string, text: string): void => {
@@ -392,15 +403,17 @@ test("min", () => assert.deepEqual([min(1, 2), min(2, 1)], [1, 1]));`,
   assert.equal(missedIn(fourth).length, 5);
 
   // Bugs made or judged another way, or too long ago, say nothing.
+  // Seed 1 picks tool.ts, whose test can tell whether the bug is there.
+  const measureOne = () => seen(run("--files", "1", "--seed", "1"));
   const kept = join(home, "ci-quality", "results.jsonl");
   const lines = readFileSync(kept, "utf8");
   writeFileSync(kept, lines.replace(/"maker":"\w+"/g, '"maker":"other"'));
-  assert.match(seen(run("--files", "1")), /, 1 measured tonight/);
+  assert.match(measureOne(), /, 1 measured tonight/);
   // They still count for the branch that judges that way.
   const others = readFileSync(kept, "utf8").match(/"maker":"other"/g);
   assert.equal(others?.length, 4);
   writeFileSync(kept, lines.replace(/"at":"[^"]+"/g, '"at":"2026-01-01T00:00:00Z"'));
-  assert.match(seen(run("--files", "1")), /, 1 measured tonight/);
+  assert.match(measureOne(), /, 1 measured tonight/);
 });
 
 test("a new test that can't tell leaves a missed bug missed", (t) => {
