@@ -1,3 +1,4 @@
+import { habitPlaysFrom } from "@wave/core";
 import { madeUpSong } from "./historyScenarios";
 import { replacePlays } from "./madeUpPlays";
 import { releaseNoticeSaid } from "./screenScenarios";
@@ -15,12 +16,13 @@ const noise = (at: number): number => {
   return value - Math.floor(value);
 };
 
-/** Replaces the canvas's plays (in memory) with some on most days of this year. */
+/** The hour map needs twelve months of history even at the start of a calendar year. */
 const madeUpYear = (): Promise<void> =>
   replacePlays((recordPlay) => {
     const now = new Date();
+    const from = new Date(habitPlaysFrom(now.getTime()));
     for (let day = 0; ; day++) {
-      const date = new Date(now.getFullYear(), 0, 1 + day);
+      const date = new Date(from.getFullYear(), from.getMonth(), from.getDate() + day);
       if (date > now) return;
       const ago = Math.floor((now.getTime() - date.getTime()) / DAY);
       // The run going on began after a day without music, and one day is all one artist's.
