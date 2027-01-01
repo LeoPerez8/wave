@@ -158,9 +158,42 @@ const RECOMMENDATIONS: Slot = { kind: "recommendations" };
 const entryOf = (item: Item): PlaylistPageEntry | null => ("kind" in item ? null : item);
 
 /** Each entry is its own row and selection item, so a song in the playlist twice is checked per copy. */
-const entryKey = (item: PlaylistPageEntry): string =>
-  item.itemId === undefined ? item.key : String(item.itemId);
+const entryKey = (item: PlaylistPageEntry): string => {
+  const { itemId } = item;
+  return itemId === undefined ? item.key : String(itemId);
+};
 const itemKey = (item: Item): string => ("kind" in item ? item.kind : entryKey(item));
+// A playlist in insertion order already has a searchable index in its drag keys.
+// Verify the whole order once. A move or a sort can put any occurrence out of order.
+const occurrenceLookup = (order: readonly PlaylistPageEntry[], keys: readonly string[]) => {
+  let previous = -Infinity;
+  for (const key of keys) {
+    const id = Number(key);
+    if (!(id > previous)) {
+      const positions = new Map<string, number>();
+      keys.forEach((key, index) => positions.set(key, index));
+      return (key: string) => {
+        const index = positions.get(key);
+        return index === undefined ? undefined : order[index];
+      };
+    }
+    previous = id;
+  }
+  return (key: string) => {
+    const id = Number(key);
+    let low = 0;
+    let high = keys.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const candidate = keys[mid]!;
+      if (candidate === key) return order[mid];
+      if (Number(candidate) < id) low = mid + 1;
+      else high = mid;
+    }
+    return undefined;
+  };
+};
+
 const slotType = (item: Item): string => ("kind" in item ? item.kind : "entry");
 /** The empty note and the recommendations size themselves. */
 const slotSize = (): undefined => undefined;
@@ -933,21 +966,30 @@ export function PlaylistItems({
 
   // No songs yet, once they're all in.
   const noSongs = emptyNote && skeletons === null && restLine === null;
-  const data = useMemo(
-    (): readonly Item[] =>
-      items === undefined
-        ? []
-        : [
-            ...shown,
-            ...(noSongs && found === null && order.length === 0 ? [EMPTY] : []),
-            ...(recommending ? [RECOMMENDATIONS] : []),
-          ],
-    [items, shown, noSongs, found, order.length, recommending],
+  const data = useMemo((): readonly Item[] => {
+    if (items === undefined) return [];
+    if (noSongs && found === null && order.length === 0)
+      return recommending ? [EMPTY, RECOMMENDATIONS] : [EMPTY];
+    return recommending ? [...shown, RECOMMENDATIONS] : shown;
+  }, [items, shown, noSongs, found, order.length, recommending]);
+  // Keep the index when selection hides suggestions. Find has its own subset.
+  const occurrence = useMemo(
+    () =>
+      draggable && shown === order && order.length > 0 ? occurrenceLookup(order, keys) : undefined,
+    [draggable, shown, order, keys],
+  );
+  const rowLookup = useMemo(
+    () =>
+      occurrence && recommending
+        ? (key: string) => (key === RECOMMENDATIONS.kind ? RECOMMENDATIONS : occurrence(key))
+        : occurrence,
+    [occurrence, recommending],
   );
   // Songs as they come from online, or as one is added, fade in. Those kept on the phone are
   // there at once, or, read too late for the first frame, all come in together.
   const late = useLateContent(items !== undefined || skeletons !== null);
   const { arrivalOf: joins } = useRowArrivals(data, itemKey, {
+    orderedKeys: draggable && data === order ? keys : undefined,
     arrives:
       found === null &&
       data.length <= ARRIVALS_UP_TO &&
@@ -1329,6 +1371,7 @@ export function PlaylistItems({
           motion={followed}
           data={data}
           keyExtractor={itemKey}
+          rowLookup={rowLookup}
           song={song}
           context={context}
           selection={selection}

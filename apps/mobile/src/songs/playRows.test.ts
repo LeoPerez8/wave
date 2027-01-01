@@ -4,7 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createElement } from "react";
+import { createElement, isValidElement, useLayoutEffect } from "react";
 import { act, create } from "react-test-renderer";
 import { DEFAULT_SWIPE_SETTINGS, type SwipeSettings } from "@wave/core";
 
@@ -79,6 +79,64 @@ const playOf = (of: SongListEntry | null): SongListEntry => ({
     disabled: of === null,
   } as unknown as SongListEntry["source"],
   play: { song: of },
+});
+
+test("saved actions, checks and the lifted copy follow the last row with the key", async () => {
+  const ran: string[] = [];
+  let rows!: ReturnType<typeof useSongRows<string>>;
+  function Preview({ data, selecting = false }: { data: string[]; selecting?: boolean }) {
+    const current = useSongRows({
+      data,
+      keyExtractor: (_, index) => String(index % 2),
+      song: (title) =>
+        ({
+          source: { kind: "ytMusic", song: { ...streamed, title } },
+        }) as unknown as SongListEntry,
+      context: { kind: "history", id: null },
+      onPlay: (title) => ran.push("play " + title),
+      onMenu: (title) => ran.push("menu " + title),
+      onSongSwipe: (title) => ran.push("swipe " + title),
+      onRowAction: (title) => ran.push("move " + title),
+      selection: {
+        selecting,
+        isChecked: (title) => title === "New",
+        toggle: (title) => ran.push("toggle " + title),
+        start: () => {},
+      },
+    });
+    useLayoutEffect(() => {
+      rows = current;
+    });
+    return current.render(data[0]!, 0);
+  }
+  let screen!: ReturnType<typeof create>;
+  await act(() => {
+    screen = create(createElement(Preview, { data: ["Old", "Gone"] }));
+  });
+  try {
+    const saved = screen.root.findByType("songRow" as never).props as SongRowActions;
+    const data = ["First", "Other", "New"];
+    await act(() => screen.update(createElement(Preview, { data })));
+    saved.onPress("0");
+    saved.onLongPress?.("0");
+    saved.onSwipe?.("0", "right", "playNext");
+    saved.onExtraAction?.("0", "moveUp");
+    const lifted = rows.still("0");
+    assert.ok(isValidElement<{ title: string }>(lifted));
+    assert.equal(lifted.props.title, "New");
+    await act(() => screen.update(createElement(Preview, { data, selecting: true })));
+    assert.equal(rows.checks.checked("0"), true);
+    saved.onPress("0");
+    await act(() => screen.update(createElement(Preview, { data: ["First"] })));
+    saved.onPress("1");
+    saved.onLongPress?.("1");
+    saved.onSwipe?.("1", "right", "playNext");
+    saved.onExtraAction?.("1", "moveUp");
+    assert.equal(rows.still("1"), null);
+    assert.deepEqual(ran, ["play New", "menu New", "swipe New", "move New", "toggle New"]);
+  } finally {
+    await act(() => screen.unmount());
+  }
 });
 
 const rowOf = async (entry: SongListEntry, settings: SwipeSettings) => {

@@ -46,16 +46,22 @@ export function useRowArrivals<T>(
     scope,
     fresh = "fade",
     arrives = true,
+    orderedKeys,
   }: {
     scope?: string | undefined;
     fresh?: "fade" | "still";
     arrives?: boolean;
+    /** Already extracted for this exact list in this order. */
+    orderedKeys?: readonly string[] | undefined;
   } = {},
 ) {
   const reduced = useReducedMotion();
   /** Until when the rows glide: scrolling, which also moves cells, is outside that moment. */
   const until = useSharedValue(0);
-  const keys = useMemo(() => (arrives ? items.map(keyOf) : NO_KEYS), [arrives, items, keyOf]);
+  const keys = useMemo(
+    () => (arrives ? (orderedKeys ?? items.map(keyOf)) : NO_KEYS),
+    [arrives, items, keyOf, orderedKeys],
+  );
   const [batch, setBatch] = useState(() => ({
     keys,
     scope,
