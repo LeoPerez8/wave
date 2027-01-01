@@ -11,7 +11,27 @@ import {
   parseClockOffset,
   phaseWindows,
   stepWindows,
+  withTraceDisplays,
 } from "./traceAttribution.ts";
+
+import { readResults } from "./results.ts";
+
+it("rejects repeated tokens in saved steps even without a matching trace", () => {
+  const direct = { token: "1", atMs: 4, completedMs: 2, deadlineMs: 3 };
+  const pending = { token: "1", window: null, completedMs: 2, deadlineMs: 3 };
+  const duplicate = { ...direct, token: "2" };
+  const unique = { ...direct, token: "3" };
+  const data = readResults(
+    JSON.stringify({
+      type: "step",
+      displayFrames: [direct, duplicate, duplicate, unique],
+      pendingFrames: [pending],
+    }),
+  );
+  const [step] = withTraceDisplays(data).steps;
+  assert.deepEqual(step?.displayFrames, [unique]);
+  assert.deepEqual(step?.pendingFrames, []);
+});
 
 const windows = [
   { id: "hold#1", startMs: 2_470_641, endMs: 2_471_541 },

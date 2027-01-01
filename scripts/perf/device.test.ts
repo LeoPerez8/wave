@@ -121,6 +121,17 @@ ${profile("Window: " + alias, 123)}${profile("Window: " + popup, 124)}`;
     }
   });
 
+  it("requires nonempty Android class identifiers in every component segment", () => {
+    const title = (component: string) =>
+      parseGfxinfo(profile("Window: dev.leoperez.wave/" + component, 123)).frames[0]?.window;
+    for (const invalid of [".", "123", "foo..bar", "foo.1bar", "foo."]) {
+      assert.equal(title(invalid), null, invalid);
+    }
+    for (const valid of [".MainActivity", "dev.leoperez.wave.Outer$Inner", "PopupWindow:1a2b"]) {
+      assert.equal(title(valid), "dev.leoperez.wave/" + valid);
+    }
+  });
+
   it("does not attribute a direct display timestamp to an unidentified window", () => {
     const { frames } = parseGfxinfo(profile("", 123).replace("6000000,0,", "6000000,7000000,"));
     assert.equal(frames[0]?.vsyncId, "123");

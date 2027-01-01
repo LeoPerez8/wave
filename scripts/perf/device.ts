@@ -77,7 +77,10 @@ const NS_PER_MS = 1_000_000;
 export const surfaceTitle = (window: string | null): string | null => {
   if (!window) return null;
   const title = window.replace(/\/android\.view\.ViewRootImpl@[\da-fA-F]+$/, "");
-  return /^[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+\/(?:[\w.$]+|PopupWindow:[\da-fA-F]+)$/.test(title)
+  const [pkg, component, extra] = title.split("/");
+  if (extra !== undefined || !pkg || !component || !/^[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+$/.test(pkg))
+    return null;
+  return /^(?:\.?[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*|PopupWindow:[\da-fA-F]+)$/.test(component)
     ? title
     : null;
 };
