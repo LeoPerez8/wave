@@ -65,6 +65,7 @@ Object.assign(globalThis, {
 });
 
 interface Harness {
+  deferred?: (() => void)[];
   blur?: () => void;
   held?: boolean;
   free?: () => void;
@@ -119,7 +120,11 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
        export const usePanGesture = config => config;
     `),
     "react-native-worklets": stubModule(
-      "export const scheduleOnRN = (fn, ...args) => fn(...args);",
+      `export const scheduleOnRN = (fn, ...args) => {
+        const later = ${shared}.deferred;
+        if (later) later.push(() => fn(...args));
+        else fn(...args);
+      };`,
     ),
     // The shared marks and swaps have their own tests: here, only what they show.
     "@/motion/MotionSwap": stubModule("export const MotionSwap = ({ children }) => children;"),
@@ -1201,6 +1206,23 @@ test("two quick swipes count from successive people even before the first landin
     ["Luz"],
     "a second lift already in flight can reach JS after landing",
   );
+
+  act(() => harness.blur?.());
+  await act(() => harness.free?.());
+  const deferred: (() => void)[] = [];
+  harness.deferred = deferred;
+  try {
+    swipe(1);
+    swipe();
+  } finally {
+    delete harness.deferred;
+  }
+  act(() => deferred.forEach((run) => run()));
+  assert.deepEqual(selected(), ["Eva"], "an outward swipe at Mine has no landing to wait for");
+  await act(() => harness.free?.());
+  swipe();
+  land();
+  assert.deepEqual(selected(), ["Luz"], "no stale release can turn a later swipe into two");
 });
 
 test("Mine fills in directly when there is no other grid to swipe to", async (t) => {

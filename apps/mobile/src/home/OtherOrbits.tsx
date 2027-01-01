@@ -838,6 +838,8 @@ function OrbitSwipe({
   // A second pan can finish before the first has even reached JS. Let the first
   // timing land and remember the direction to take from its destination (#3367).
   const released = useSharedValue(-1);
+  const sequence = useSharedValue(0);
+  const accepted = useRef(0);
   const follow = useRef<{ page: number; step: number } | null>(null);
   const landed = useRef<{ page: number; visit: number; person: string | null } | null>(null);
   // A slot follows a mounted grid as it slides. A drag belongs to exactly one showing
@@ -920,6 +922,7 @@ function OrbitSwipe({
       // A cancelled drag keeps its page, so it must clear its own displacement.
       if (!lands) {
         follow.current = null;
+        accepted.current = 0;
         released.set(-1);
         progress.set(0);
         target.set(0);
@@ -933,7 +936,7 @@ function OrbitSwipe({
     [page, progress, target, released, visit],
   );
   const settle = useCallback(
-    (x: number, v: number, canceled: boolean, again: boolean) => {
+    (x: number, v: number, canceled: boolean, again: boolean, release: number) => {
       if (!mounted.current || (!again && latest.current.page !== page)) return;
       const { people, index, selecting, neighbour, current: origin } = latest.current;
       const turn =
@@ -941,23 +944,31 @@ function OrbitSwipe({
           ? null
           : resolveSkipSwipe({ translationX: x, velocityX: v, width: available });
       const step = turn === "next" ? 1 : turn ? -1 : 0;
-      if (again) {
+      if (again && accepted.current === release) {
         if (step) {
           follow.current = { page, step };
           followLanding();
         }
         return;
       }
+      if (latest.current.page !== page) return;
       const person = people[index + step]?.id ?? null;
+      // Both releases can arrive after the UI saw a second pan. If the first
+      // was cancelled or hit the edge, the second has no landing to follow
+      // and no drag of its own. Resolve it directly from the current person.
+      if (step && people[index + step]) accepted.current = release;
       const side = Math.sign(progress.get());
-      if (reduced || side === 0 || neighbour(side) === undefined) {
+      if (again || reduced || side === 0 || neighbour(side) === undefined) {
         finish(step, origin, person, false);
         return;
       }
       const to = step === side ? step : 0;
       const remaining = Math.abs(to - progress.get());
       target.set(to);
-      if (to === 0) released.set(-1);
+      if (to === 0) {
+        accepted.current = 0;
+        released.set(-1);
+      }
       elapsed.set(
         withTiming(
           1,
@@ -1011,7 +1022,15 @@ function OrbitSwipe({
       lastMove.set(0);
       const again = released.get() === page;
       released.set(page);
-      scheduleOnRN(settle, event.translationX, paused ? 0 : event.velocityX, event.canceled, again);
+      if (!again) sequence.set(sequence.get() + 1);
+      scheduleOnRN(
+        settle,
+        event.translationX,
+        paused ? 0 : event.velocityX,
+        event.canceled,
+        again,
+        sequence.get(),
+      );
     },
   });
   const orbit = (person: string | null, order: number) => (
