@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement, useEffect, useLayoutEffect, useSyncExternalStore } from "react";
+import {
+  createElement,
+  StrictMode,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useSyncExternalStore,
+} from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { sightOf, type SightCondition } from "@wave/client/sight";
@@ -306,6 +313,44 @@ test("Library playlist visits notify fill in order without redrawing for settlem
   );
   assert.equal(current(), null);
   await step("leave deleted", () => tree.unmount(), 0);
+
+  // As in a frozen stack screen, thaw the same element. Its layout effects reappear,
+  // but React keeps its passive effects connected and the reader can bail out.
+  detail.set(undefined);
+  settled.set(false);
+  const reader = createElement(PlaylistScreen);
+  const waiting = new Promise<void>(() => {});
+  function Freeze({ frozen }: { frozen: boolean }) {
+    if (frozen) throw waiting;
+    return reader;
+  }
+  const stack = (frozen: boolean) =>
+    createElement(Suspense, { fallback: null }, createElement(Freeze, { frozen }));
+  await step(
+    "before freeze",
+    () => {
+      tree = create(stack(false));
+    },
+    1,
+    ...arrival(4, "open 4 false"),
+  );
+  await step("freeze", () => tree.update(stack(true)), 0);
+  await step("thaw", () => tree.update(stack(false)), 0, "flight 4");
+  await step("settle after thaw", () => settled.set(true), 0, "open 4 true");
+  await step("leave thawed", () => tree.unmount(), 0);
+
+  const replay = arrival(4, "open 4 true");
+  await step(
+    "StrictMode replay",
+    () => {
+      tree = create(createElement(StrictMode, null, reader));
+    },
+    2,
+    ...replay,
+    ...replay,
+  );
+  await step("restart after replay", () => settled.set(false), 0, "open 4 false");
+  await step("leave replay", () => tree.unmount(), 0);
   await step(
     "after unmount",
     () => {

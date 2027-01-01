@@ -320,7 +320,7 @@ export const useLibraryPlaylistPage = (playlistId: number) => {
       perfMark("playlist.releaseAll");
   }, [releaseDates, detail]);
   const known = useKnownRow("playlist", playlistId);
-  const reader = useRef<ReaderCommit | null>(null);
+  const reader = useRef<ReaderCommit | null>({});
   const onSettlement = useCallback(
     (settled: boolean) => {
       if (playlistId >= 0) {
@@ -330,13 +330,15 @@ export const useLibraryPlaylistPage = (playlistId: number) => {
     },
     [playlistId],
   );
-  useLayoutEffect(() => {
-    reader.current = {};
-  });
   useEffect(() => {
     const settled = reader.current?.settled;
     reader.current = null;
     if (settled !== undefined) playlistOpened(playlistId, settled);
+    // Passive cleanups precede all passive setups. Suspense can replay layout effects
+    // alone on thaw, so only prepare for the next reader effect in its own cleanup.
+    return () => {
+      reader.current = {};
+    };
   });
   const readRow = detail?.playlist;
   // The list's own row while the read says the same, so the head isn't drawn again for its songs.
