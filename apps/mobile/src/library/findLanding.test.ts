@@ -283,40 +283,41 @@ for (const keepsPlace of [false, true])
     }
   });
 
-test("the old rows stay until the new ones are read, and the last words typed win", async (t) => {
-  const reads: { readonly rows: readonly string[]; index: number; ready: () => void }[] = [];
-  const page = await open(t, "atOnce", {
-    prepare: (rows, index, ready) => void reads.push({ rows, index, ready }),
-  });
-  try {
-    await page.jump(1_000);
-    const whole = sightOf("whole", songs, 1_000);
-    for (const words of ["odd", "odd 1"])
-      for (const sight of await page.type(words)) assert.deepEqual(sight, whole);
-    assert.equal(page.find().query, "odd 1", "the field answers at once");
-    assert.deepEqual(
-      reads.map(({ rows, index }) => [rows[0], index]),
-      [
-        [odd[0], 0],
-        [odd1[0], 0],
-      ],
-    );
-    await act(async () => reads[0]!.ready());
-    assert.deepEqual(page.inSight(), whole, "the first words' rows are no longer wanted");
-    await act(async () => reads[1]!.ready());
-    assert.deepEqual(page.inSight(), sightOf("found", odd1));
+for (const indexing of ["atOnce", "inTurns"] as const)
+  test(`the old rows stay until the latest results are read (${indexing})`, async (t) => {
+    const reads: { readonly rows: readonly string[]; index: number; ready: () => void }[] = [];
+    const page = await open(t, indexing, {
+      prepare: (rows, index, ready) => void reads.push({ rows, index, ready }),
+    });
+    try {
+      await page.jump(1_000);
+      const whole = sightOf("whole", songs, 1_000);
+      for (const words of ["odd", "odd 1"])
+        for (const sight of await page.type(words)) assert.deepEqual(sight, whole);
+      assert.equal(page.find().query, "odd 1", "the field answers at once");
+      assert.deepEqual(
+        reads.map(({ rows, index }) => [rows[0], index]),
+        [
+          [odd[0], 0],
+          [odd1[0], 0],
+        ],
+      );
+      await act(async () => reads[0]!.ready());
+      assert.deepEqual(page.inSight(), whole, "the first words' rows are no longer wanted");
+      await act(async () => reads[1]!.ready());
+      assert.deepEqual(page.inSight(), sightOf("found", odd1));
 
-    await page.pass(200);
-    await page.type("");
-    assert.deepEqual(page.inSight(), sightOf("found", odd1));
-    assert.equal(reads[2]!.rows, songs);
-    assert.equal(reads[2]!.index, 1_000);
-    await act(async () => reads[2]!.ready());
-    assert.deepEqual(page.inSight(), whole);
-  } finally {
-    page.end();
-  }
-});
+      await page.pass(200);
+      await page.type("");
+      assert.deepEqual(page.inSight(), sightOf("found", odd1));
+      assert.equal(reads[2]!.rows, songs);
+      assert.equal(reads[2]!.index, 1_000);
+      await act(async () => reads[2]!.ready());
+      assert.deepEqual(page.inSight(), whole);
+    } finally {
+      page.end();
+    }
+  });
 
 test("words typed one after another end on the last ones' results", async (t) => {
   const page = await open(t, "atOnce");
