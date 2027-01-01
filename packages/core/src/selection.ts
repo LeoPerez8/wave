@@ -55,25 +55,32 @@ export const selectableRows = <T, K>(
   checkable: (item: T) => boolean,
 ) => {
   let eligible: readonly T[] | undefined;
-  let first: Selection<K> | undefined;
-  const checked: T[] = [];
+  // Share the first pass between header and bar only while its selection lives.
+  let first: WeakMap<Selection<K>, readonly T[]> | undefined;
   const items = (selection?: Selection<K>): readonly T[] => {
     if (eligible === undefined) {
-      first = selection;
+      const checked: T[] = [];
       eligible = list.filter((item) => {
         if (!checkable(item)) return false;
         if (selection?.keys.has(keyOf(item))) checked.push(item);
         return true;
       });
+      if (selection !== undefined) first = new WeakMap([[selection, checked]]);
     }
     return eligible;
   };
   return {
     items: () => items(),
-    allSelected: (selection: Selection<K>) => allSelected(selection, items(selection), keyOf),
+    allSelected: (selection: Selection<K>) => {
+      const rows = items(selection);
+      const checked = first?.get(selection);
+      return checked === undefined
+        ? allSelected(selection, rows, keyOf)
+        : rows.length > 0 && rows.length === selection.keys.size && checked.length === rows.length;
+    },
     selected: (selection: Selection<K>) => {
       const rows = items(selection);
-      return selection === first ? checked : selectedInOrder(selection, rows, keyOf);
+      return first?.get(selection) ?? selectedInOrder(selection, rows, keyOf);
     },
   };
 };

@@ -359,3 +359,42 @@ test("the bar keeps its target while a drag-select's finger is down, and the hea
     act(() => endSelection());
   }
 });
+
+for (const allKeepsHidden of [false, true]) {
+  test(`filtered selectable rows keep checked targets (allKeepsHidden=${allKeepsHidden})`, () => {
+    const first = { ytSong: songs[0]! };
+    const second = { ytSong: songs[1]! };
+    const lookup = (key: string) => [first, second].find((item) => keyOf(item) === key);
+    let selection: ListSelection<Item>;
+    let bar: ActionItems | null;
+    let summary: ReturnType<typeof useSelectionSummary>;
+    function List({ shown }: { shown: Item }) {
+      const items = useMemo(() => selectableRows([shown], keyOf, () => true), [shown]);
+      const current = useListSelection({ items, keyOf, target, lookup, allKeepsHidden });
+      const actions = useSelectionBarTarget();
+      const status = useSelectionSummary();
+      useLayoutEffect(() => {
+        selection = current;
+        bar = actions;
+        summary = status;
+      });
+      return null;
+    }
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      act(() => {
+        renderer = create(createElement(List, { shown: first }));
+      });
+      act(() => selection.start(first));
+      act(() => renderer!.update(createElement(List, { shown: second })));
+      assert.deepEqual(bar!, target([first]));
+      assert.equal(summary!.all, false);
+      act(() => selectAllInList());
+      assert.deepEqual(bar!, target(allKeepsHidden ? [second, first] : [second]));
+      assert.deepEqual(summary!, { count: allKeepsHidden ? 2 : 1, all: true, selectAll: true });
+    } finally {
+      act(() => renderer?.unmount());
+      act(() => endSelection());
+    }
+  });
+}

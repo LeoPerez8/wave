@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { threadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
@@ -35,6 +38,38 @@ describe("selection", () => {
     assert.deepEqual(rows.items(), ["b", "a"]);
     assert.equal(rows.allSelected(selectAll(rows.items(), same)), true);
     assert.equal(reads, 3);
+  });
+
+  test("keeping a playlist order alive releases its first selection and action items", async () => {
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    const list = Array.from({ length: 10_000 }, (_, i) => i);
+    let keyReads = 0;
+    const rows = selectableRows(
+      list,
+      (key) => {
+        keyReads++;
+        return key;
+      },
+      () => true,
+    );
+    function checkAll() {
+      const selection = selectionOf(list);
+      assert.equal(rows.allSelected(selection), true);
+      const items = rows.selected(selection);
+      assert.equal(items.length, list.length);
+      return [new WeakRef(selection), new WeakRef(items)];
+    }
+    const refs = checkAll();
+    assert.equal(keyReads, list.length);
+    // WeakRef keeps its target alive until the end of the current job.
+    await setImmediate();
+    collect();
+    assert.deepEqual(
+      refs.map((ref) => ref.deref() !== undefined),
+      [false, false],
+    );
+    assert.deepEqual(rows.selected(selectionOf([3])), [3]);
   });
 
   test("toggling a key checks it, toggling it again unchecks it", () => {
