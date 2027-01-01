@@ -212,6 +212,9 @@ export function useFindInList<T>(
   // Built between frames only: the last list whose index is in answers until this one's is.
   const inTurns = indexing !== "atOnce";
   const [indexed, setIndexed] = useState<FindableList<T> | null>(null);
+  // Another keystroke can arrive after indexing, while the first results still wait for their
+  // rows. Use the completed index to read the new results before either change is drawn (#3370).
+  const prepared = useRef<FindableList<T> | null>(null);
   const answering = inTurns && hasFindQuery(filter) ? indexed : list;
   const {
     found,
@@ -254,11 +257,10 @@ export function useFindInList<T>(
   const asked = useRef(0);
   /**
    * Makes a [change] to what the list shows. When the list has to move with it, its rows are read
-   * and held first; one that comes meanwhile takes over, and makes both. [answers] is the list
-   * that finds the rows after it.
+   * and held first; one that comes meanwhile takes over, and makes both.
    */
   const narrow = useCallback(
-    (change: () => void, answers: FindableList<T> | null = rows.current.answers) => {
+    (change: () => void) => {
       const { offset, first, prepare, hold } = scroll.current;
       const y = offset();
       const finds = hasFindQuery(current.current);
@@ -278,6 +280,7 @@ export function useFindInList<T>(
         run();
         return;
       }
+      const answers = prepared.current ?? rows.current.answers;
       const next = finds ? answers?.show(current.current).songs : rows.current.songs;
       if (prepare === undefined || next === undefined) hold(run);
       else prepare(next, finds ? 0 : savedFirst.current, () => hold(run));
@@ -294,13 +297,17 @@ export function useFindInList<T>(
       .then(
         () => {
           if (!inTurns || preparing.signal.aborted) return;
+          prepared.current = list;
           narrow(() => {
             if (!preparing.signal.aborted) setIndexed(list);
-          }, list);
+          });
         },
         () => {},
       );
-    return () => preparing.abort();
+    return () => {
+      preparing.abort();
+      prepared.current = null;
+    };
   }, [list, preparingFind, inTurns, narrow]);
   const onChange = useCallback(
     (next: string) => {
