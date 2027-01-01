@@ -30,18 +30,23 @@ export type HeldTouch = { readonly x: number; readonly y: number; readonly width
  * ([onTouch]) and what it then did. Only this and the scroll view draw again as it is held: a finger
  * already on the list stops scrolling it too. No scroll can take the touch from that view, so a
  * finger that slides past the touch slop ends its own tap: it meant to scroll.
+ *
+ * [onNoFinger]: no finger is on the list's own rows, told before the row a first one lands on hears
+ * it, and after the press that the last one ends.
  */
 export function HeldQueueList({
   held,
   onTouch,
   onPress,
   onLongPress,
+  onNoFinger,
   children,
 }: {
   held: QueueHold<never>["held"];
   onTouch: (touch: HeldTouch) => void;
   onPress: () => void;
   onLongPress: () => void;
+  onNoFinger: () => void;
   children: ReactNode;
 }) {
   const still = useHeld(held);
@@ -54,7 +59,17 @@ export function HeldQueueList({
   };
   return (
     <>
-      <View className="flex-1" pointerEvents={still ? "none" : "auto"}>
+      <View
+        className="flex-1"
+        pointerEvents={still ? "none" : "auto"}
+        onTouchStartCapture={({ nativeEvent }) => {
+          if (nativeEvent.touches.length <= 1) onNoFinger();
+        }}
+        onTouchEnd={({ nativeEvent }) => {
+          if (nativeEvent.touches.length === 0) onNoFinger();
+        }}
+        onTouchCancel={onNoFinger}
+      >
         <Held value={held}>{children}</Held>
       </View>
       {/* Always there: a finger that lifts after the hold still ends its tap. */}
@@ -73,12 +88,13 @@ export function HeldQueueList({
           slid.current = false;
         }}
         onTouchMove={follow}
-        // The lift can be the first to tell how far the finger went.
-        onTouchEnd={follow}
         onPressIn={({ nativeEvent }) =>
           onTouch({ x: nativeEvent.locationX, y: nativeEvent.locationY, width: width.current })
         }
-        onPress={() => {
+        onPress={(event) => {
+          // The lift can be the first to tell how far the finger went, and the touch's own end
+          // comes after this.
+          follow(event);
           if (!slid.current) onPress();
         }}
         onLongPress={() => {

@@ -50,6 +50,11 @@ export const holdSong = (song: Omit<HeldSong, "flight">): void => {
   held = { ...song, flight, key: pressedKey(), card: undefined };
 };
 
+/** The menu asked for is another song's than the row shows: nothing goes from the row to it. */
+export const holdNoSong = (): void => {
+  held = null;
+};
+
 /**
  * The song held for [part] of the head of the card [id], which the press [key] opened: only the
  * first such card has it, and only a part that shows what its row does ([text]) can come from
