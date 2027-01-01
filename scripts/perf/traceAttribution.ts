@@ -224,14 +224,19 @@ export const correlateFrames = (
 ): NonNullable<MeasuredStep["displayFrames"]> => {
   const byToken = new Map<string, { layer: string; atMs: number } | null>();
   for (const line of csv.split(/\r?\n/)) {
-    const match = /^(\d+),"([^"]+)",(\d+)$/.exec(line.trim());
+    const row = line.trim();
+    const token = /^(\d+)(?:,|$)/.exec(row)?.[1];
+    if (!token) continue;
+    // Even an unreadable second row makes the first match ambiguous.
+    const duplicate = byToken.has(token);
+    byToken.set(token, null);
+    if (duplicate) continue;
+    const match = /^\d+,"([^"]+)",(\d+)$/.exec(row);
     if (!match) continue;
-    const token = match[1]!;
-    const layer = match[2]!.replace(/^TX - /, "").replace(/#\d+$/, "");
-    byToken.set(
-      token,
-      byToken.has(token) ? null : { layer, atMs: (Number(match[3]) - bootMinusMonoNs) / 1e6 },
-    );
+    const layer = match[1]!.replace(/^TX - /, "").replace(/#\d+$/, "");
+    const displayNs = Number(match[2]);
+    if (!Number.isSafeInteger(displayNs)) continue;
+    byToken.set(token, { layer, atMs: (displayNs - bootMinusMonoNs) / 1e6 });
   }
   const repeated = repeatedTokens(pending.map((frame) => frame.token));
   return pending.flatMap(({ token, window, completedMs, deadlineMs }) => {

@@ -82,6 +82,36 @@ describe("SurfaceFlinger presentation clocks (#2246)", () => {
     );
   });
 
+  it("counts every trace token before validating its layer and timestamp", () => {
+    const control = { ...frame, token: "124" };
+    for (const invalid of [
+      '123,"",61000000',
+      "123,NULL,61000000",
+      '123,"broken,61000000',
+      presented.replace("60000000", ""),
+      presented.replace("60000000", "NULL"),
+      presented.replace("60000000", "61ms"),
+      "123",
+    ]) {
+      for (const pair of [
+        [presented, invalid],
+        [invalid, presented],
+      ]) {
+        const csv = [
+          '"token","layer","display_ns"',
+          ...pair,
+          '-1,"WaveLift:123:130",140000000',
+          presented.replace("123", "124"),
+        ].join("\n");
+        assert.deepEqual(
+          correlateFrames([frame, control], csv, 0),
+          [{ token: "124", completedMs: 55, deadlineMs: 50, atMs: 60 }],
+          csv,
+        );
+      }
+    }
+  });
+
   it("rejects ambiguous frames, other windows, missing tokens and displays before completion", () => {
     for (const csv of [
       presented + "\n" + presented,
