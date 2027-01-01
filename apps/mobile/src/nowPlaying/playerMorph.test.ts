@@ -387,7 +387,7 @@ test("over Lyrics the mini player's cover leaves with the corner it has there (#
 });
 
 /** The player's three parts, the header's and the player's credits, laid out, with the pages [turned] so far. */
-const pages = async (cover: boolean, step = 1) => {
+const pages = async (cover: boolean, step = 1, waitingForRoot = false) => {
   const turned = { at: 0, get: () => turned.at };
   const parts = ["cover", "title", "artist"] as const;
   const PLAYER = [ref(20, 100, 336, 336), ref(20, 450, 200, 26), ref(20, 480, 100, 22)];
@@ -395,7 +395,7 @@ const pages = async (cover: boolean, step = 1) => {
   const places = [...PLAYER, HEADER];
   let made = 0;
   let tree: ReturnType<typeof create> | undefined;
-  morph.playerContent({} as never);
+  morph.playerContent(waitingForRoot ? null : ({} as never));
   const Turns = () => {
     morph.useTurnsToQueue(cover);
     return null;
@@ -433,6 +433,45 @@ const pages = async (cover: boolean, step = 1) => {
   };
 };
 const REST = [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }];
+
+test("a turn under way picks up the covers when their measurement root arrives (#3369)", async () => {
+  const { at, leave } = await pages(true, 1, true);
+  try {
+    assert.deepEqual(at(0.5)[0]!["transform"], REST);
+    morph.playerContent({} as never);
+    await Promise.resolve();
+    const half = at(0.5);
+    assert.equal(half[3]!["opacity"], 0);
+    assert.notDeepEqual(half[0]!["transform"], REST);
+  } finally {
+    leave();
+  }
+});
+
+test("the old cover leaving after a song change keeps the new one's Queue journey (#3369)", async () => {
+  // CoverSwap keeps the outgoing artwork mounted until the new one has settled.
+  const Outgoing = () => {
+    morph.useTurnsToQueue(true);
+    return null;
+  };
+  let old!: ReturnType<typeof create>;
+  act(() => {
+    old = create(createElement(Outgoing));
+  });
+  const { at, leave } = await pages(true, 0.92);
+  try {
+    const halfway = at(0.5);
+    assert.equal(halfway[3]!["opacity"], 0);
+    act(() => old.unmount());
+    for (const turn of [0.5, 0.25, 0, 0.5, 1, 0.5]) {
+      const styles = at(turn);
+      if (turn === 0.5) assert.deepEqual(styles, halfway);
+      if (turn === 1) assert.equal(styles[0]!["opacity"], 0);
+    }
+  } finally {
+    leave();
+  }
+});
 
 test("the cover goes to the Queue's header under the finger, one showing", async () => {
   const { at, leave } = await pages(true);
