@@ -143,9 +143,9 @@ export const touchBegan = (): void => {
 };
 
 /** Checks or unchecks [key]; unchecking the last item leaves selection mode. */
-export const toggleInSelection = (key: string): void => {
+export const toggleInSelection = (owner: object, key: string): void => {
   const current = state.get();
-  if (current.owner === null || current.owner === dragFinger) return;
+  if (current.owner !== owner || owner === dragFinger) return;
   const selection = toggleSelected(current.selection, key);
   if (selectedCount(selection) === 0) end();
   else state.set({ ...current, selection });

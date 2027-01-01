@@ -417,3 +417,66 @@ for (const allKeepsHidden of [false, true]) {
     }
   });
 }
+
+function renderSongs() {
+  let selection: ListSelection<Item>;
+  let summary: ReturnType<typeof useSelectionSummary>;
+  let bar: ActionItems | null;
+  function Songs({ items }: { items: readonly Item[] }) {
+    const current = useListSelection({ items, keyOf, target });
+    const header = useSelectionSummary();
+    const actions = useSelectionBarTarget();
+    useLayoutEffect(() => {
+      selection = current;
+      summary = header;
+      bar = actions;
+    });
+    return null;
+  }
+  const items = songs.map((ytSong) => ({ ytSong }));
+  let renderer: ReactTestRenderer;
+  act(() => {
+    renderer = create(createElement(Songs, { items }));
+  });
+  return {
+    items,
+    read: () => ({ selection, summary, bar }),
+    refresh: (items: Item[]) => act(() => renderer.update(createElement(Songs, { items }))),
+    unmount: () => act(() => renderer.unmount()),
+  };
+}
+
+test("a saved Select ignores a removed song and uses the latest metadata if it returns", () => {
+  const list = renderSongs();
+  try {
+    const { start } = list.read().selection;
+    const first = list.items[0]!;
+    list.refresh([list.items[1]!]);
+    act(() => start(first));
+    assert.equal(list.read().summary, null);
+    assert.equal(list.read().bar, null);
+
+    const updated = { ytSong: { ...first.ytSong, title: "Updated" } };
+    list.refresh([updated]);
+    act(() => start(first));
+    assert.deepEqual(list.read().bar, target([updated]));
+  } finally {
+    list.unmount();
+  }
+});
+
+test("a saved toggle cannot uncheck the same song in another list", () => {
+  const previous = renderSongs();
+  const { toggle } = previous.read().selection;
+  previous.unmount();
+  const current = renderSongs();
+  try {
+    const first = current.items[0]!;
+    act(() => current.read().selection.start(first));
+    act(() => toggle(previous.items[0]!));
+    assert.equal(current.read().selection.isChecked(first), true);
+    assert.deepEqual(current.read().bar, target([first]));
+  } finally {
+    current.unmount();
+  }
+});

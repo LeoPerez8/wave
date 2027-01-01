@@ -115,21 +115,37 @@ export function useListSelection<T>({
   }, [owner, selecting]);
 
   // A menu can outlive the render that opened it. Read the committed list when Select runs.
-  const committed = useRef<SelectionSource<T> | null>(null);
+  const rows: readonly T[] | null = Array.isArray(items) ? items : null;
+  const committed = useRef<{
+    source: SelectionSource<T>;
+    rows: readonly T[] | null;
+    lookup: typeof lookup;
+  } | null>(null);
   useLayoutEffect(() => {
-    committed.current = source;
+    committed.current = { source, rows, lookup };
     return () => {
       committed.current = null;
     };
-  }, [source]);
+  }, [source, rows, lookup]);
   const start = useCallback(
     (item: T) => {
       const current = committed.current;
-      if (current !== null) startSelection(owner, current, keyOf(item), place);
+      if (current === null) return;
+      const key = keyOf(item);
+      // Only a menu from an older array needs a membership check. Lazy lists
+      // may still be loading, and selectable rows validate in startSelection.
+      if (
+        current.rows !== null &&
+        current.rows !== rows &&
+        !current.rows.some((row) => current.source.keyOf(row) === key) &&
+        current.lookup?.(key) === undefined
+      )
+        return;
+      startSelection(owner, current.source, key, place);
     },
-    [owner, keyOf, place],
+    [owner, keyOf, place, rows],
   );
-  const toggle = useCallback((item: T) => toggleInSelection(keyOf(item)), [keyOf]);
+  const toggle = useCallback((item: T) => toggleInSelection(owner, keyOf(item)), [owner, keyOf]);
   const end = useCallback(() => endSelectionOf(owner), [owner]);
   const set = useCallback(
     (next: Selection<string>, ending?: boolean) => setSelectionOf(owner, next, ending),
