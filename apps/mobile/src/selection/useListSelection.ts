@@ -32,6 +32,21 @@ export interface ListSelection<T> {
   readonly set: (selection: Selection<string>, ending?: boolean) => void;
 }
 
+type SelectableRows<T> = Required<Pick<SelectionSource<T>, "items" | "selected" | "allSelected">>;
+
+type ListItems<T> =
+  | {
+      items: SelectableRows<T>;
+      lookup?: undefined;
+      /** Only a complete list can confirm that a checked occurrence went away. */
+      reconcile?: SelectionSource<T>["reconcile"];
+    }
+  | {
+      items: readonly T[] | (() => readonly T[]) | SelectableRows<T>;
+      lookup?: ((key: string) => T | undefined) | undefined;
+      reconcile?: undefined;
+    };
+
 /**
  * Makes a list selectable: give it the items in the order it shows them, how
  * to key them (stable across sorts), and what the actions act on. Android
@@ -56,16 +71,9 @@ export function useListSelection<T>({
   allKeepsHidden = false,
   place = "screen",
   selectAll = true,
-}: {
-  items:
-    | readonly T[]
-    | (() => readonly T[])
-    | Required<Pick<SelectionSource<T>, "items" | "selected" | "allSelected">>;
+}: ListItems<T> & {
   keyOf: (item: T) => string;
   target: (selected: readonly T[]) => ActionItems | null;
-  lookup?: ((key: string) => T | undefined) | undefined;
-  /** Only a complete list can confirm that a checked occurrence went away. */
-  reconcile?: SelectionSource<T>["reconcile"];
   /** True keeps the checked items `lookup` finds when Select All is used (Search). */
   allKeepsHidden?: boolean | undefined;
   place?: SelectionPlace | undefined;
