@@ -20,6 +20,7 @@
 // resets Wave between arms in seconds instead of pushing every file again (#2246). The files'
 // sizes and whole-second modified times are what --local wrote, so the scan finds them unchanged.
 // Paired resets pin Full glass so later launches do not switch to Simple after a weak verdict.
+import { requireEmulatorTurn } from "./emulatorQueue.ts";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -137,6 +138,23 @@ const adb = (...args: string[]): string =>
 const shell = (command: string): string => adb("shell", command);
 const quote = (text: string): string => `'${text.replaceAll("'", `'\\''`)}'`;
 
+if (values.local === undefined) {
+  const devices = execFileSync("adb", ["devices"], { encoding: "utf8", windowsHide: true })
+    .split(/\r?\n/)
+    .slice(1)
+    .filter((line) => line.endsWith("\tdevice"));
+  if (devices.length === 0) throw new Error("No device: boot the emulator first");
+  if (values.serial === undefined && devices.length > 1)
+    throw new Error("More than one device: pass --serial");
+  const target = values.serial ?? devices[0]?.split("\t")[0] ?? "";
+  requireEmulatorTurn(target, true);
+  if (!serialArgs.length) serialArgs.push("-s", target);
+  if (shell("getprop ro.kernel.qemu").trim() !== "1")
+    throw new Error("Not an emulator: the seed replaces Music and Wave's database");
+  if (!shell(`pm list packages ${PACKAGE}`).includes(`package:${PACKAGE}`))
+    throw new Error(`${PACKAGE} isn't installed: install a build first`);
+}
+
 const catalogue = referenceCatalogue(size);
 const fixture = referenceFixture(catalogue);
 // A device seed stages its files in a folder of its own: two sessions seeding at once each
@@ -178,17 +196,6 @@ let facts = (song: SeedSong) => ({
 });
 
 if (values.local === undefined) {
-  const devices = execFileSync("adb", ["devices"], { encoding: "utf8", windowsHide: true })
-    .split(/\r?\n/)
-    .slice(1)
-    .filter((line) => line.endsWith("\tdevice"));
-  if (devices.length === 0) throw new Error("No device: boot the emulator first");
-  if (values.serial === undefined && devices.length > 1)
-    throw new Error("More than one device: pass --serial");
-  if (shell("getprop ro.kernel.qemu").trim() !== "1")
-    throw new Error("Not an emulator: the seed replaces Music and Wave's database");
-  if (!shell(`pm list packages ${PACKAGE}`).includes(`package:${PACKAGE}`))
-    throw new Error(`${PACKAGE} isn't installed: install a build first`);
   adb("root");
   adb("wait-for-device");
   // adbd restarts as root; wait until the shell answers as root.

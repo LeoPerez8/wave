@@ -60,6 +60,12 @@ Code through `CLAUDE.md` and Gemini CLI through `.gemini/settings.json`. Skills 
 
 ## Agent runs
 
+- All agents and lanes share one local Android emulator, `wave-marquee`. Before opening it,
+  installing or testing, run `node scripts/perf/emulatorQueue.ts take` and wait for `ready`.
+  Follow `docs/agents/emulator-checks.md` under Device for renew, handoff, shutdown and release.
+  For seed, data resets or A/B reserve `scratch` instead. Never reset the signed-in profile or
+  boot a second emulator. The Redmi stays with devq.
+
 - In `implement-spec`, the coordinator plans, reviews, integrates and delivers. Delegate
   implementation, measurements, QA, conflict resolution and fixes to subagents.
 - Work in a lane: `scripts/lane.sh take <branch> [<base>]` prints a permanent worktree under
