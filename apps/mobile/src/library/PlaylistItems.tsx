@@ -397,6 +397,8 @@ export interface PlaylistSongs {
   readonly entries: readonly PlaylistPageEntry[] | undefined;
   /** A summary or incomplete read cannot confirm removal of a checked entry. */
   readonly provisional?: boolean;
+  /** Live occurrences missing from the mapped entries still keep their checks. */
+  readonly omittedKeys?: readonly string[] | undefined;
   /** They're in the playlist's own order, which a drag changes; false while a sort shows. */
   readonly customOrder: boolean;
   /** The order chosen, by a key of its own; left out where there is only one. */
@@ -518,6 +520,7 @@ export function PlaylistItems({
   head,
   entries: items,
   provisional,
+  omittedKeys,
   customOrder,
   releaseDates,
   sort,
@@ -580,7 +583,10 @@ export function PlaylistItems({
     },
     [tracksOf],
   );
-  const selectable = useMemo(() => selectableRows(order, entryKey, checkable), [order]);
+  const selectable = useMemo(
+    () => selectableRows(order, entryKey, checkable, omittedKeys),
+    [order, omittedKeys],
+  );
   const listSelection = useListSelection({
     items: selectable,
     reconcile:

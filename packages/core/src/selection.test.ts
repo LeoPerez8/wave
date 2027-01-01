@@ -59,11 +59,30 @@ describe("selection", () => {
       assert.equal(rows.allSelected(left), true);
       assert.deepEqual(rows.selected(left), [...left.keys].reverse());
       for (let i = 0; i < 20; i++) assert.equal(rows.allSelected(selectionOf([i])), false);
-      assert.equal(reads, size - 1);
+      assert.equal(reads, left.keys.size);
     }
-    const unavailable = selectableRows(["kept"], same, () => false);
-    const checked = selectionOf(["kept"]);
-    assert.equal(unavailable.retain(checked), checked);
+  });
+
+  test("an occurrence becoming unavailable leaves checks and targets even after reading rows", () => {
+    for (const materialized of [false, true]) {
+      const rows = selectableRows(["a", "b"], same, (key) => key !== "b");
+      if (materialized) rows.items();
+      const left = rows.retain(selectionOf(["b", "a"]));
+      assert.deepEqual([...left.keys], ["a"]);
+      assert.deepEqual(rows.selected(left), ["a"]);
+      assert.equal(rows.allSelected(left), true);
+    }
+  });
+
+  test("an unreadable live copy stays checked without masking removals or unavailable copies", () => {
+    for (const materialized of [false, true]) {
+      const rows = selectableRows(["a", "b"], same, (key) => key !== "b", ["c"]);
+      if (materialized) rows.items();
+      const left = rows.retain(selectionOf(["d", "c", "b", "a"]));
+      assert.deepEqual([...left.keys], ["c", "a"]);
+      assert.deepEqual(rows.selected(left), ["a"]);
+      assert.equal(rows.allSelected(left), false);
+    }
   });
 
   test("keeping a playlist order alive releases its first selection and action items", async () => {

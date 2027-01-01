@@ -53,6 +53,8 @@ export const selectableRows = <T, K>(
   list: readonly T[],
   keyOf: (item: T) => K,
   checkable: (item: T) => boolean,
+  // Live keys omitted by the reader can keep a check, but provide no action target.
+  omitted?: readonly K[],
 ) => {
   let eligible: readonly T[] | undefined;
   // Share the first pass between header and bar only while its selection lives.
@@ -61,11 +63,7 @@ export const selectableRows = <T, K>(
     if (eligible === undefined) {
       const checked: T[] = [];
       eligible = list.filter((item) => {
-        if (!checkable(item)) {
-          // An unavailable occurrence still exists.
-          if (missing) missing.delete(keyOf(item));
-          return false;
-        }
+        if (!checkable(item)) return false;
         if (selection) {
           const key = keyOf(item);
           missing?.delete(key);
@@ -81,12 +79,14 @@ export const selectableRows = <T, K>(
     items: () => items(),
     /** Only for a complete replacement order. Share its first read with the header and bar. */
     retain: (selection: Selection<K>) => {
-      if (eligible !== undefined) return selectionWithin(selection, list.map(keyOf));
       const missing = new Set(selection.keys);
-      items(selection, missing);
+      if (omitted) for (const key of omitted) missing.delete(key);
+      if (eligible === undefined) items(selection, missing);
+      else for (const item of eligible) missing.delete(keyOf(item));
       if (missing.size === 0) return selection;
       const left = selectionOf([...selection.keys].filter((key) => !missing.has(key)));
-      first?.set(left, first.get(selection)!);
+      const checked = first?.get(selection);
+      if (checked) first?.set(left, checked);
       return left;
     },
     allSelected: (selection: Selection<K>) => {
