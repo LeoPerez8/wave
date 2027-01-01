@@ -1122,3 +1122,118 @@ test("a quick second swipe never leaks into the fourth grid when it mounts later
     "the resting grid must not show any part of Rui",
   );
 });
+
+test("two quick swipes count from successive people even before the first landing", async (t) => {
+  const original = harness.shown;
+  harness.shown = {
+    carousels: ["Eva", "Luz", "Rui"].map((name) => ({
+      orbit: { ...eva, name, accountId: name.toLowerCase() },
+      line: null,
+    })),
+    edit: [],
+    invitation: false,
+  };
+  let tree!: ReturnType<typeof create>;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.shown = original;
+  });
+  const section = (selecting: boolean) =>
+    createElement(OtherOrbitsSection, {
+      title: "Orbits",
+      selection: homeSelection(selecting).selection as never,
+      ownGrid: createElement("own-grid"),
+    });
+  await act(async () => {
+    tree = create(section(false));
+  });
+  const pan = () => tree.root.findByType("gesture" as never).props.gesture;
+  const swipe = (direction = -1, canceled = false) => {
+    const event = { translationX: direction * 235, velocityX: direction * 1567, y: 85, canceled };
+    act(() => pan().onActivate(event));
+    act(() => pan().onUpdate(event));
+    act(() => pan().onDeactivate(event));
+  };
+  const land = () =>
+    act(() =>
+      (globalThis as unknown as { __waveTimingDone: (ok: boolean) => void }).__waveTimingDone(true),
+    );
+  const selected = () =>
+    tree.root
+      .findAllByType("Press" as never)
+      .filter((node) => node.props.accessibilityState?.selected)
+      .map((node) => node.props.accessibilityLabel);
+  await act(() => harness.free?.());
+  swipe();
+  swipe();
+  land();
+  await act(() => harness.free?.());
+  assert.deepEqual(selected(), ["Luz"], "two 150 ms swipes from Mine reach the third person");
+  swipe(1);
+  swipe();
+  land();
+  assert.deepEqual(selected(), ["Luz"], "a reverse swipe returns to the starting person");
+  await act(() => harness.free?.());
+  swipe(1);
+  swipe(1, true);
+  land();
+  assert.deepEqual(selected(), ["Eva"], "a cancelled second swipe leaves the first intact");
+  await act(() => harness.free?.());
+  swipe();
+  swipe();
+  act(() => tree.update(section(true)));
+  land();
+  assert.deepEqual(selected(), ["Eva"], "selection stops both turns");
+  act(() => tree.update(section(false)));
+  await act(() => harness.free?.());
+  swipe();
+  swipe();
+  act(() => harness.blur?.());
+  land();
+  assert.deepEqual(selected(), ["Mine"], "leaving Home retires the queued turn too");
+  await act(() => harness.free?.());
+  swipe();
+  const oldPan = pan();
+  land();
+  act(() => oldPan.onDeactivate({ translationX: -235, velocityX: -1567, canceled: false }));
+  assert.deepEqual(
+    selected(),
+    ["Luz"],
+    "a second lift already in flight can reach JS after landing",
+  );
+});
+
+test("Mine fills in directly when there is no other grid to swipe to", async (t) => {
+  const original = harness.shown;
+  harness.shown = { carousels: [], edit: [], invitation: false };
+  let tree!: ReturnType<typeof create>;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.shown = original;
+  });
+  const section = (count: number) =>
+    createElement(OtherOrbitsSection, {
+      title: "Orbits",
+      selection: homeSelection(false).selection as never,
+      ownGrid: createElement(
+        "own-grid",
+        null,
+        Array.from({ length: count }, (_, key) => createElement("tile", { key })),
+      ),
+    });
+  await act(async () => {
+    tree = create(section(3));
+  });
+  for (const count of [3, 6, 9]) {
+    act(() => tree.update(section(count)));
+    assert.equal(tree.root.findAllByType("tile" as never).length, count);
+    assert.equal(tree.root.findAllByType("drag" as never).length, 0);
+  }
+  harness.shown = original;
+  act(() => tree.update(section(9)));
+  assert.equal(tree.root.findAllByType("drag" as never).length, 1);
+  assert.equal(
+    tree.root.findByProps({ accessibilityLabel: "Mine" }).props.accessibilityState.selected,
+    true,
+  );
+});
