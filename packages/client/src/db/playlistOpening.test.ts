@@ -437,3 +437,74 @@ test("4,096 mixed entries yield during track mapping and decoding, with no extra
     yieldReplaysWith(() => new Promise((resolve) => setTimeout(resolve, 0)));
   }
 });
+
+test("stale openings check ambiguous rows once in bounded steps, even on a learned replay", async () => {
+  const { db, id, read } = await fixture(10);
+  const duplicate = song(20).replace('"artists":["Band"]', '"artists":["Band"],"artists":[2]');
+  db.run(sql`WITH RECURSIVE numbers(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM numbers WHERE i<4096)
+    INSERT INTO playlist_items (playlist_id, order_key, sync_id, added_at, changed_at, phone_id, yt_song)
+    SELECT ${id}, 'a1', printf('%04d', i), i, 1, 'phone', ${duplicate} FROM numbers`);
+  const before = selectPlaylist(db, id);
+  const opening = await read((d) => readPlaylistOpening(d, id));
+  const { value } = await finishReplaySteps(playlistOpeningSteps(opening), zero);
+  assert.ok(value?.snapshot.uncertain);
+  db.run(sql`UPDATE playlist_items SET deleted = 1`);
+  let visits = 0;
+  const uncertain = new Proxy(value.snapshot.uncertain, {
+    get(rows, key, receiver) {
+      if (typeof key === "string" && /^\d+$/.test(key)) visits++;
+      return Reflect.get(rows, key, receiver);
+    },
+  });
+  const opened = { ...value, snapshot: { ...value.snapshot, uncertain } };
+  const work: number[] = [];
+  const finish = (d: Parameters<typeof finishPlaylistOpening>[0]) => {
+    const start = visits;
+    try {
+      return finishPlaylistOpening(d, opened);
+    } finally {
+      work.push(visits - start);
+    }
+  };
+  for (let run = 0; run < 2; run++) {
+    visits = 0;
+    work.length = 0;
+    const { result, queries } = await traceQueriesAsync(db, () => read(finish));
+    assert.deepEqual(result, before);
+    assert.equal(visits, 4096);
+    assert.ok(Math.max(...work) <= 256);
+    assert.equal(queries.length, 17);
+  }
+  assert.deepEqual(finishPlaylistOpening(db, opened), before);
+});
+
+test("two stale openings of the same playlist keep their own dates in one replay", async () => {
+  const { db, id, read, open } = await fixture(10);
+  const duplicate = song(20).replace('"artists":["Band"]', '"artists":["Band"],"artists":[2]');
+  db.run(sql`UPDATE playlist_items SET yt_song = ${duplicate}, added_at = 22, changed_at = 2`);
+  const capture = async () => {
+    const expected = selectPlaylist(db, id);
+    const opening = await read((d) => readPlaylistOpening(d, id));
+    const { value } = await finishReplaySteps(playlistOpeningSteps(opening), zero);
+    return { expected, value };
+  };
+  const a = await capture();
+  db.run(
+    sql`UPDATE playlist_items SET yt_song = ${duplicate.replace("Saved", "Edited")}, added_at = 33, changed_at = 3`,
+  );
+  const b = await capture();
+  db.run(sql`UPDATE playlist_items SET yt_song = ${song(40)}, added_at = 44, changed_at = 4`);
+  assert.equal(a.expected?.playlist.lastEntryAddedAt, 22);
+  assert.equal(b.expected?.playlist.lastEntryAddedAt, 33);
+  const both = (d: Parameters<typeof finishPlaylistOpening>[0]) => [
+    finishPlaylistOpening(d, a.value),
+    finishPlaylistOpening(d, b.value),
+    finishPlaylistOpening(d, a.value),
+  ];
+  for (let run = 0; run < 2; run++) {
+    const { result, queries } = await traceQueriesAsync(db, () => read(both));
+    assert.deepEqual(result, [a.expected, b.expected, a.expected]);
+    assert.equal(queries.length, 3);
+  }
+  assert.deepEqual(await open(id), selectPlaylist(db, id));
+});
