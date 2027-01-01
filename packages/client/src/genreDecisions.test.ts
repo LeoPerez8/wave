@@ -263,6 +263,38 @@ describe("a genre the file has", () => {
     assert.equal(decision.reason, "fileTag");
   });
 
+  test("a skipped lookup sees recording and artist answers supplied during the host checks", async () => {
+    const db = await openTestDatabase();
+    const recording = recordingOf("Night Drive");
+    const id = addTrack(db, { title: recording.title, artist: ARTIST.name, genre: "Pop" });
+    const { sources, asked } = sourcesOf({});
+    const checked: string[] = [];
+    const classifier = createGenreClassifier({
+      db,
+      sources,
+      queues: {
+        ...createGenreHostQueues({ sleep: async () => {} }),
+        open: (host) => {
+          checked.push(host);
+          if (host === "deezer.test")
+            keepGenreAnswer(db, genreRecordingKey(recording)!, deezerAnswer([]));
+          if (host === "wikidata.test")
+            keepGenreArtistAnswer(
+              db,
+              { catalogue: "deezer", id: ARTIST.id },
+              wikidataAnswer([], { "Night Drive": ["synth-pop"] }),
+            );
+          return false;
+        },
+      },
+    });
+    await classifier.classify({ copy: trackGenreCopy(id), recording });
+    assert.deepEqual(checked, ["deezer.test", "wikidata.test"]);
+    assert.deepEqual(asked, []);
+    assert.deepEqual(besideOf(db, id), ["Synthpop", true]);
+    assert.equal(trackGenreDecision(db, id)?.rules, "incomplete");
+  });
+
   test("asks no Apple once Wikidata gives a precise one, and one artist answer serves them all", async () => {
     const db = await openTestDatabase();
     const titles = ["Night Drive", "Day Ride", "Dusk"];

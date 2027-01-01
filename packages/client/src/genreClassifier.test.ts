@@ -22,6 +22,7 @@ import {
   createGenreClassifier,
   createGenreHostQueues,
   deezerGenreSource,
+  deviceGenreSources,
   genreBatch,
   startGenrePass,
   type GenreCopy,
@@ -242,6 +243,61 @@ test("a tagged save reads the current tag once and distinguishes a cleared tag f
 });
 
 describe("createGenreClassifier", () => {
+  test("paused hosts leave each copy incomplete and retry only new names on reopening", async () => {
+    const db = await openTestDatabase();
+    let now = 100;
+    const hosts = createGenreHostQueues({ now: () => now, sleep: async () => {} });
+    const asked: string[] = [];
+    const sources = deviceGenreSources({ fetch: () => assert.fail() }).map(
+      ({ source, host }): GenreSource => ({
+        source,
+        host,
+        ask: async ({ title }) => {
+          asked.push(`${source.source} ${title}`);
+          throw new Error("offline");
+        },
+      }),
+    );
+    const classifier = createGenreClassifier({ db, sources, queues: hosts, now: () => now });
+    const stream = (title: string) => ({
+      copy: videoGenreCopy(title),
+      recording: recordingOf(title, `Band ${title}`),
+    });
+    for (const title of ["First", "Second", "Third"]) await classifier.classify(stream(title));
+    const reopens = hosts.reopensAt()!;
+    assert.ok(reopens > now);
+    asked.length = 0;
+    const id = addTrack(db, { title: "Tagged", artist: "Aurora Lane", genre: "Pop" });
+    const tagged = { copy: trackGenreCopy(id), recording: recordingOf("Tagged") };
+    const next = stream("Next");
+    const batch = genreBatch(db);
+    await classifier.classify(tagged, batch);
+    const { queries } = await traceQueriesAsync(db, () => classifier.classify(next, batch));
+    assert.equal(
+      queries.filter(
+        ({ sql }) =>
+          /\bfrom\s+"?genre_source_answers\b/i.test(sql) && /\brecording"?\s*=/i.test(sql),
+      ).length,
+      4,
+    );
+    assert.deepEqual(asked, []);
+    assert.deepEqual([...batch.incomplete], [tagged.copy, next.copy]);
+    assert.equal(trackGenreDecision(db, id)?.rules, "incomplete");
+    const stored = genreClassification(db, genreRecordingKey(next.recording)!);
+    assert.equal(stored?.rules, "incomplete");
+    assert.equal(stored?.decidedAt, now);
+
+    now = reopens;
+    await classifier.classify(stream("First"));
+    assert.deepEqual(asked, []);
+    await classifier.classify(tagged);
+    await classifier.classify(next);
+    assert.deepEqual(asked, ["deezer Tagged", "deezer Next", "apple Next", "apple-artist Next"]);
+    await classifier.classify(stream("Another"));
+    assert.ok(hosts.reopensAt()! > now);
+    assert.equal(genreClassification(db, genreRecordingKey(next.recording)!)?.decidedAt, now);
+  });
+
   for (const offline of [false, true]) {
     test(
       "reads answers once before and once after " + (offline ? "a failure" : "a reply"),
