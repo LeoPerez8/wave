@@ -57,7 +57,7 @@ import {
 } from "drizzle-orm";
 
 import type { PlaylistAddResult, PlaylistDetail, PlaylistRow } from "../types.ts";
-import { decodedValues, readDatabaseKey, readPart } from "./offThreadReads.ts";
+import { decodedValues, readBatches, readDatabaseKey, readPart } from "./offThreadReads.ts";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase, RowPage } from "./database.ts";
 import {
@@ -1795,17 +1795,21 @@ interface OpeningSummary extends PlaylistSummary {
 const originalSummary = (db: LibraryDatabase, snapshot: OpeningSummary): PlaylistSummary => {
   const { uncertain, ...summary } = snapshot;
   if (!uncertain) return snapshot;
-  let newest = summary.lastEntryAddedAt;
-  const batchSize = 256;
-  for (let i = 0; i < uncertain.length; i += batchSize) {
-    const values = uncertain.slice(i, i + batchSize).map(([date, text]) => sql`(${date}, ${text})`);
-    const { addedAt } = db.get<{ addedAt: number | null }>(sql`
-      WITH pi(added_at, yt_song) AS (VALUES ${sql.join(values, sql`, `)})
-      SELECT max(added_at) AS addedAt FROM pi
-      WHERE ${READABLE_YT_SONG} OR ${READABLE_UNSEARCHED_SONG} OR ${READABLE_UNAVAILABLE_SONG}`)!;
-    if (addedAt !== null && (newest === null || addedAt > newest)) newest = addedAt;
-  }
-  return { ...summary, lastEntryAddedAt: newest };
+  return readBatches<{ addedAt: number | null }, PlaylistSummary>(db, snapshot, function* () {
+    let newest = summary.lastEntryAddedAt;
+    const batchSize = 256;
+    for (let i = 0; i < uncertain.length; i += batchSize) {
+      const values = uncertain
+        .slice(i, i + batchSize)
+        .map(([date, text]) => sql`(${date}, ${text})`);
+      const { addedAt } = yield sql`
+        WITH pi(added_at, yt_song) AS (VALUES ${sql.join(values, sql`, `)})
+        SELECT max(added_at) AS addedAt FROM pi
+        WHERE ${READABLE_YT_SONG} OR ${READABLE_UNSEARCHED_SONG} OR ${READABLE_UNAVAILABLE_SONG}`;
+      if (addedAt !== null && (newest === null || addedAt > newest)) newest = addedAt;
+    }
+    return { ...summary, lastEntryAddedAt: newest };
+  });
 };
 
 /**
