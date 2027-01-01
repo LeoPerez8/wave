@@ -851,6 +851,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       let incomplete = false;
       const tried = new Set<string>();
       let step: GenreClassificationStep;
+      let skipped: GenreClassificationStep | undefined;
       // Asked again after each answer: it may prove who the artist is, or leave no more to ask.
       for (;;) {
         const input = known();
@@ -862,7 +863,11 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
             ? source.source
             : `${source.source} ${artist.catalogue} ${artist.id}`;
         };
-        const current = classifyGenre(input, versions);
+        // Only the answers and artist evidence vary between reads of this copy. A host check
+        // can supply either, so reuse a skipped decision only while both reads lack both.
+        const empty = input.answers.length === 0 && !input.artistKnown && input.askArtist == null;
+        const current: GenreClassificationStep =
+          empty && skipped !== undefined ? skipped : classifyGenre(input, versions);
         const wanted = current.ask.find((it) => !tried.has(lookup(it)));
         if (wanted === undefined) {
           step = current;
@@ -881,8 +886,10 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
           (options.asked !== true && queues.waiting(name))
         ) {
           incomplete = true;
+          skipped = empty ? current : undefined;
           continue;
         }
+        skipped = undefined;
         try {
           const answer = await queues.run(
             source.host,
