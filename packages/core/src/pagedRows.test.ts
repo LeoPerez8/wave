@@ -259,3 +259,104 @@ test("a known first page becomes visible without waiting for another read", () =
   pages.setOrder([1, 2], [{ id: 1 }, { id: 2 }]);
   assert.deepEqual(drawn, [1]);
 });
+
+/** Count visits to the supplied order, including slices and iteration. */
+const countedOrder = (length: number) => {
+  let visits = 0;
+  const keys = new Proxy(range(0, length), {
+    get(target, property, receiver) {
+      if (typeof property === "string" && /^\d+$/.test(property)) visits++;
+      return Reflect.get(target, property, receiver);
+    },
+  });
+  return { keys, visits: () => visits };
+};
+
+for (const length of [100, 10_000]) {
+  test(`opening ${length} songs only visits the first two pages`, () => {
+    const { rows, reads } = setUp();
+    const { keys, visits } = countedOrder(length);
+    rows.setOrder(keys);
+    assert.deepEqual(
+      reads.map((read) => read.keys),
+      [range(0, 10), range(10, 10)],
+    );
+    assert.equal(visits(), 20);
+  });
+}
+
+test("small moves skip page scans but keep the exact last rows for the fade", () => {
+  const { rows, reads, answer } = setUp();
+  const { keys, visits } = countedOrder(100);
+  rows.setOrder(keys);
+  const opening = visits();
+  rows.view(1, 6);
+  answer(0);
+  answer(1);
+  rows.view(3, 8);
+  assert.equal(visits(), opening);
+  assert.equal(reads.length, 2);
+
+  rows.setOrder(range(100, 100));
+  assert.equal(rows.stats().held, 5);
+  assert.equal(rows.rowOf(2), undefined);
+  assert.equal(rows.rowOf(3)?.id, 3);
+  assert.equal(rows.rowOf(7)?.id, 7);
+  assert.equal(rows.rowOf(8), undefined);
+  rows.setOrder([]);
+  assert.equal(rows.stats().held, 0);
+});
+
+test("an immediate failure retries on the same view, then stops once answered", () => {
+  const rows = createPagedRows<number, Row>({
+    keyOf: (row) => row.id,
+    read: (_, settle) => settle(rows.stats().reads < 3 ? null : [{ id: 1, title: "ready" }]),
+  });
+  rows.setOrder([1]);
+  rows.view(0, 1);
+  rows.view(0, 1);
+  rows.view(0, 1);
+  assert.equal(rows.stats().reads, 3);
+  assert.equal(rows.row(0)?.title, "ready");
+});
+
+test("a failed jump shared with a pending order retries only once on the same page", () => {
+  const { rows, reads, answer } = setUp({ pageSize: 10, ahead: 0 });
+  const keys = range(0, 100);
+  rows.setOrder(keys);
+  answer(0);
+  const ready: string[] = [];
+  rows.prepareOrder(keys, 95, () => ready.push("order"));
+  rows.prepare(95, () => ready.push("jump"));
+  rows.view(94, 99);
+  assert.equal(reads.length, 2);
+  reads[1]!.settle(null);
+  assert.deepEqual(ready.toSorted(), ["jump", "order"]);
+  rows.view(94, 99);
+  rows.view(94, 99);
+  rows.view(91, 99);
+  assert.equal(reads.length, 3);
+  assert.deepEqual(reads[2]!.keys, range(90, 10));
+  answer(2);
+  rows.view(89, 91);
+  assert.deepEqual(reads[3]!.keys, range(80, 10));
+  assert.equal(rows.row(95)?.id, 95);
+});
+
+test("late reads leave the new genre's seeded rows and pending pages alone", () => {
+  const { rows, reads, answer, shown } = setUp();
+  const { keys, visits } = countedOrder(100);
+  rows.setOrder(keys);
+  rows.setOrder(keys, [{ id: 0, title: "new" }]);
+  const opening = visits();
+  answer(0, "old");
+  reads[1]!.settle(null);
+  rows.view(0, 10);
+  assert.equal(visits(), opening);
+  assert.equal(reads.length, 4);
+  assert.deepEqual(reads[2]!.keys, range(1, 9));
+  assert.deepEqual(shown(0, 2), ["new", "old 1"]);
+  answer(2, "fresh");
+  answer(3, "fresh");
+  assert.deepEqual(shown(0, 2), ["new", "fresh 1"]);
+});
