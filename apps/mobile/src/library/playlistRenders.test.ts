@@ -28,6 +28,7 @@ import {
   loadWithStubs,
   nativeStubs,
   stubModule,
+  stubImports,
 } from "../perf/renderHarness.ts";
 import { drawsNativeRows } from "./drawsNativeRows.ts";
 
@@ -85,6 +86,32 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
     ],
     {
       ...nativeStubs(),
+      ...stubImports(
+        [
+          import.meta.resolve("../songs/useSongRows.tsx"),
+          import.meta.resolve("../ytmusic/YtSongActions.tsx"),
+        ],
+        /^react$|^@wave\/|^\.\/rowChecks$|^@\/playback\/menuOnce$/,
+        {
+          "@/playback/PlayHistory": {
+            unavailableStreamedVideos: "{ get: () => null, subscribe: () => () => {} }",
+          },
+          "@/overlay/overlay": {
+            followUp: "(open) => open()",
+            openOverlay:
+              "({render}) => {globalThis.playlistRenderTest.select = render(()=>{}).props.menu.entries.find(entry=>entry.action==='select').onPress}",
+          },
+          "./YtDownloads": { ytDownloadStatusNow: "() => null" },
+          "@/motion/pressedRect": { pressedMenuAllowed: "() => () => true" },
+          "./libraryFinder": {
+            knownLibraryFinder: "() => () => null",
+            currentLibraryFinder: "async () => () => null",
+          },
+          "@/settings/lyricsAndGenre": { lyricsAndGenreLookupsEnabled: "() => false" },
+          "@/library/songStates": { songStatesRead: "() => true" },
+          "@/native/waveNative": { online: "() => true" },
+        },
+      ),
       "@/lib/backgroundWork": stubModule("export const freeTurn = async () => {}"),
       "@/catalog/albumOpening": stubModule(
         "export const useFlightRows = (...given) => ((globalThis.playlistRenderTest.opening = given), {});",
@@ -142,7 +169,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
       ),
       "@/localisation/localisation": stubModule(`
         const state = globalThis.playlistRenderTest;
-        export const useLocalisation=()=>({language:state.language, strings:state.catalogueOf(state.language)});
+        export const currentLocalisation=()=>({strings:state.catalogueOf(state.language)}),useLocalisation=()=>({language:state.language, strings:state.catalogueOf(state.language)});
       `),
       "@/catalog/rowDrag": stubModule(
         "export const useDraggedRow=()=>({seat:{drawn:{get:()=>0,subscribe:()=>()=>{}}}}),useRowDrag=()=>({drag:globalThis.playlistRenderTest.drag??null,rowDrag:{rowHeight:48}})",
@@ -154,7 +181,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
         export const useCurrentPath=()=>useSyncExternalStore(path.subscribe,path.get),currentPath=path.get;`,
       ),
       "@/playback/actions": stubModule(
-        "export const playPlaylist=async (...args)=>{globalThis.playlistRenderTest.play=args;return null}",
+        "export const addYtToQueue=()=>{},playYtNext=()=>{},playPlaylist=async (...args)=>{globalThis.playlistRenderTest.play=args;return null}",
       ),
       "@/playback/ActionsMenu": stubModule(
         "export const openTrackActions=()=>{},openUnsearchedActions=()=>{},openPlaylistActions=p=>globalThis.playlistRenderTest.menuIds.push(p.id)",
@@ -162,9 +189,23 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
       "@/playback/rowSwipe": stubModule("export const runTrackSwipe=()=>null"),
       "@/overlay/back": stubModule("export const addScreenBackHandler=()=>()=>{}"),
       "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
-      "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>null"),
+      "@/settings/ytMusic": stubModule(
+        "export const useYtMusicEnabled=()=>null,ytMusicEnabled=()=>false",
+      ),
       "@/songs/SongList": stubModule(
-        'export const SongList=props=>{globalThis.playlistRenderTest.count("SongList");globalThis.playlistRenderTest.list=props;return null}',
+        `import {useSongRows} from ${JSON.stringify(import.meta.resolve("../songs/useSongRows.tsx"))};
+        import {createElement, useLayoutEffect} from ${JSON.stringify(import.meta.resolve("react"))};
+        const h=globalThis.playlistRenderTest;
+        function Rows(props) {
+          const {menu}=useSongRows(props);
+          useLayoutEffect(()=>{h.menu=menu});
+          return null;
+        }
+        export const SongList=props=>{
+          h.count("SongList");
+          h.list=props;
+          return h.withMenus ? createElement(Rows,props) : null;
+        };`,
       ),
       "@/songs/songListSources": stubModule("export const librarySongEntry=()=>({})"),
       "@/theme/useThemeColor": stubModule("export const useThemeColor=()=>null"),
@@ -172,9 +213,6 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
       "@/catalog/QuietFooter": stubModule("export const QuietFooter=()=>null"),
       "@/catalog/QuietState": stubModule("export const QuietState=()=>null"),
       "@/catalog/Skeletons": stubModule("export const TrackSkeletons=()=>null"),
-      "@/ytmusic/YtSongActions": stubModule(
-        "export const openYtSongActions=()=>null,runYtSongSwipe=()=>null",
-      ),
       "./UnavailableEntry": stubModule(
         "export const explainUnavailable=()=>null,openUnavailableEntryActions=()=>null",
       ),
@@ -237,7 +275,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
         "const h=globalThis.playlistRenderTest; let list; export const useShownPlaylists=()=>list?.playlists===h.playlists?list:(list={playlists:h.playlists,sorted:h.playlists,pinnedCount:0})",
       ),
       "./routes": stubModule(
-        "export const openPlaylist=()=>null,prefetchPlaylist=()=>null,openInvitePreview=id=>globalThis.playlistRenderTest.inviteActions.push('view:'+id)",
+        "export const ytAlbumPageHere=()=>null,openPlaylist=()=>null,prefetchPlaylist=()=>null,openInvitePreview=id=>globalThis.playlistRenderTest.inviteActions.push('view:'+id)",
       ),
       "./TrackList": stubModule("export const songCount=()=>null"),
       "@/perf/perf": stubModule("export const useRenderCount=()=>null,perfMark=()=>{}"),
@@ -347,6 +385,9 @@ const mountPlaylist = async (props: PageProps) => {
     get summary() {
       return summary;
     },
+    get target() {
+      return target;
+    },
     get ids() {
       return target?.kind === "track"
         ? target.items.map((item) => item.playlistItem?.itemId)
@@ -362,6 +403,115 @@ const mountPlaylist = async (props: PageProps) => {
     },
   };
 };
+
+const menus = (
+  globalThis as unknown as {
+    playlistRenderTest: {
+      withMenus?: boolean;
+      menu: (key: string) => void;
+      select?: () => void;
+    };
+  }
+).playlistRenderTest;
+
+// Hold the real menu's Select across a refresh, just as the overlay does.
+const openSelect = async (key: string) => {
+  delete menus.select;
+  await act(async () => menus.menu(key));
+  const select = menus.select as (() => void) | undefined;
+  assert.ok(select);
+  return async () => {
+    await act(async () => select());
+  };
+};
+
+test("Select from an open song menu follows the refreshed occurrence in the full playlist", async () => {
+  menus.withMenus = true;
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    await page.update({}, true);
+    const select = await openSelect("2");
+    const updated = { videoId: "same", title: "New title" };
+    const entries = [streamed({ itemId: 2, song: updated }), kept[0]] as unknown as Entries;
+    await page.update({ entries });
+    await select();
+    assert.deepEqual(page.target, {
+      kind: "track",
+      items: [{ ytSong: updated, playlistItem: { playlistId: 1, itemId: 2 } }],
+    });
+    await act(selection.selectAllInList);
+    assert.deepEqual(page.ids, [2, 1]);
+  } finally {
+    delete menus.withMenus;
+    await page.close();
+  }
+});
+
+test("Select from an open song menu cannot check a deleted or unavailable copy", async () => {
+  menus.withMenus = true;
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    const unavailable = streamed({ itemId: 2, source: "unavailable" });
+    for (const refresh of [
+      { entries: kept.slice(0, 1) },
+      { entries: [kept[0], unavailable] as unknown as Entries },
+      { entries: kept.slice(0, 1), omittedKeys: ["2"] },
+    ]) {
+      await page.update({ entries: kept });
+      const select = await openSelect("2");
+      await page.update(refresh);
+      await select();
+      assert.equal(page.summary, null);
+    }
+  } finally {
+    delete menus.withMenus;
+    await page.close();
+  }
+});
+
+test("a community menu follows the remote copy even when Find hides it", async () => {
+  menus.withMenus = true;
+  const page = await mountPlaylist({
+    abilities: playlistAbilities("notOwned"),
+    playlistId: null,
+    entries: listed,
+  });
+  try {
+    const select = await openSelect("b");
+    const updated = { videoId: "same", title: "New title" };
+    const entries = [streamed({ key: "b", song: updated }), listed[0]] as unknown as Entries;
+    await page.update({ entries }, true);
+    await select();
+    assert.deepEqual(page.target, {
+      kind: "track",
+      items: [{ ytSong: updated, playlistItem: undefined }],
+    });
+  } finally {
+    delete menus.withMenus;
+    await page.close();
+  }
+});
+
+test("Select from an unmounted playlist cannot take another list's selection", async () => {
+  menus.withMenus = true;
+  const previous = await mountPlaylist({ entries: kept });
+  let select: () => Promise<void>;
+  try {
+    select = await openSelect("2");
+  } finally {
+    delete menus.withMenus;
+    await previous.close();
+  }
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    await act(() => page.list.selection.start(kept[0]));
+    await select();
+    assert.deepEqual(page.ids, [1]);
+    assert.equal(page.list.selection.selecting, true);
+  } finally {
+    await page.close();
+  }
+});
 
 test("only a complete playlist order can retire a checked occurrence", async () => {
   const page = await mountPlaylist({
