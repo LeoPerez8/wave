@@ -364,6 +364,10 @@ test("both scopes follow the reference for conflicting, missing, malformed and r
   db.run(sql`PRAGMA ignore_check_constraints=OFF`);
   db.run(sql`PRAGMA foreign_keys=ON`);
   await check();
+  const warm = await read((d) => readPlaylistOpening(d, id, "library"));
+  assert.ok(warm?.scope === "library" && warm.summary);
+  const { value } = await finishReplaySteps(playlistOpeningSteps(warm), zero);
+  assert.deepEqual(await read((d) => finishPlaylistOpening(d, value)), selectPlaylist(db, id));
   db.run(sql`UPDATE tracks SET duration_ms=300`);
   assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
   await check();
