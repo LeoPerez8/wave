@@ -95,8 +95,12 @@ export type ReadSnapshot = (
  */
 export type ReadPark = (waiting: Promise<void>) => Promise<void>;
 
+const replayPool = Symbol("replayPool");
+
 /** Where replayed reads fetch their rows. */
 export interface ReadConnection {
+  /** A per-read wrapper still belongs to the underlying pool. */
+  readonly [replayPool]?: ReadConnection;
   /** Runs [inSnapshot] in one transaction; [waits] tells whether its read may park (`ReplayWait`). */
   readonly snapshot: <A>(
     inSnapshot: (query: ReadSnapshot, park?: ReadPark) => Promise<A>,
@@ -660,6 +664,7 @@ export const replayRead = <A>(
 ): Promise<ReplayedRead<A>> =>
   connection.snapshot(
     async (query, park) => {
+      const pool = connection[replayPool] ?? connection;
       const rows = new Map<string, readonly unknown[]>();
       const mapped = new Map<string, MappedRows>();
       const parts = new Map<string, Part>();
@@ -682,7 +687,7 @@ export const replayRead = <A>(
         const start = now();
         let stopped: Miss | Unmapped;
         const asked = new Map<string, Asked>();
-        current = { connection, rows, mapped, handed: new Set(), asked, parts };
+        current = { connection: pool, rows, mapped, handed: new Set(), asked, parts };
         try {
           const value = replayPass(() => read(replayDb()), name);
           learn(read, asked);
@@ -756,6 +761,7 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
     };
     const replay = replayRead(
       {
+        [replayPool]: connection,
         snapshot: (inSnapshot) =>
           connection.snapshot(
             (query, park) => (close(), inSnapshot(query, park)),

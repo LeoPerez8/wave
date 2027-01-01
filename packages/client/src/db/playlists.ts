@@ -2268,9 +2268,10 @@ interface OpenedSong {
 // SQL and JSON.parse can disagree on nonstandard input (e.g. duplicate keys).
 // Only replace SQL aggregation for Wave's own encoding and obvious non-objects.
 const canonicalSong = ({ stored, song }: OpenedSong): boolean =>
-  song === null
+  typeof stored === "string" &&
+  (song === null
     ? !stored.trimStart().startsWith("{")
-    : Number.isSafeInteger(song.song.durationMs ?? 0) && writePlaylistEntrySong(song) === stored;
+    : Number.isSafeInteger(song.song.durationMs ?? 0) && writePlaylistEntrySong(song) === stored);
 const recentSongs = new WeakMap<object, Map<number, Map<number, OpenedSong>>>();
 /** Playlists whose stored songs are kept: the one shown and the one before it. */
 const OPENED_KEPT = 2;
