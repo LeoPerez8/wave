@@ -1,11 +1,10 @@
 import { drawnTextSize, largeCoverRadius, linesOf } from "@wave/core";
 import { artworkUri as coverUri } from "@wave/client/artworkUri";
 import { Image } from "expo-image";
-import { useMemo, type ComponentProps } from "react";
+import { useMemo, useState } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
-import { useSongArtwork } from "@/catalog/songArtwork";
 import { openCoverViewer } from "@/catalog/CoverViewer";
 import { CELL, grid } from "@/catalog/grid";
 import {
@@ -82,7 +81,7 @@ export function AlbumBackCover({
   /** The player's flight that lands here (`albumLanding.tsx`). */
   flight?: string;
 }) {
-  const { width, fontScale, scale } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const room = Math.max(0, width - 2 * grid.margin);
   const column = room - COMPACT_COVER - COVER_GAP;
   const size = drawnTextSize(drawnTextSizes(fontScale), ALBUM_TITLE.fontSize);
@@ -110,7 +109,12 @@ export function AlbumBackCover({
           {cover === undefined ? (
             <HiddenSkeletonBox width={side} height={side} radius={radius} />
           ) : artworkUri === undefined && artist?.name.trim() && cover.title.trim() ? (
-            <RecoveredCover {...cover} artist={artist.name} pixels={Math.round(side * scale)} />
+            <PageCover
+              {...cover}
+              key={JSON.stringify([cover.title, artist.name])}
+              uri={undefined}
+              recoverFor={artist.name}
+            />
           ) : (
             <PageCover {...cover} uri={artworkUri} />
           )}
@@ -213,20 +217,11 @@ function LandedCover({
   );
 }
 
-/** Only a missing cover needs the album card's lookup. The viewer opens the same picture. */
-function RecoveredCover({
-  artist,
-  pixels,
-  ...props
-}: Omit<ComponentProps<typeof PageCover>, "uri"> & { artist: string; pixels: number }) {
-  const uri = useSongArtwork(undefined, { title: props.title, artist, isAlbum: true }, pixels);
-  return <PageCover {...props} uri={uri} />;
-}
-
 /** The cover, a button that opens it at the screen's width (`CoverViewer`) when there is one. */
 function PageCover({
   title,
   uri,
+  recoverFor,
   radius,
   side,
   transitionKey,
@@ -235,11 +230,16 @@ function PageCover({
   flight: string;
   title: string;
   uri: string | undefined;
+  recoverFor?: string;
   radius: number;
   side: number;
   transitionKey?: string | undefined;
 }) {
   const { library } = useLocalisation().strings;
+  // Artwork owns the lookup and its broken-file handler. A recovered file only
+  // becomes a viewer target once the image on this page has actually loaded.
+  const [ready, setReady] = useState<string>();
+  const target = uri ?? ready;
   const landed = useFlownCover(flight, uri);
   // Kept for as long as the page shows this cover: another view of it would start blank.
   const original = coverUri(uri, "original");
@@ -251,7 +251,13 @@ function PageCover({
   const artwork = (
     <FlightEnd flight={flight} part="cover" radius={radius} place={headInSight}>
       {flown === undefined ? (
-        <Artwork uri={uri} size={side} radius={radius} />
+        <Artwork
+          uri={uri}
+          size={side}
+          radius={radius}
+          identity={recoverFor ? { title, artist: recoverFor, isAlbum: true } : undefined}
+          onReady={recoverFor ? setReady : undefined}
+        />
       ) : (
         <LandedCover cover={flown} side={side} radius={radius} />
       )}
@@ -264,16 +270,19 @@ function PageCover({
   ) : (
     artwork
   );
-  if (uri === undefined) return cover;
+  if (uri === undefined && !recoverFor) return cover;
   return (
     <Press
+      disabled={target === undefined}
+      accessible={target !== undefined}
       accessibilityRole="button"
       accessibilityLabel={library.viewCover(title)}
       depth={0.02}
       onPress={({ currentTarget }) =>
+        target !== undefined &&
         openCoverViewer({
           title,
-          uri,
+          uri: target,
           pageSide: side,
           // A number only on the old architecture.
           from: typeof currentTarget === "number" ? null : currentTarget,

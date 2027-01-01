@@ -19,6 +19,7 @@ const phone: {
   reader: boolean;
   focused: unknown[];
   lookups: number;
+  broken: boolean;
   pan: Handlers;
   pinch: Handlers;
   tap?: { enabled: boolean; onActivate: () => void };
@@ -28,6 +29,7 @@ const phone: {
   reader: false,
   focused: [],
   lookups: 0,
+  broken: false,
   pan: {},
   pinch: {},
 };
@@ -36,12 +38,13 @@ Object.assign(globalThis, { __coverViewer: phone });
 const core = JSON.stringify(import.meta.resolve("@wave/core"));
 const react = JSON.stringify(import.meta.resolve("react"));
 
-const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = await loadWithStubs<
+const [album, overlay, host, coverViewer, artwork] = await loadWithStubs<
   [
     typeof import("./AlbumBackCover.tsx"),
     typeof import("../overlay/overlay.ts"),
     typeof import("../overlay/OverlayFill.tsx"),
     typeof import("./CoverViewer.tsx"),
+    typeof import("./Artwork.tsx"),
   ]
 >(
   [
@@ -49,10 +52,11 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     import.meta.resolve("../overlay/overlay.ts"),
     import.meta.resolve("../overlay/OverlayFill.tsx"),
     import.meta.resolve("./CoverViewer.tsx"),
+    import.meta.resolve("./Artwork.tsx"),
   ],
   {
     ...nativeStubs(),
-    ...iconStubs({ IconX: "x" }),
+    ...iconStubs({ IconX: "x", IconMusic: "note" }),
     "expo-router": stubModule(`
       export const usePathname = () => "/";
       export const useIsFocused = () => true;
@@ -60,6 +64,8 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     `),
     "react-native": stubModule(`
       export const View = "view";
+      export const Image = "software-image";
+      export const PixelRatio = { getPixelSizeForLayoutSize: side => side * 3 };
       export const StyleSheet = { absoluteFill: {}, create: styles => styles };
       export const useWindowDimensions = () => ({
         width: globalThis.__coverViewer.width, height: 800, scale: 3, fontScale: globalThis.__coverViewer.fontScale,
@@ -122,13 +128,28 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     "@/motion/ArtworkOpeningView": stubModule(
       "export const ArtworkOpeningView = ({ children }) => children;",
     ),
-    "@/catalog/Artwork": stubModule("export const Artwork = 'artwork';"),
-    "@/catalog/songArtwork": stubModule(`
+    "@/motion/useArrival": stubModule("export const useArrival = () => false;"),
+    "@/share/imageCapture": stubModule(
+      "export const useInCapture = () => false, useCapturedImage = () => undefined;",
+    ),
+    "./TimedCover": stubModule("export const TimedCover = 'timed';"),
+    "./CoverArrival": stubModule(
+      "export const CoverArrival = 'arrival', loadFade = () => undefined;",
+    ),
+    "./songArtwork": stubModule(`
+      import { useState } from ${react};
       import { coverKeys } from ${core};
       const saved = JSON.stringify(["album", "transa", "caetano veloso"]);
-      export const useSongArtwork = (uri, identity) => {
-        globalThis.__coverViewer.lookups++;
-        return identity && coverKeys(identity, uri).has(saved) ? "file:///transa.jpg" : uri;
+      const phone = globalThis.__coverViewer;
+      export const useShownCover = (uri, identity) => {
+        const [, redraw] = useState(false);
+        if (!identity) return { uri };
+        phone.lookups++;
+        if (phone.broken || !coverKeys(identity, uri).has(saved)) return { uri };
+        return {
+          uri: "file:///transa.jpg",
+          failed: () => { phone.broken = true; redraw(true); },
+        };
       };
     `),
     "@/motion/Press": stubModule("export const Press = 'press';"),
@@ -152,6 +173,11 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
     ),
   },
 );
+
+const { AlbumBackCover } = album;
+const { OverlayFill } = host;
+const { openCoverViewer } = coverViewer;
+const { Artwork } = artwork;
 
 const COVER = "https://lh3.googleusercontent.com/transa=w544-h544";
 
@@ -200,11 +226,18 @@ const mount = async (cover: string | null = COVER, title?: string): Promise<Reac
 afterEach(async () => {
   await act(() => tree?.unmount());
   for (const entry of overlay.hostCards().entries) overlay.removeOverlay(entry.id);
-  Object.assign(phone, { width: 400, fontScale: 1, reader: false, focused: [], lookups: 0 });
+  Object.assign(phone, {
+    width: 400,
+    fontScale: 1,
+    reader: false,
+    focused: [],
+    lookups: 0,
+    broken: false,
+  });
 });
 
 const all = (root: ReactTestInstance, type: string) =>
-  root.findAll((node) => (node.type as unknown) === type);
+  root.findAll((node) => (node.type as unknown) === (type === "artwork" ? Artwork : type));
 const viewer = (root: ReactTestInstance) =>
   root.findAll((node) => (node.type as unknown) === "view" && node.props.testID === "overlay-fill");
 /** Taps the page's cover; the button it came from is "page cover". */
@@ -350,12 +383,33 @@ test("an album without a cover isn't tappable", async () => {
   assert.equal(all(root, "artwork").length, 1);
 });
 
+test("a broken saved file returns to the placeholder and cannot open on this visit or the next", async () => {
+  const root = await mount(null);
+  const page = () => createElement(Page, { cover: undefined, artist: "Caetano Veloso" });
+  await act(() => tree!.update(page()));
+  const [picture] = all(root, "image");
+  assert.ok(picture);
+  assert.equal(picture.props.source.uri, "file:///transa.jpg");
+  await act(() => picture.props.onError?.());
+  assert.equal(all(root, "note").length, 1);
+  assert.ok(all(root, "press").every((press) => press.props.disabled));
+  await act(() => tree!.update(createElement(Page, { cover: COVER })));
+  await act(() => tree!.update(page()));
+  assert.equal(all(root, "note").length, 1);
+  assert.ok(all(root, "press").every((press) => press.props.disabled));
+});
+
 test("a cover saved for the album and artist shows on the page and opens full size", async () => {
   const root = await mount(null);
   await act(() =>
     tree!.update(createElement(Page, { cover: undefined, artist: "Caetano Veloso" })),
   );
-  assert.equal(all(root, "artwork")[0]?.props.uri, "file:///transa.jpg");
+  const [image] = all(root, "image");
+  assert.ok(image);
+  assert.equal(image.props.source.uri, "file:///transa.jpg");
+  assert.equal(all(root, "press")[0]?.props.disabled, true);
+  await act(() => image.props.onLoad());
+  assert.equal(all(root, "press")[0]?.props.disabled, false);
   await tapCover(root);
   const [, larger] = viewer(root).flatMap((node) => all(node, "artwork"));
   assert.equal(larger?.props.uri, "file:///transa.jpg");
@@ -366,7 +420,8 @@ test("a matching title alone cannot supply a different artist's cover", async ()
   assert.equal(phone.lookups, 0);
   await act(() => tree!.update(createElement(Page, { cover: undefined, artist: "Another" })));
   assert.equal(all(root, "artwork")[0]?.props.uri, undefined);
-  assert.equal(all(root, "press").length, 0);
+  assert.equal(all(root, "note").length, 1);
+  assert.ok(all(root, "press").every((press) => press.props.disabled));
 });
 
 test("an explicit cover needs no album lookup even when another edition was saved", async () => {
