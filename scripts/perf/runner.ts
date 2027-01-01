@@ -109,6 +109,8 @@ export interface RunOptions {
    * play themselves (the soaks) or launch in their steps are left as they are.
    */
   readonly playing?: boolean;
+  /** Collect private framestats evidence in an isolated diagnostic run (#3420). */
+  readonly frameDiagnostics?: boolean;
   /** Records a Perfetto trace of each scenario into this folder. */
   readonly perfetto: { readonly dir: string; readonly config: string } | null;
   /**
@@ -269,6 +271,9 @@ export const runPerf = async (
   const startedAt = options.now();
   const run = `${options.label}-${startedAt.toISOString().replace(/[:.]/g, "-")}`;
   mkdirSync(dirname(options.out), { recursive: true });
+  const writeFrames = options.frameDiagnostics
+    ? (await import("./frameDiagnostics.ts")).frameWriter(options.out)
+    : undefined;
   const write = (record: object): void =>
     appendFileSync(options.out, `${JSON.stringify(record)}\n`);
   const shell = (command: string, input?: string): Promise<string> => device.shell(command, input);
@@ -703,7 +708,8 @@ export const runPerf = async (
             quiet,
             elapsedMs(cpuBefore, cpuAfter) ?? Math.max(windowMs, Date.now() - cpuBeforeAt),
           );
-    const gfx = parseGfxinfo(await shell(`dumpsys gfxinfo ${pkg} framestats`));
+    const dump = await shell(`dumpsys gfxinfo ${pkg} framestats`);
+    const gfx = parseGfxinfo(dump);
     // Wait for the flush even when not recording, so this step's marks don't reach the next.
     const perf = perfBuild ? await collect(touches(step.action), flushWait) : null;
     if (readOnly && !(await inFront())) {
@@ -852,6 +858,7 @@ export const runPerf = async (
       ...(typeof meta["js.heapUsed"] === "number" ? { jsHeapUsed: meta["js.heapUsed"] } : {}),
     };
     write(record);
+    writeFrames?.(record, dump);
     log(
       `  ${tag} ${step.measure}: response ${ms(metrics.responseMs)}, first frame ${ms(
         metrics.firstFrameMs,

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
@@ -910,4 +910,53 @@ describe("an edge drag (#2415)", () => {
       ].join("; "),
     );
   });
+});
+
+it("writes frame diagnostics only on request from each recorded step's own read", async () => {
+  class Tagged extends FakeDevice {
+    reads = 0;
+    override async shell(command: string, input?: string) {
+      if (!command.endsWith(" framestats")) return super.shell(command, input);
+      return `Window: Private Track
+---PROFILEDATA---
+FrameTimelineVsyncId,IntendedVsync,FrameCompleted,
+${++this.reads},100,0,
+---PROFILEDATA---`;
+    }
+  }
+  const plain = new Tagged();
+  const traced = new Tagged();
+  const config = {
+    scenarios: ["push-settings"],
+    iterations: 1,
+    label: "PrivateTrack",
+    perfetto: { dir: join(dir, "frames"), config: "duration_ms: 1000" },
+  };
+  const normal = await runPerf(plain, options("frames-off", config));
+  assert.equal(existsSync(normal.out + ".frames.jsonl"), false);
+  const { out } = await runPerf(
+    traced,
+    options("frames-on", { ...config, frameDiagnostics: true }),
+  );
+  assert.equal(traced.reads, plain.reads);
+  const steps = readResults(readFileSync(out, "utf8")).steps;
+  assert.equal(steps.length, 2);
+  const data = readFileSync(out + ".frames.jsonl", "utf8");
+  assert.doesNotMatch(data, /Private\s?Track|Radiohead|PROFILEDATA/);
+  const entries = data
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.deepEqual(
+    entries.map((e) => [e.scenario, e.iteration, e.index]),
+    steps.map((s) => [s.scenario, s.iteration, s.index]),
+  );
+  assert.deepEqual(
+    entries.map((e) => e.blocks[0].rows[0].token),
+    [String(plain.reads - 1), String(plain.reads)],
+  );
+  assert.deepEqual(
+    steps.map((s) => s.frames),
+    readResults(readFileSync(normal.out, "utf8")).steps.map((s) => s.frames),
+  );
 });
