@@ -912,6 +912,7 @@ function OrbitTile({
   return (
     <SongCard
       overlay
+      cancelOnDrag
       title={title}
       artist={artist}
       identity={{

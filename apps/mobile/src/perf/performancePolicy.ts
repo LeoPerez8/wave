@@ -1291,6 +1291,9 @@ export const OWN_PRESS: Record<string, Exception> = {
   "catalog/cards/CardParts.tsx#CardTile": {
     reason: "A card's whole tile is the target, with selection and its long-press menu.",
   },
+  "catalog/cards/CardParts.tsx#StillPress": {
+    reason: "An Orbit tile must reject a drag too short for the pager to take over (#3383).",
+  },
   "catalog/EntryRow.tsx#EntryRow": {
     reason: "A Library entry row (label, count, line), the whole row a target.",
   },

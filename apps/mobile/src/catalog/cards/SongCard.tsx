@@ -66,6 +66,8 @@ type Props = {
   shortcut?: boolean | undefined;
   /** Home grid: compact limits the title to one line, as in Magic Queue. */
   overlay?: boolean | "compact";
+  /** A short drag in a pager must not start playback. */
+  cancelOnDrag?: boolean | undefined;
   title: string;
   /** The line under the title, the artist credit unless the caller says otherwise. */
   artist: string;
@@ -95,6 +97,7 @@ export function SongCard({
   size = TILE.size,
   captionTop = CAPTION_TOP,
   overlay = false,
+  cancelOnDrag,
   label,
   unavailable,
   onPress,
@@ -106,6 +109,7 @@ export function SongCard({
   const scale = size / TILE.size;
   return (
     <CardTile
+      cancelOnDrag={cancelOnDrag}
       shortcut={shortcut ? { title, detail: artist } : undefined}
       width={size}
       unavailable={unavailable}

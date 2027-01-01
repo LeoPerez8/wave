@@ -1,5 +1,11 @@
-import type { ReactNode } from "react";
-import { useWindowDimensions, View, type PressableProps } from "react-native";
+import { restingStill, type TouchPoint } from "@wave/core";
+import { useRef, type ComponentProps, type ReactNode } from "react";
+import {
+  useWindowDimensions,
+  View,
+  type GestureResponderEvent,
+  type PressableProps,
+} from "react-native";
 import Animated from "react-native-reanimated";
 
 import { Text } from "@/components/Text";
@@ -8,7 +14,7 @@ import { FadesUnderNext } from "@/motion/Crossfade";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { Press } from "@/motion/Press";
 import { leavesFrom, type FlightPlaceRef } from "@/motion/flightPlace";
-import type { RestIntent } from "@/motion/restIntent";
+import { pointOf, type RestIntent } from "@/motion/restIntent";
 
 import { CheckSpace, useRowCheck } from "../CheckCell";
 import { CELL, grid, twoLineRowHeight } from "../grid";
@@ -216,6 +222,38 @@ export function CardRow({
   );
 }
 
+/** A drag shorter than the pager's activation distance can still end inside the tile. */
+function StillPress({ onPress, ...props }: ComponentProps<typeof Press>) {
+  const down = useRef<TouchPoint | undefined>(undefined);
+  const slid = useRef(false);
+  const follow = (event: GestureResponderEvent) => {
+    if (!down.current || slid.current) return;
+    const at = pointOf(event);
+    if (at && !restingStill(down.current, at)) slid.current = true;
+  };
+  const clear = () => {
+    down.current = undefined;
+    slid.current = false;
+  };
+  return (
+    <Press
+      {...props}
+      onTouchStart={(event) => {
+        down.current = pointOf(event);
+        slid.current = false;
+      }}
+      onTouchMove={follow}
+      onTouchEnd={clear}
+      onTouchCancel={clear}
+      onPress={(event) => {
+        // The press precedes touch-end. A quick swipe may send only the lift.
+        follow(event);
+        if (!slid.current) onPress?.(event);
+      }}
+    />
+  );
+}
+
 /**
  * A card on a shelf or in a grid: its content at [width], pressable as a whole.
  * In selection mode ([checked] given) it reads as a checkbox; the card draws
@@ -223,6 +261,7 @@ export function CardRow({
  */
 export function CardTile({
   shortcut,
+  cancelOnDrag,
   width,
   label,
   onPress,
@@ -237,6 +276,7 @@ export function CardTile({
 }: {
   /** Home shortcuts show a name alone. Recently played pairs it with a second line when available. */
   shortcut?: string | { title: string; detail?: string } | undefined;
+  cancelOnDrag?: boolean | undefined;
   width: number;
   label: string;
   /** [label] is said as given: it has a playlist's name. */
@@ -254,9 +294,10 @@ export function CardTile({
   children: ReactNode;
 }) {
   const recent = typeof shortcut === "object" ? shortcut : undefined;
+  const TilePress = cancelOnDrag ? StillPress : Press;
   const selecting = checked !== undefined;
   return (
-    <Press
+    <TilePress
       verbatim={verbatim}
       onIntent={selecting || unavailable ? undefined : onIntent}
       accessibilityRole={selecting ? "checkbox" : "button"}
@@ -299,6 +340,6 @@ export function CardTile({
           </FadesUnderNext>
         </View>
       )}
-    </Press>
+    </TilePress>
   );
 }

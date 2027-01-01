@@ -65,6 +65,49 @@ for (const overlay of [true, "compact"] as const) {
   });
 }
 
+test("a short drag inside an Orbit tile does not replace playback even when only the lift moves", () => {
+  let plays = 0;
+  let menus = 0;
+  let view: ReturnType<typeof create> | undefined;
+  act(() => {
+    view = create(
+      createElement(SongCard, {
+        title: "Song",
+        artist: "Artist",
+        overlay: true,
+        cancelOnDrag: true,
+        onPress: () => plays++,
+        onLongPress: () => menus++,
+      }),
+    );
+  });
+  try {
+    const tile = view!.root.findByType("Press" as never).props;
+    const at = (pageX: number) => ({ nativeEvent: { pageX, pageY: 400 } });
+    tile.onTouchStart?.(at(310));
+    tile.onPress(at(293));
+    assert.equal(plays, 0);
+    // A drag that turns back before the lift is still a drag.
+    tile.onTouchStart?.(at(310));
+    tile.onTouchMove?.(at(293));
+    tile.onPress(at(310));
+    assert.equal(plays, 0);
+    tile.onTouchStart?.(at(310));
+    tile.onPress(at(307));
+    assert.equal(plays, 1);
+    tile.onTouchEnd();
+    tile.onTouchStart(at(310));
+    tile.onLongPress(at(310));
+    tile.onTouchEnd();
+    assert.equal(menus, 1);
+    // Accessibility can activate the card without a touch.
+    tile.onPress();
+    assert.equal(plays, 2);
+  } finally {
+    act(() => view?.unmount());
+  }
+});
+
 test("recent shortcuts and ordinary shelves both show the song title with its artist beneath", () => {
   for (const shortcut of [true, false]) {
     let view: ReturnType<typeof create> | undefined;

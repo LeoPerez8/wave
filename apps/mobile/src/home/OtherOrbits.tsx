@@ -427,6 +427,7 @@ const OrbitSongs = memo(
               // A summary can name one recording twice: each place fades to its next song.
               <Crossfade key={index} opaque swapKey={song.recordingKey}>
                 <SongCard
+                  cancelOnDrag
                   title={song.title}
                   artist={song.credit}
                   artworkUri={orbitSongCover(song, covers.get(song.recordingKey) ?? {})}
