@@ -24,6 +24,7 @@ test("the page in place is told by its own id, which it keeps from beside to in 
   const at = (page: number, [before, current, after]: readonly (string | undefined)[]) =>
     createElement(LiquidDrag, {
       page,
+      slot: page,
       before: before && text(before),
       after: after && text(after),
       children: text(current!),

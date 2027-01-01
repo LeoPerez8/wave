@@ -10,6 +10,8 @@ export interface DragProps {
   /** The page a finger last dragged: once [page] is another, the drag is over. */
   dragged: SharedValue<number>;
   page: number;
+  /** React slots move only on a completed slide. A tap replaces the person within its slot. */
+  slot: number;
   /** The pages on each side, mounted and unseen until a drag draws one. */
   before: ReactNode;
   after: ReactNode;
