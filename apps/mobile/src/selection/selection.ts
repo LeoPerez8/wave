@@ -91,14 +91,24 @@ export const startSelection = <T>(
   source: SelectionSource<T>,
   key: string,
   place: SelectionPlace = "screen",
-): void =>
-  state.set({
+): void => {
+  const selection = selectionOf([key]);
+  const next: SelectionState = {
     owner,
     place,
-    selection: selectionOf([key]),
+    selection,
     source: source as unknown as SelectionSource<unknown>,
     dragging: false,
-  });
+  };
+  // A menu can name a copy that disappeared or became unavailable. Share the
+  // eligibility read with the bar, even when this order has been selected before.
+  if (source.selected) {
+    const checked = source.selected(selection);
+    if (checked.length === 0) return;
+    targets.set(next, source.target(checked));
+  }
+  state.set(next);
+};
 
 /** The checked keys now (empty outside selection mode). */
 export const currentSelection = (): Selection<string> => state.get().selection;

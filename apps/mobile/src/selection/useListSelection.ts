@@ -1,5 +1,5 @@
 import { isSelected, withSelectedKept, type Selection } from "@wave/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { addScreenBackHandler } from "@/overlay/back";
 import type { ActionItems } from "@/playback/actionTargets";
@@ -114,11 +114,20 @@ export function useListSelection<T>({
     });
   }, [owner, selecting]);
 
+  // A menu can outlive the render that opened it. Read the committed list when Select runs.
+  const committed = useRef<SelectionSource<T> | null>(null);
+  useLayoutEffect(() => {
+    committed.current = source;
+    return () => {
+      committed.current = null;
+    };
+  }, [source]);
   const start = useCallback(
     (item: T) => {
-      startSelection(owner, source, keyOf(item), place);
+      const current = committed.current;
+      if (current !== null) startSelection(owner, current, keyOf(item), place);
     },
-    [owner, source, keyOf, place],
+    [owner, keyOf, place],
   );
   const toggle = useCallback((item: T) => toggleInSelection(keyOf(item)), [keyOf]);
   const end = useCallback(() => endSelectionOf(owner), [owner]);
