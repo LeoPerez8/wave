@@ -96,23 +96,25 @@ const [{ useLegendListRef }] = await loadWithStubs<[typeof import("./legendListR
   },
 );
 
-for (const change of ["stable", "append", "reorder", "remove", "toggle", "epoch"]) {
+for (const change of ["stable", "append", "reorder", "remove", "toggle", "epoch", "truncate"]) {
   for (const indexed of [false, true]) {
     for (const [from, to, offset] of [
       [56, 89, 5607],
       [89, 56, 8930],
     ] as const) {
-      test(`${change} during text resize from ${from} to ${to} aligns the first visible song once (${indexed ? "indexed" : "filtered"})`, async () => {
+      test(`${change} during text resize from ${from} to ${to} respects the visible range (${indexed ? "indexed" : "filtered"})`, async () => {
         const ref = createRef<LegendListRef>();
         const original = Array.from({ length: 512 }, (_, i) => i + 1);
         const updated =
-          change === "append"
-            ? [...original, 513]
-            : change === "reorder"
-              ? original.toReversed()
-              : change === "remove"
-                ? original.slice(1)
-                : original;
+          change === "truncate"
+            ? original.slice(0, 30)
+            : change === "append"
+              ? [...original, 513]
+              : change === "reorder"
+                ? original.toReversed()
+                : change === "remove"
+                  ? original.slice(1)
+                  : original;
         const turned = (key: string) => key + "~";
         const Parent = ({ height }: { height: number }) => {
           const list = useLegendListRef(ref);
@@ -177,6 +179,31 @@ for (const change of ["stable", "append", "reorder", "remove", "toggle", "epoch"
           screen.fontScale = to / 56;
           laidOut.row = to;
           act(() => tree.update(createElement(Parent, { height: to })));
+          if (change === "truncate") {
+            await act(() => new Promise<void>((done) => setTimeout(done, 100)));
+            const scroll = tree.root.find(({ type }) => String(type) === "scroll");
+            act(() =>
+              scroll.props["onScrollBeginDrag"]({
+                nativeEvent: { contentOffset: { x: 0, y: updated.length * to - 800 } },
+              }),
+            );
+            act(() =>
+              scroll.props["onScroll"]({
+                nativeEvent: {
+                  contentOffset: { x: 0, y: 3 * to + 1 },
+                  contentSize: { width: 400, height: updated.length * to },
+                  layoutMeasurement: { width: 400, height: 800 },
+                },
+              }),
+            );
+            assert.equal(ref.current!.getState().start, 3);
+            // Legend List retries an absent index for 800 ms before scrolling anyway.
+            await act(() => new Promise<void>((done) => setTimeout(done, 830)));
+            assert.equal(ref.current!.getState().start, 3);
+            assert.equal(marker(), before);
+            assert.deepEqual(requests, []);
+            return;
+          }
           assert.equal(ref.current!.getState().start, 100);
           await act(() => new Promise<void>((done) => setTimeout(done, 60)));
           assert.equal(ref.current!.getState().start, 100);

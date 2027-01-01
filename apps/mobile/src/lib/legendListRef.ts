@@ -29,11 +29,16 @@ export const useLegendListRef = (outer?: Ref<LegendListRef>): RefObject<LegendLi
     () => {
       const saved = anchor.current;
       anchor.current = null;
-      const first =
-        saved && saved.list === list.current ? saved.first : (list.current?.getState().start ?? 0);
-      list.current?.clearCaches();
+      const current = list.current;
+      if (!current) return;
+      const first = saved?.list === current ? saved.first : current.getState().start;
+      current.clearCaches();
       // The first row in sight at index 0 means the list's head shows: the offset holds as it is.
-      if (first > 0) void list.current?.scrollToIndex({ index: first, animated: false });
+      // A refresh can remove the anchor. Asking for a missing row queues a late
+      // scroll that overrides the next drag.
+      if (first > 0 && first < current.getState().data.length) {
+        void current.scrollToIndex({ index: first, animated: false });
+      }
     },
     () => {
       // Layout cleanup runs before child layout effects. A simultaneous data refresh
