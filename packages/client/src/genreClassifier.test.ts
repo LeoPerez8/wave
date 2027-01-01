@@ -39,6 +39,7 @@ import {
   pendingGenreTracks,
   recordingOfCopy,
   trackGenreCopy,
+  trackGenreDecision,
   trackGenreTag,
   videoGenreCopy,
 } from "./db/genreClassifications.ts";
@@ -50,6 +51,8 @@ import {
   migrateTestDatabase,
   openTestDatabase,
   reopenTestDatabase,
+  traceQueries,
+  traceQueriesAsync,
   type TestDatabase,
 } from "./db/testDatabase.ts";
 import { deleteTracksById, selectPlayableSongIds } from "./db/tracks.ts";
@@ -211,7 +214,76 @@ describe("createGenreHostQueues", () => {
   });
 });
 
+test("a tagged save reads the current tag once and distinguishes a cleared tag from deletion", async () => {
+  const db = await openTestDatabase();
+  const id = addTrack(db, { title: "Night Drive", artist: "Aurora Lane", genre: "Rock" });
+  const decision = {
+    recording: genreRecordingKey(recordingOf("Night Drive"))!,
+    rules: VERSION,
+    beside: null,
+    offer: "Grunge",
+  };
+  const save = () => keepTaggedTrackDecision(db, id, decision);
+  const { result, queries } = traceQueries(db, save);
+  assert.equal(result, true);
+  assert.equal(trackGenreDecision(db, id)?.own, "Rock");
+  assert.equal(save(), false);
+  const tags = JSON.stringify(["Rock", "Metal"]);
+  db.run(sql`UPDATE tracks SET genres = ${tags} WHERE id = ${id}`);
+  assert.equal(save(), true);
+  assert.equal(trackGenreDecision(db, id)?.own, tags);
+  db.run(sql`UPDATE tracks SET genre_id = NULL, genres = NULL WHERE id = ${id}`);
+  assert.equal(save(), true);
+  assert.equal(trackGenreDecision(db, id)?.own, null);
+  deleteTracksById(db, [id]);
+  assert.equal(save(), false);
+  assert.equal(trackGenreDecision(db, id), null);
+  assert.equal(queries.filter(({ sql }) => /\bfrom\s+"?tracks\b/i.test(sql)).length, 1);
+});
+
 describe("createGenreClassifier", () => {
+  for (const offline of [false, true]) {
+    test(
+      "reads answers once before and once after " + (offline ? "a failure" : "a reply"),
+      async () => {
+        const db = await openTestDatabase();
+        const recording = recordingOf("Night Drive");
+        const key = genreRecordingKey(recording)!;
+        const copy = videoGenreCopy("night");
+        const batch = genreBatch(db);
+        const deezer = fakeDeezer(["Rock"], offline);
+        const classifier = createGenreClassifier({
+          db,
+          sources: [deezer.source],
+          queues: queues(),
+          // Another lookup supplied evidence while this one was offline.
+          failed: () =>
+            keepGenreAnswer(db, key, {
+              source: "deezer",
+              version: DEEZER_GENRE_SOURCE.version,
+              checkedAt: 1,
+              finding: { albumId: 1, albumGenres: ["Jazz"], artistAlbumGenres: [] },
+            }),
+        });
+        const { result, queries } = await traceQueriesAsync(db, () =>
+          classifier.classify({ copy, recording }, batch),
+        );
+        assert.deepEqual(deezer.asked, ["Night Drive"]);
+        assert.equal(result.outcome, "provisional");
+        const stored = genreClassification(db, key);
+        assert.deepEqual(stored?.genres, [offline ? "Jazz" : "Rock"]);
+        assert.equal(batch.incomplete.has(copy), offline);
+        assert.equal(stored?.rules === VERSION, !offline);
+        assert.deepEqual([...batch.edited], [copy]);
+        const reads = queries.filter(
+          ({ sql }) =>
+            /\bfrom\s+"?genre_source_answers\b/i.test(sql) && /\brecording"?\s*=/i.test(sql),
+        );
+        assert.equal(reads.length, 2);
+      },
+    );
+  }
+
   test("a song without a genre gets a stored, provisional classification the Library doesn't show", async () => {
     const db = await openTestDatabase();
     const id = addTrack(db, { title: "Night Drive", artist: "Aurora Lane" });

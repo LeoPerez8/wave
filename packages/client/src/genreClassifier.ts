@@ -850,6 +850,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       );
       let incomplete = false;
       const tried = new Set<string>();
+      let step: GenreClassificationStep;
       // Asked again after each answer: it may prove who the artist is, or leave no more to ask.
       for (;;) {
         const input = known();
@@ -861,8 +862,12 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
             ? source.source
             : `${source.source} ${artist.catalogue} ${artist.id}`;
         };
-        const wanted = classifyGenre(input, versions).ask.find((it) => !tried.has(lookup(it)));
-        if (wanted === undefined) break;
+        const current = classifyGenre(input, versions);
+        const wanted = current.ask.find((it) => !tried.has(lookup(it)));
+        if (wanted === undefined) {
+          step = current;
+          break;
+        }
         tried.add(lookup(wanted));
         const source = sources.find((it) => it.source.source === wanted.source);
         const artist = artistOf(wanted);
@@ -902,7 +907,6 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
           await turn();
         }
       }
-      const step = classifyGenre(known(), versions);
       if (incomplete && options.beforeRequest && options.enabled?.() === false)
         return step.decision;
       if (incomplete) batch.incomplete.add(copy);
