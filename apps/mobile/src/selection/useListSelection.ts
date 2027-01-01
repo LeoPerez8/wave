@@ -75,9 +75,9 @@ export function useListSelection<T>({
   const selecting = selection !== null;
 
   const source = useMemo<SelectionSource<T>>(() => {
-    if (typeof items === "object" && "items" in items)
-      return { ...items, keyOf, target, selectAll };
-    const shown = typeof items === "function" ? items : () => items;
+    const rows = typeof items === "object" && "items" in items;
+    if (rows && lookup === undefined) return { ...items, keyOf, target, selectAll };
+    const shown = rows ? items.items : typeof items === "function" ? items : () => items;
     return {
       items:
         lookup === undefined
