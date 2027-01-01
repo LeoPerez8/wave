@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement, useEffect } from "react";
-import { act, create, type ReactTestRenderer } from "react-test-renderer";
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from "react-test-renderer";
 
 import type { EntryAdder, QueueState, UpNextMove } from "@wave/core";
 
@@ -45,6 +45,8 @@ interface Scope {
   props?: Record<string, Record<string, unknown>>;
   /** The options the last song menu opened with. */
   menu?: { onSelect?: () => void; playlistItem?: unknown };
+  /** The song it opened for. */
+  menuOf?: string;
   played?: string[];
   /** The rows removed. */
   removed?: string[];
@@ -254,7 +256,7 @@ const [
     `),
   "@/playback/ActionsMenu": stubModule(`
       const scope = ${shared};
-      export const openQueuedSongActions = (trackId, options) => { scope.menu = options; };
+      export const openQueuedSongActions = (trackId, options) => { scope.menu = options; scope.menuOf = trackId; };
     `),
   "@/overlay/back": stubModule(`export const addScreenBackHandler = () => () => {};`),
   "@/chrome/chrome": stubModule(`export const chrome = { selectionBar: 64, gap: 8 };`),
@@ -316,7 +318,10 @@ const [
   "@/catalog/Hairline": stubModule(nothing("Hairline")),
   "@/catalog/Skeletons": stubModule('export const TrackSkeletons = "skeletons";'),
   "@/components/RecommendationsFailed": stubModule(nothing("RecommendationsFailed")),
-  "@/components/IconButton": stubModule(nothing("IconButton")),
+  "@/components/IconButton": stubModule(`
+      import { createElement } from ${react};
+      export const IconButton = (props) => createElement("iconButton", props);
+    `),
   "@/components/TextButton": stubModule(`
       import { createElement } from ${react};
       export const TextButton = (props) => createElement("textButton", props);
@@ -512,7 +517,10 @@ test("a position change re-renders only the Queue rows whose state changed (#144
     };
     await act(() => drag.begin("k5", 3, 0));
     const rowView = row.findByType("view" as never);
-    const [, style] = rowView.props.style as [unknown, { transform: { translateY: number }[] }];
+    const [[, style]] = rowView.props.style as [
+      [unknown, { transform: { translateY: number }[] }],
+      unknown,
+    ];
     assert.equal(style.transform[0]!.translateY, 0, "the row's place followed the queue");
   } finally {
     await act(() => renderer?.unmount());
@@ -1267,10 +1275,10 @@ test("Queue rows, their list slots and where it opens share one height at font s
       (node) =>
         typeof node.type === "string" &&
         Array.isArray(node.props.style) &&
-        node.props.style[0]?.opacity === 1,
+        node.props.style[0]?.[0]?.opacity === 1,
     );
     assert.equal(drawn.length, 6, "one box for each Up Next row");
-    for (const row of drawn) assert.equal(row.props.style[0].height, 100);
+    for (const row of drawn) assert.equal(row.props.style[0][0].height, 100);
   } finally {
     delete phone.waveFontScale;
     await act(() => renderer?.unmount());
@@ -2002,12 +2010,42 @@ test("a Queue put away as it is shuffled drops the picture and is free (#3358)",
   }
 });
 
+/** The row that shows [key] now, and its X: each stays the same view as its cell changes song. */
+const cellOf = (renderer: ReactTestRenderer, key: string) => {
+  const [row] = renderer.root.findAll(
+    (node) => typeof node.type === "function" && node.props["rowKey"] === key,
+  );
+  const [x] = row!.findAll((node) => String(node.type) === "iconButton");
+  return { row: row!, x: x! };
+};
+/** A finger comes down on [part], the [th] on the list, or lifts from it. */
+const finger = (
+  renderer: ReactTestRenderer,
+  move: "down" | "up" | "taken",
+  part?: ReactTestInstance,
+  th = 1,
+) => {
+  const list = renderer.root.findAll(
+    (node) => String(node.type) === "view" && node.props["onTouchStartCapture"] !== undefined,
+  )[0]?.props;
+  const event = (touches: number) => ({
+    nativeEvent: { touches: Array.from({ length: touches }) },
+  });
+  if (move === "taken") return list?.["onTouchCancel"](event(0));
+  if (move === "up") return list?.["onTouchEnd"](event(th - 1));
+  list?.["onTouchStartCapture"](event(th));
+  if (part!.props["rowKey"] === undefined) part!.props["onTouchStart"]?.(event(th));
+  else part!.props["onTouched"]?.(part!.props["rowKey"]);
+};
+const pressRow = (row: ReactTestInstance, long = false) =>
+  row.props[long ? "onLongPress" : "onPress"](row.props["rowKey"]);
+
 /** Taps the list while it is held, [y] dp down it and [x] across its 360, the finger sliding [by]. */
 const tapHeld = (
   renderer: ReactTestRenderer,
   x: number,
   y: number,
-  { long = false, by = [] }: { long?: boolean; by?: readonly number[] } = {},
+  { long = false, by = [], lift }: { long?: boolean; by?: readonly number[]; lift?: number } = {},
 ) => {
   const [view] = renderer.root.findAll(
     (node) => String(node.type) === "press" && node.props["onLayout"] !== undefined,
@@ -2018,8 +2056,10 @@ const tapHeld = (
   view!.props["onTouchStart"](at(0));
   view!.props["onPressIn"]({ nativeEvent: { locationX: x, locationY: y } });
   for (const slid of by) view!.props["onTouchMove"](at(slid));
-  view!.props["onTouchEnd"](at(by.at(-1) ?? 0));
-  view!.props[long ? "onLongPress" : "onPress"]();
+  // As React Native calls them: a press before the touch's end.
+  const up = at(lift ?? by.at(-1) ?? 0);
+  view!.props[long ? "onLongPress" : "onPress"](up);
+  view!.props["onTouchEnd"]?.(up);
 };
 
 test("a tap while Next's rows come acts on the row the eye reads (#3358)", async () => {
@@ -2042,15 +2082,78 @@ test("a tap while Next's rows come acts on the row the eye reads (#3358)", async
     await pictured(true);
     assert.equal(drawnSongs()[0], "k3", "the list itself has the new rows");
     assert.deepEqual(taps(), k3, "over the new rows");
-    // A finger down on a row before it all began: the row may be another song's by now.
-    Object.assign(scope(), { played: [] });
-    (scope().props!["k4"]!["onPress"] as (key: string) => void)("k4");
-    assert.deepEqual(scope().played, []);
+    // A finger the list itself hears only now: the eye read another row there.
+    Object.assign(scope(), { played: [], removed: [] });
+    const { row: under, x } = cellOf(renderer, "k4");
+    finger(renderer, "down", under);
+    pressRow(under);
+    finger(renderer, "up");
+    finger(renderer, "down", x);
+    x.props["onPress"]();
+    finger(renderer, "up");
+    assert.deepEqual([scope().played, scope().removed], [[], []]);
     await drawAll();
     assert.deepEqual(taps(), k3, "as the fade begins");
     await faded();
     assert.deepEqual(free(renderer), [true, true]);
   } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("a press that began before the change acts on the row it began on (#3364)", async () => {
+  scope().recycles = true;
+  const renderer = await drawQueue(queueAt(1));
+  const did = () => {
+    const { played, removed, menuOf } = scope();
+    Object.assign(scope(), { played: [], removed: [], menuOf: undefined });
+    return { played, removed, menuOf };
+  };
+  const none = { played: [], removed: [], menuOf: undefined };
+  try {
+    did();
+    const { row, x } = cellOf(renderer, "k3");
+    for (const part of ["row", "x", "menu"] as const) {
+      await act(() => show(queueAt(1)));
+      await turned();
+      assert.equal(row.props["rowKey"], "k3");
+      finger(renderer, "down", part === "x" ? x : row);
+      // A second finger elsewhere changes nothing.
+      finger(renderer, "down", cellOf(renderer, "k6").row, 2);
+      finger(renderer, "up", undefined, 2);
+      await act(() =>
+        show(
+          queueAt(
+            1,
+            without("2").map((key) => `k${key}`),
+          ),
+        ),
+      );
+      await pictured(true);
+      assert.equal(row.props["rowKey"], "k4", "its view has the next song by now");
+      if (part === "x") x.props["onPress"]();
+      else pressRow(row, part === "menu");
+      finger(renderer, "up");
+      assert.deepEqual(did(), {
+        ...none,
+        ...{ row: { played: ["k3"] }, x: { removed: ["k3"] }, menu: { menuOf: "t3" } }[part],
+      });
+      // A screen reader has no finger down: it names the row it is on, whatever covers it.
+      pressRow(row);
+      x.props["onPress"]();
+      row.props["onExtraAction"]("k4", "remove");
+      row.props["onExtraAction"]("k4", "longpress");
+      assert.deepEqual(did(), { played: ["k4"], removed: ["k4", "k4"], menuOf: "t4" });
+      await drawAll();
+      await faded();
+    }
+    // A scroll took the finger: what comes next has a row of its own.
+    finger(renderer, "down", cellOf(renderer, "k6").row);
+    finger(renderer, "taken");
+    pressRow(row);
+    assert.deepEqual(did().played, ["k4"]);
+  } finally {
+    scope().recycles = false;
     await act(() => renderer.unmount());
   }
 });
@@ -2071,6 +2174,9 @@ test("a swipe while Next's rows come plays and removes nothing (#3364)", async (
       tapHeld(renderer, 290, second, { by });
       tapHeld(renderer, 100, second, { by, long: true });
     }
+    // Told only as it lifts.
+    tapHeld(renderer, 100, second, { lift: 100 });
+    tapHeld(renderer, 290, second, { lift: 100 });
     const { played, removed, menu } = scope();
     assert.deepEqual({ played, removed, menu }, { played: [], removed: [], menu: undefined });
     tapHeld(renderer, 100, second, { by: [2, 4] });

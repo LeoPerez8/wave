@@ -8,7 +8,7 @@ import { chromeReach } from "@/chrome/chromeReach";
 
 import { onceMounted, onFlightClock } from "./flightClock";
 import { COVERS_IN } from "./flightPath";
-import { measureRectNow, type Measurable } from "./measureRect";
+import { inWindow, measureRectNow, type Measurable } from "./measureRect";
 import { motionDuration } from "./motionDuration";
 
 /**
@@ -184,6 +184,8 @@ export interface Flight {
   readonly progress: SharedValue<number>;
   /** How far it had come as it turned round; 0 until it does. */
   readonly turned: SharedValue<number>;
+  /** How much of its copies shows: 1 until the page they fly home to closes under them. */
+  readonly shown: SharedValue<number>;
   /**
    * `waiting` for its destination, `loading` its copies, `flying`, or `resting` at its destination
    * with nothing drawn, able to fly home.
@@ -474,6 +476,14 @@ const takeOff = (key: string, leg: number, late: boolean): void => {
   });
 };
 
+/** Whether the lead of [plan] was in sight where it [last] was: past it there are only rows. */
+const leadInSight = ({ lead }: FlightPlan, last: ReadonlyMap<string, OverlayRect | undefined>) => {
+  if (lead === undefined) return true;
+  const rect = last.get(lead);
+  const { width, height } = Dimensions.get("window");
+  return rect !== undefined && inWindow(rect, width, height);
+};
+
 /** Whether every part of [plan] says itself where it goes: no other screen has to come for it. */
 const staysOnScreen = ({ parts }: FlightPlan): boolean =>
   Object.values(parts).every(({ to }) => to !== undefined);
@@ -515,6 +525,7 @@ export const startFlight = (key: string, plan: FlightPlan): void => {
     ms: motionDuration(plan.ms ?? MOTION_MS.artworkSwap),
     progress: makeMutable(0),
     turned: makeMutable(0),
+    shown: makeMutable(1),
     stage: "waiting",
     towards: "to",
     leg: ++legs,
@@ -677,6 +688,10 @@ export const leaveFlight = (key: string, pageStays: () => boolean = () => false)
       if (now.stage !== "resting" && !lands) endFlight(key);
       return;
     }
+    if (now.plan.opensPage && now.stage === "resting" && !leadInSight(now.plan, last)) {
+      endFlight(key);
+      return;
+    }
     put(key, {
       ...now,
       parts: mapParts(now, (part, name) => {
@@ -699,6 +714,35 @@ export const settleFlight = (key: string): void =>
 
 /** Takes its copies away at once and forgets it. */
 export const endFlight = (key: string): void => put(key, undefined);
+
+/** The flights on their way back from the page they opened. */
+const homebound = (): string[] =>
+  [...all].flatMap(([key, { plan, towards }]) =>
+    plan.opensPage && towards === "from" ? [key] : [],
+  );
+
+/** The screen they fly home to is gone from sight in the commit under way: so are they. */
+export const endFlightsHome = (): void => {
+  const keys = homebound();
+  queueMicrotask(() => keys.forEach(endFlight));
+};
+
+/** As long as Android takes to close a page (`PageLeave.kt`). */
+const PAGE_LEAVES_MS = 160;
+
+const fadeAway = (shown: SharedValue<number>, key: string): void => {
+  "worklet";
+  shown.set(
+    onFlightClock(0, PAGE_LEAVES_MS, Easing.inOut(Easing.quad), (finished) => {
+      if (finished) scheduleOnRN(endFlight, key);
+    }),
+  );
+};
+
+/** The page they fly home to is closing, and fades: they fade with it, still on their way. */
+export const fadeFlightsHome = (): void => {
+  for (const key of homebound()) scheduleOnUI(fadeAway, all.get(key)!.shown, key);
+};
 
 /** How an end of [name] shows now: itself, away while its copy flies, or fading in without one. */
 export const endLook = (

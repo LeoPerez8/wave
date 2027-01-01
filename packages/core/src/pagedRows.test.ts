@@ -93,6 +93,27 @@ describe("createPagedRows", () => {
     assert.equal(reads.length, 4);
   });
 
+  test("reads the first rows of an order about to come, and answers each one waited for", () => {
+    const { rows, reads, answer, shown } = setUp();
+    rows.setOrder(range(1, 1_000));
+    answer(0);
+    answer(1);
+    const ready: string[] = [];
+    rows.prepareOrder([5, 700, 701], 0, () => ready.push("found"));
+    assert.deepEqual(reads.at(-1)!.keys, [700, 701], "only what isn't held");
+    rows.prepareOrder(range(1, 1_000), 500, () => ready.push("whole"));
+    rows.prepare(801, () => ready.push("jump"));
+    assert.equal(ready.length, 0);
+    answer(2);
+    assert.deepEqual(ready, ["found"]);
+    rows.setOrder([5, 700, 701]);
+    assert.deepEqual(shown(0, 3), ["v1 5", "v1 700", "v1 701"]);
+    for (let index = 3; index < reads.length; index++) answer(index);
+    assert.deepEqual(ready.toSorted(), ["found", "jump", "whole"]);
+    rows.prepareOrder([5, 700], 0, () => ready.push("held"));
+    assert.equal(ready.at(-1), "held", "held, it is answered at once");
+  });
+
   test("a place whose rows can't be read is gone to all the same", () => {
     const { rows, reads } = setUp();
     rows.setOrder(range(1, 1_000));

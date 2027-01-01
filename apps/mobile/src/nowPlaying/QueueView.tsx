@@ -100,7 +100,9 @@ import { useCoveredOrder } from "@/motion/useCoveredOrder";
 import { listPicture } from "@/motion/listPicture";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { OrderRow } from "@/motion/OrderRow";
+import type { SeatOffset } from "@/motion/rowSeat";
 import { rowTransition } from "@/motion/rowTransition";
+import { SeatedRow } from "@/motion/SeatedRow";
 import { usePerfVisible, useRenderCount } from "@/perf/perf";
 import {
   clearAddedByYou,
@@ -131,6 +133,7 @@ import {
 import { magicOpeningStatus, type MagicOpeningStatus } from "@/playback/magicOpeningStatus";
 import { magicSession } from "@/playback/magicSessionStore";
 import { MagicOpeningLine, magicLineHeight } from "./MagicOpeningLine";
+import { holdNoSong } from "@/overlay/heldSong";
 import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
 import type { QueueTrack } from "@/playback/queueTracks";
@@ -271,7 +274,7 @@ type Heads = {
   readonly first: SharedValue<number>;
   readonly second: SharedValue<number | null>;
   /** How far a drag moves the second heading aside. */
-  readonly shift: SharedValue<number>;
+  readonly aside: SeatOffset;
   /** Residual travel of sticky headers, which Legend positions separately from its rows. */
   readonly travel: SharedValue<number>;
 };
@@ -280,14 +283,14 @@ type Heads = {
 type BarPlace = "first" | "second";
 
 /** Where the heading at [place] stands now, on the UI thread. */
-const placeOnList = (place: BarPlace, { scroll, first, second, shift }: Heads) => {
+const placeOnList = (place: BarPlace, { scroll, first, second, aside }: Heads) => {
   "worklet";
   return queueHead(place, {
     scroll: scroll.get(),
     height: BAR,
     first: first.get(),
     second: second.get(),
-    shift: shift.get(),
+    shift: aside.offset.get() - aside.rest.get(),
   });
 };
 
@@ -308,8 +311,9 @@ function BarGround({ place, ground }: { place: BarPlace; ground: Ground }) {
   const { colors, top, heads } = ground;
   const { height } = useWindowDimensions();
   const style = useAnimatedStyle(() => {
-    const { first, second, scroll, shift } = heads;
-    const start = place === "first" ? first.get() : (second.get() ?? 0) + shift.get();
+    const { first, second, scroll, aside } = heads;
+    const start =
+      place === "first" ? first.get() : (second.get() ?? 0) + aside.offset.get() - aside.rest.get();
     return {
       opacity: scroll.get() > start ? 1 : 0,
       transform: [{ translateY: -top.get() - placeOnList(place, heads).top }],
@@ -453,8 +457,13 @@ const rowActions = (strings: Catalogue) => {
 
 /** What a Queue row's keyed handlers act on: the entries on screen. */
 type QueueRowActions = {
+  /** A finger came down on the row, or on its X. */
+  readonly onTouched: (key: string) => void;
   readonly onPress: (key: string) => void;
   readonly onLongPress: (key: string) => void;
+  /** The X. */
+  readonly onRemove: (key: string) => void;
+  /** A screen reader's action. */
   readonly onAction: (key: string, name: string) => void;
 };
 
@@ -525,7 +534,7 @@ const UpNextRow = memo(function UpNextRow({
   useRenderCount("UpNextRow");
   const secondary = useThemeColor("secondary");
   const key = shown.rowKey;
-  const { pan, style } = useDraggedRow(drag, key, index);
+  const { pan, style, seat } = useDraggedRow(drag, key, index);
   const end = usePresence(key, !selecting);
   const buttons = useMemo(
     () => (
@@ -537,7 +546,8 @@ const UpNextRow = memo(function UpNextRow({
           size={grid.upNextCell}
           tone="secondary"
           label={strings.playbackText.removeValueFromUpNext(title)}
-          onPress={() => actions.onAction(key, "remove")}
+          onTouchStart={() => actions.onTouched(key)}
+          onPress={() => actions.onRemove(key)}
         />
         <GestureDetector gesture={pan}>
           <View
@@ -554,9 +564,10 @@ const UpNextRow = memo(function UpNextRow({
     [title, key, pan, secondary, strings, actions],
   );
   return (
-    <Animated.View style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
+    <SeatedRow seat={seat} style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
       <SongRow
         {...shown}
+        onTouched={actions.onTouched}
         onPress={actions.onPress}
         onLongPress={actions.onLongPress}
         // Either list selecting: no X, no grip, no screen-reader moves.
@@ -579,7 +590,7 @@ const UpNextRow = memo(function UpNextRow({
         addedByMore={adder?.more}
         reservesAddedBy={reservesAdder}
       />
-    </Animated.View>
+    </SeatedRow>
   );
 }, sameUpNextRow);
 
@@ -606,6 +617,7 @@ const HistoryRow = memo(function HistoryRow({
   return (
     <SongRow
       {...shown}
+      onTouched={actions.onTouched}
       onPress={actions.onPress}
       onLongPress={actions.onLongPress}
       // Either list selecting: no screen-reader moves.
@@ -1150,8 +1162,10 @@ const UpNextRows = memo(function UpNextRows({
     () => Array.from({ length: dragCount }, (_, index) => entries[index]!.key),
     [entries, dragCount],
   );
-  const { drag, rowDrag, headingOffset, liftedStyle, height, scroll, stickyScroll, scrollRef } =
+  const listRef = useLegendListRef();
+  const { drag, rowDrag, headingSeat, liftedStyle, height, scroll, stickyScroll, scrollRef } =
     useRowDrag({
+      list: listRef,
       keys,
       rowHeight,
       bottomInset: endInset,
@@ -1177,7 +1191,6 @@ const UpNextRows = memo(function UpNextRows({
   const changesPlainly = useRef((): boolean => false);
   /** Tells the row at a height of the list as it stands, as of the last commit. */
   const rowsNow = useRef((): ((y: number) => QueueRow | null) => () => null);
-  const listRef = useLegendListRef();
   const listView = useRef<ComponentRef<typeof View>>(null);
   useLayoutEffect(
     () =>
@@ -1201,7 +1214,9 @@ const UpNextRows = memo(function UpNextRows({
   useLayoutEffect(() => {
     onScreen.current = { entries, history, shown, listSelection, historySelection };
   });
-  const { actions, pressRow } = useMemo(() => {
+  /** The row the first finger down came on, null for none it could read; null with no finger down. */
+  const touched = useRef<{ readonly key: string | null } | null>(null);
+  const { actions, pressRow, openMenu } = useMemo(() => {
     const trackOf = (key: string) =>
       queueState.get().entries.find((entry) => entry.key === key)?.trackId ??
       onScreen.current.shown.entries.find((entry) => entry.key === key)?.trackId;
@@ -1238,14 +1253,28 @@ const UpNextRows = memo(function UpNextRows({
       const row = listOf(key);
       if (row?.list.selecting === true) row.list.toggle(row.entry);
     };
+    // A press is for the row the finger came down on: its view may show another song by now. With
+    // no finger down it is a screen reader's, which names its row.
+    const pressed = (key: string) => (touched.current === null ? key : touched.current.key);
     const actions: QueueRowActions = {
-      onPress: (key) => {
-        // The touch began before the picture stood: this row may have taken another song since.
-        if (!hold.covers()) pressRow(key);
+      onTouched: (key) => {
+        // Over a picture the eye reads another row there: the finger is on none.
+        touched.current ??= { key: hold.covers() ? null : key };
       },
-      onLongPress: openMenu,
+      onPress: (key) => {
+        const on = pressed(key);
+        if (on !== null) pressRow(on);
+      },
+      onLongPress: (key) => {
+        const on = pressed(key);
+        if (on !== key) holdNoSong();
+        if (on !== null) openMenu(on);
+      },
+      onRemove: (key) => {
+        const on = pressed(key);
+        if (on !== null && !anySelecting()) void removeQueueEntries([on]);
+      },
       onAction: (key, name) => {
-        if (hold.covers()) return;
         const index = onScreen.current.entries.findIndex((entry) => entry.key === key);
         if (name === "longpress") openMenu(key);
         else if (anySelecting()) return;
@@ -1256,8 +1285,11 @@ const UpNextRows = memo(function UpNextRows({
           void moveQueueEntry(upNextMove(queueState.get(), key, index + 1));
       },
     };
-    return { actions, pressRow };
+    return { actions, pressRow, openMenu };
   }, [hold]);
+  const onNoFinger = useCallback(() => {
+    touched.current = null;
+  }, []);
   // A tap while the list is held acts on the row the eye read as the finger went down (#3358).
   const heldRow = useRef<{ key: string; part: ReturnType<typeof queueRowPart> } | null>(null);
   const onHeldTouch = useCallback(
@@ -1278,8 +1310,8 @@ const UpNextRows = memo(function UpNextRows({
     else if (row?.part === "row") pressRow(row.key);
   }, [pressRow]);
   const onHeldLongPress = useCallback(() => {
-    if (heldRow.current?.part === "row") actions.onLongPress(heldRow.current.key);
-  }, [actions]);
+    if (heldRow.current?.part === "row") openMenu(heldRow.current.key);
+  }, [openMenu]);
   const [model] = useState(createSongListModel);
 
   // The sticky bar's slice of the sheet's ground, placed where the bar sits.
@@ -1414,8 +1446,8 @@ const UpNextRows = memo(function UpNextRows({
   ]);
 
   const heads = useMemo<Heads>(
-    () => ({ scroll, first: firstHead, second: secondHead, shift: headingOffset, travel }),
-    [scroll, firstHead, secondHead, headingOffset, travel],
+    () => ({ scroll, first: firstHead, second: secondHead, aside: headingSeat.ui, travel }),
+    [scroll, firstHead, secondHead, headingSeat, travel],
   );
   const barGround = useMemo<Ground>(
     () => ({ colors: ground, top: groundTop, heads }),
@@ -1468,6 +1500,7 @@ const UpNextRows = memo(function UpNextRows({
     void listRef.current?.scrollToOffset({ offset: openAt, animated: !reduceMotion });
   }, [listRef, openAt, reduceMotion]);
 
+  const { offset: headingOffset } = headingSeat.ui;
   const openingShift = useAnimatedStyle(() => ({
     transform: [{ translateY: headingOffset.get() }],
   }));
@@ -1507,7 +1540,11 @@ const UpNextRows = memo(function UpNextRows({
         );
       if (item.kind === "opening")
         return (
-          <Animated.View style={openingShift} exiting={motion ? leaveContent : undefined}>
+          <SeatedRow
+            seat={headingSeat}
+            style={openingShift}
+            exiting={motion ? leaveContent : undefined}
+          >
             <MagicOpeningLine
               key={`${item.status.sessionId}:${language}`}
               status={item.status}
@@ -1515,7 +1552,7 @@ const UpNextRows = memo(function UpNextRows({
               visible={item.visible}
               lines={statusLines}
             />
-          </Animated.View>
+          </SeatedRow>
         );
       if (item.kind === "requests")
         return (
@@ -1601,6 +1638,7 @@ const UpNextRows = memo(function UpNextRows({
       requests,
       requestsArriving,
       openingShift,
+      headingSeat,
       revealPicks,
       newKeys,
       batchAt,
@@ -1728,6 +1766,7 @@ const UpNextRows = memo(function UpNextRows({
         onTouch={onHeldTouch}
         onPress={onHeldPress}
         onLongPress={onHeldLongPress}
+        onNoFinger={onNoFinger}
       >
         <BarGroundContext value={barGround}>
           <AnimatedLegendList

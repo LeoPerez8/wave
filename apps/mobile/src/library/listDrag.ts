@@ -25,15 +25,15 @@ import Animated, {
   useReducedMotion,
   useScrollOffset,
   useSharedValue,
-  withTiming,
   type AnimatedRef,
   type SharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CELL, grid } from "@/catalog/grid";
 import { afterPaint } from "@/lib/afterPaint";
 import { handleHold } from "@/motion/handleHold";
+import { landRows, stepAside, useSeatOffset, type SeatLanding } from "@/motion/rowSeat";
 
 /**
  * Dragging an item of a list or a grid to a new place by its handle (a
@@ -77,6 +77,9 @@ export interface DragCells {
   readonly height: number;
 }
 
+/** One way a cell landed: how far its place moved. */
+type CellLanding = Pick<SeatLanding, "ui" | "by">;
+
 /** What a cell calls as its item is dragged. */
 export interface DragHandlers {
   readonly onDragBegin: (index: number) => void;
@@ -86,6 +89,8 @@ export interface DragHandlers {
    */
   readonly onDragMove: (dx: number, dy: number) => void;
   readonly onDrop: (canceled: boolean) => void;
+  /** Hears, from a layout effect, how far a drop moved the cell that was at an index. */
+  readonly onSeat: (was: number, across: CellLanding, down: CellLanding) => void;
 }
 
 export interface ListDrag {
@@ -103,6 +108,8 @@ export interface ListDrag {
   readonly onContentSizeChange: (width: number, height: number) => void;
   /** The layout of what sits above the items in the scroll view. */
   readonly onHeaderLayout: (event: LayoutChangeEvent) => void;
+  /** How many drops have moved an item: the cells learn from it that one brought their new places. */
+  readonly landings: number;
   /** The items to mount: the rows around the screen, and the dragged item's row. */
   readonly indices: readonly number[];
 }
@@ -309,16 +316,25 @@ export const useListDrag = ({
   );
   const target = useRef(-1);
   const resetAfterRender = useRef(false);
+  const [landings, setLandings] = useState(0);
+  const seated = useRef<SeatLanding[]>([]);
+  const dropped = useRef(-1);
 
   const endDrag = () => {
-    told.set(-1);
-    drag.active.set(-1);
-    drag.hover.set(-1);
-    drag.dragX.set(0);
-    drag.dragY.set(0);
+    const cells = seated.current;
+    seated.current = [];
+    scheduleOnUI(() => {
+      "worklet";
+      landRows(cells, { duration: reduceMotion ? 0 : SHIFT_MS });
+      told.set(-1);
+      active.set(-1);
+      hover.set(-1);
+      dragX.set(0);
+      dragY.set(0);
+    });
   };
 
-  // Items drop into place in the same frame the new order renders.
+  // The cells took their new places in this render, each drawn where it stood (`useDragCell`).
   useLayoutEffect(() => {
     if (!resetAfterRender.current) return;
     resetAfterRender.current = false;
@@ -341,6 +357,14 @@ export const useListDrag = ({
     return {
       onDragBegin: (index) => latest.current.onDragBegin(index),
       onDrop: (canceled) => latest.current.onDrop(canceled),
+      onSeat: (was, across, down) => {
+        // The dropped one takes its new place at once.
+        const land = (way: CellLanding): SeatLanding => ({
+          ...way,
+          carried: was === dropped.current ? way.by : null,
+        });
+        seated.current.push(land(across), land(down));
+      },
       onDragMove: (fingerX, fingerY) => {
         "worklet";
         const start = active.get();
@@ -403,10 +427,13 @@ export const useListDrag = ({
   const onDrop = (canceled: boolean) => {
     autoscroll.setActive(false);
     const moved = !canceled && from.current >= 0 && moveRef.current(from.current, target.current);
+    dropped.current = from.current;
     from.current = -1;
     target.current = -1;
-    if (moved) resetAfterRender.current = true;
-    else endDrag();
+    if (moved) {
+      resetAfterRender.current = true;
+      setLandings((count) => count + 1);
+    } else endDrag();
   };
 
   // This render's functions, which the handlers above call.
@@ -433,6 +460,7 @@ export const useListDrag = ({
       follow(drag.scroll.get());
     },
     indices,
+    landings,
     handlers,
   };
 };
@@ -441,7 +469,9 @@ export const useListDrag = ({
  * The item at [index] of a list using `useListDrag`: its cell's style (the
  * dragged item follows the finger, on [liftedColor] if given; the others step
  * aside, back or on one place, as it passes them) and its handle's gesture,
- * off while [enabled] is false.
+ * off while [enabled] is false. A drop that moved it ([landings] went on) changes its place and
+ * [back], how far it is drawn from that, in one render: the cell itself stays where it was, and its
+ * layout transition has nothing to slide.
  */
 export const useDragCell = ({
   drag,
@@ -449,13 +479,15 @@ export const useDragCell = ({
   cells,
   enabled,
   liftedColor,
-  handlers: { onDragBegin, onDragMove, onDrop },
+  landings,
+  handlers: { onDragBegin, onDragMove, onDrop, onSeat },
 }: {
   drag: DragState;
   index: number;
   cells: DragCells;
   enabled: boolean;
   liftedColor: string | undefined;
+  landings: number;
   handlers: DragHandlers;
 }) => {
   const {
@@ -472,9 +504,31 @@ export const useDragCell = ({
   } = drag;
   const { columns, width, height } = cells;
 
+  const [seat, setSeat] = useState({ index, landings, x: 0, y: 0 });
+  let back = seat;
+  if (seat.index !== index || seat.landings !== landings) {
+    const landed = seat.landings !== landings;
+    back = {
+      index,
+      landings,
+      x: seat.x + (landed ? ((index % columns) - (seat.index % columns)) * width : 0),
+      y:
+        seat.y +
+        (landed ? (Math.floor(index / columns) - Math.floor(seat.index / columns)) * height : 0),
+    };
+    setSeat(back);
+  }
+  const acrossSeat = useSeatOffset();
+  const downSeat = useSeatOffset();
+  const seated = useRef(back);
+  useLayoutEffect(() => {
+    const { index: was, x, y } = seated.current;
+    seated.current = back;
+    if (x === back.x && y === back.y) return;
+    onSeat(was, { ui: acrossSeat, by: back.x - x }, { ui: downSeat, by: back.y - y });
+  }, [back, acrossSeat, downSeat, onSeat]);
+
   // Other items make way for the dragged one.
-  const shiftX = useSharedValue(0);
-  const shiftY = useSharedValue(0);
   useAnimatedReaction(
     () => {
       const from = active.get();
@@ -483,12 +537,9 @@ export const useDragCell = ({
     },
     (next, previous) => {
       if (previous !== null && next.x === previous.x && next.y === previous.y) return;
-      const x = next.x * width;
-      const y = next.y * height;
-      // A drop lands at once: the list re-renders in the new order underneath.
-      const now = active.get() === -1 || reduceMotion;
-      shiftX.set(now ? x : withTiming(x, { duration: SHIFT_MS }));
-      shiftY.set(now ? y : withTiming(y, { duration: SHIFT_MS }));
+      const glide = reduceMotion ? undefined : { duration: SHIFT_MS };
+      stepAside(acrossSeat, next.x * width, glide);
+      stepAside(downSeat, next.y * height, glide);
     },
     [index, columns, width, height, reduceMotion],
   );
@@ -499,8 +550,10 @@ export const useDragCell = ({
       zIndex: dragged ? 1 : 0,
       backgroundColor: dragged && liftedColor !== undefined ? liftedColor : "transparent",
       transform: [
-        { translateX: dragged ? dragX.get() : shiftX.get() },
-        { translateY: dragged ? dragY.get() : shiftY.get() },
+        {
+          translateX: dragged ? acrossSeat.rest.get() + dragX.get() : acrossSeat.offset.get(),
+        },
+        { translateY: dragged ? downSeat.rest.get() + dragY.get() : downSeat.offset.get() },
       ],
     };
   });
@@ -534,5 +587,5 @@ export const useDragCell = ({
     },
   });
 
-  return { style, grip };
+  return { style, grip, back };
 };

@@ -35,9 +35,6 @@ class LiquidMixRecord : Record {
   @Field val periodMs: Double? = null
 }
 
-/** The page in place and one on each side. */
-private const val DRAGGED_PAGES = 3
-
 /**
  * The scroll view still owns paging, taps and accessibility. During a drag draw
  * its two page views at the same origin through the lens. For a replacement,
@@ -50,7 +47,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     get() {
       val betweenPages = interval > 0 && !atRest(scroll?.scrollX ?: 0, stride)
       // A crossfade's turn is long enough to be touched, and both covers act on the playing song.
-      return if (!subtle && turn == null && (progress < 1f || glide != null || betweenPages || drag != 0f)) PointerEvents.BOX_ONLY else PointerEvents.AUTO
+      return if (!subtle && turn == null && (progress < 1f || glide != null || betweenPages || beside != null)) PointerEvents.BOX_ONLY else PointerEvents.AUTO
     }
 
   var durationMs = 0
@@ -64,7 +61,7 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   private var sampleTime = 0L
   private var fromRight = false
   private var glide: LiquidGlide? = null
-  /** A finger drags between three children: the page in place is the second. */
+  /** A finger drags between the children, each found by its page ([liquidPageId]) and never by its place. */
   var direct = false
   var page = 0
     set(value) { if (field != value) { field = value; invalidate() } }
@@ -77,8 +74,16 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
     set(value) { if (field != value) { field = value; invalidate() } }
   var dragFocus = .5f
     set(value) { if (field != value) { field = value; invalidate() } }
-  /** None once [page] has moved on, which arrives with the page itself. */
-  private val drag get() = if (direct && dragPage == page && childCount == DRAGGED_PAGES) dragAmount else 0f
+  private val inPlace get() = if (direct) childByNativeId(this, liquidPageId(page)) else null
+  /**
+   * The page a finger is bringing. One with nothing in it is never shown: the page in place stays
+   * whole, and takes the touches.
+   */
+  private val beside: View?
+    get() = if (!direct) null
+      else liquidBeside(page, dragPage, dragAmount)
+        ?.let { childByNativeId(this, liquidPageId(it)) }
+        ?.takeIf { it.width > 0 && it.height > 0 }
   private val first = RenderNode("Wave outgoing")
   private val second = RenderNode("Wave incoming")
   private var outgoingPoster: View? = null
@@ -410,22 +415,23 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
 
   override fun dispatchDraw(canvas: Canvas) {
     if (canvas.isHardwareAccelerated && width > 0 && height > 0 && ValueAnimator.areAnimatorsEnabled()) {
-      val moved = drag
-      if (moved != 0f) {
-        val axis = if (moved < 0f) "right" else "left"
-        drawPair(canvas, getChildAt(1), getChildAt(if (moved < 0f) 0 else 2), abs(moved), axis, dragFocus, dragSpeed)
+      val from = inPlace?.takeIf { it.width > 0 }
+      val to = beside
+      if (from != null && to != null) {
+        drawPair(canvas, from, to, abs(dragAmount), if (dragAmount < 0f) "right" else "left", dragFocus, dragSpeed)
         return
       }
       if (interval > 0 && drawPager(canvas)) return
-      if (interval == 0.0 && childCount == 2 && progress < 1f) {
+      if (!direct && interval == 0.0 && childCount == 2 && progress < 1f) {
         drawPair(canvas, getChildAt(0), getChildAt(1), progress, direction, .5f)
         return
       }
     }
     glide = null
     releasePages()
-    if (direct) getChildAt(1)?.let { drawChild(canvas, it, drawingTime) }
-    else if (interval == 0.0 && childCount == 2) drawChild(canvas, getChildAt(1), drawingTime)
+    val resting = inPlace
+    if (resting != null) drawChild(canvas, resting, drawingTime)
+    else if (!direct && interval == 0.0 && childCount == 2) drawChild(canvas, getChildAt(1), drawingTime)
     else super.dispatchDraw(canvas)
   }
 
@@ -479,7 +485,10 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   }
 
   private fun drawPair(canvas: Canvas, a: View, b: View, fraction: Float, axis: String, focus: Float, velocity: Float = speed) {
-    if (a.width <= 0 || b.width <= 0) return
+    if (a.width <= 0 || b.width <= 0) {
+      (if (b.width > 0) b else a).draw(canvas)
+      return
+    }
     val amount = fraction.coerceIn(0f, 1f)
     if (amount == 0f || amount == 1f) {
       (if (amount == 0f) a else b).draw(canvas)

@@ -40,10 +40,15 @@ export const [{ LegendList }, { AnimatedLegendList }] = await loadWithStubs<
     export default { View: Cell, ScrollView, createAnimatedComponent: component => component };
   `),
   "react-native": stubModule(`
-  import { createElement, useImperativeHandle } from ${react};
+  import { createElement, useImperativeHandle, useLayoutEffect, useReducer } from ${react};
   class Value {
+    followers = new Set();
     constructor(value) { this.value = value; }
-    setValue(value) { this.value = value; globalThis.__heights.push(value); }
+    setValue(value) {
+      this.value = value;
+      globalThis.__heights.push(value);
+      for (const follow of this.followers) follow();
+    }
     interpolate() { return this; }
   }
   const View = ({ ref, ...props }) => {
@@ -64,10 +69,21 @@ export const [{ LegendList }, { AnimatedLegendList }] = await loadWithStubs<
     }), []);
     return createElement("scroll", props);
   };
+  // On Fabric a value set in JS reaches its view as React draws that view again.
+  const AnimatedView = props => {
+    const [, follow] = useReducer(count => count + 1, 0);
+    const style = Object.assign({}, ...[props.style].flat(9).filter(Boolean));
+    const height = style.height instanceof Value ? style.height : undefined;
+    useLayoutEffect(() => {
+      height?.followers.add(follow);
+      return () => void height?.followers.delete(follow);
+    }, [height]);
+    return createElement(View, height === undefined ? props : { ...props, style: { ...style, height: height.value } });
+  };
   export { View, ScrollView };
   export const Text = "text", RefreshControl = "refresh";
   export const Animated = {
-    Value, View, ScrollView, event: () => () => {}, createAnimatedComponent: component => component,
+    Value, View: AnimatedView, ScrollView, event: () => () => {}, createAnimatedComponent: component => component,
   };
   export const Dimensions = { get: () => ({ width: 400, height: 800 }) };
   export const I18nManager = { isRTL: false };

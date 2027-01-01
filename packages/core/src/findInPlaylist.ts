@@ -236,14 +236,19 @@ export const createFindableList = <T>(
   }
   let build: Generator<void, PlaylistFinder> | null = null;
   let finder: PlaylistFinder | null = null;
+  /** The last query's answer: a list asks for it as it gets ready, then as it draws it. */
+  let last: { readonly query: string; readonly shown: ShownInPlaylist<T> } | null = null;
   const sharedBuild = (): Generator<void, PlaylistFinder> =>
     (build ??= playlistFinderSteps(songs, describe));
   return {
     show: (query) => {
       if (!hasFindQuery(query)) return whole;
+      if (last?.query === query) return last.shown;
       finder ??= finishFinder(sharedBuild());
       const found = finder.find(query);
-      return { found, ...foundInPlaylist(songs, found) };
+      const shown = { found, ...foundInPlaylist(songs, found) };
+      last = { query, shown };
+      return shown;
     },
     prepare: function* () {
       const building = sharedBuild();

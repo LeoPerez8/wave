@@ -1,5 +1,5 @@
 diff --git a/react-native.js b/react-native.js
-index b3c5a306b293f797a8b338adfca3060c0f6db22b..9c7f4a11519a1a8ca2a95cd3733c53ed0037f0d9 100644
+index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb3139189b7e9 100644
 --- a/react-native.js
 +++ b/react-native.js
 @@ -1545,6 +1545,7 @@ function doScrollTo(ctx, params) {
@@ -221,22 +221,33 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..9c7f4a11519a1a8ca2a95cd3733c53ed
        state.indexByKey.clear();
        state.idCache.length = 0;
        state.positions.length = 0;
-@@ -6773,6 +6837,13 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6773,6 +6837,24 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        start: state.startNoBuffer,
        startBuffered: state.startBuffered
      }),
-+    // Wave: until a second after the last call, the time a jump has to show, the rows' cells have no
++    // Wave: until [ms] after the last call, a second for a jump to show, the rows' cells have no
 +    // transition. Reanimated keeps back each cell with one until the UI thread has answered for it,
 +    // while Android already shows the place the list jumped to: it stood empty (#3358).
-+    holdItemTransitions: () => {
++    holdItemTransitions: (ms = 1e3) => {
 +      set$(ctx, "holdsItemTransitions", true);
-+      state.scheduledWork.timeout(() => set$(ctx, "holdsItemTransitions", false), 1e3, "holdItemTransitions");
++      state.scheduledWork.timeout(() => set$(ctx, "holdsItemTransitions", false), ms, "holdItemTransitions");
++    },
++    // Wave: goes to [offset] with the rows that have just changed, from a layout effect. Android moves
++    // its scroll with the view it keeps it steady on, in the mount that brings those rows; a scroll it
++    // is told of comes before or after them. False when this list can't, and nothing moved (#3358).
++    landAt: (offset) => {
++      const { data, size } = state.props.maintainVisibleContentPosition;
++      if (!data && !size || state.scrollingTo && state.scrollingTo.animated) return false;
++      requestAdjust(ctx, offset - state.scroll);
++      state.scrollPending = state.scroll;
++      if (state.triggerCalculateItemsInView) state.triggerCalculateItemsInView();
++      return true;
 +    },
      reportContentInset: (inset) => {
        const didChange = setContentInsetOverride(ctx, inset);
        updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
 diff --git a/react-native.mjs b/react-native.mjs
-index 40e87cda8c9bc79a889e5542f29af429a24b24d4..ebf292e97189575b7adacc5f239df516854ba53c 100644
+index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb9503c569 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
 @@ -1524,6 +1524,7 @@ function doScrollTo(ctx, params) {
@@ -458,16 +469,27 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..ebf292e97189575b7adacc5f239df516
        state.indexByKey.clear();
        state.idCache.length = 0;
        state.positions.length = 0;
-@@ -6752,6 +6816,13 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6752,6 +6816,24 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
        start: state.startNoBuffer,
        startBuffered: state.startBuffered
      }),
-+    // Wave: until a second after the last call, the time a jump has to show, the rows' cells have no
++    // Wave: until [ms] after the last call, a second for a jump to show, the rows' cells have no
 +    // transition. Reanimated keeps back each cell with one until the UI thread has answered for it,
 +    // while Android already shows the place the list jumped to: it stood empty (#3358).
-+    holdItemTransitions: () => {
++    holdItemTransitions: (ms = 1e3) => {
 +      set$(ctx, "holdsItemTransitions", true);
-+      state.scheduledWork.timeout(() => set$(ctx, "holdsItemTransitions", false), 1e3, "holdItemTransitions");
++      state.scheduledWork.timeout(() => set$(ctx, "holdsItemTransitions", false), ms, "holdItemTransitions");
++    },
++    // Wave: goes to [offset] with the rows that have just changed, from a layout effect. Android moves
++    // its scroll with the view it keeps it steady on, in the mount that brings those rows; a scroll it
++    // is told of comes before or after them. False when this list can't, and nothing moved (#3358).
++    landAt: (offset) => {
++      const { data, size } = state.props.maintainVisibleContentPosition;
++      if (!data && !size || state.scrollingTo && state.scrollingTo.animated) return false;
++      requestAdjust(ctx, offset - state.scroll);
++      state.scrollPending = state.scroll;
++      if (state.triggerCalculateItemsInView) state.triggerCalculateItemsInView();
++      return true;
 +    },
      reportContentInset: (inset) => {
        const didChange = setContentInsetOverride(ctx, inset);

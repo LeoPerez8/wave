@@ -137,11 +137,11 @@ const [{ OtherOrbitsSection }] = await loadWithStubs<[typeof import("./OtherOrbi
     "@/motion/LiquidDrag": stubModule(`
       import { createElement } from ${reactModule};
       const Page = (props) => createElement("page", props, props.children);
-      export const LiquidDrag = ({ before, after, children, page, ...props }) =>
+      export const LiquidDrag = ({ before, after, children, page, slot, ...props }) =>
         createElement("drag", { page, ...props }, [
-          createElement(Page, { key: page - 1 }, before),
-          createElement(Page, { key: page, inPlace: true }, children),
-          createElement(Page, { key: page + 1 }, after),
+          createElement(Page, { key: slot - 1 }, before),
+          createElement(Page, { key: slot, inPlace: true }, children),
+          createElement(Page, { key: slot + 1 }, after),
         ]);
     `),
     "react-native": stubModule(
@@ -993,12 +993,126 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   assert.deepEqual(selected(), ["Mine"]);
   assert.equal(shown().findAllByType("own-grid" as never).length, 1);
 
+  await quiet();
+  const mine = tree.root.findByType("own-grid" as never);
   act(() => pan().onUpdate({ translationX: -190, velocityX: -650, y: 82 }));
   swipe(-200);
   act(() => {
     harness.blur?.();
   });
+  assert.ok(
+    tree.root.findByType("own-grid" as never) === mine,
+    "leaving Home keeps the drawn grid",
+  );
+  assert.equal(surface().progress.get(), 0);
   finishDrag();
   assert.deepEqual(selected(), ["Mine"], "Home left mid-swipe stays where it was");
   assert.deepEqual(harness.queues, []);
+});
+
+test("a swipe lets go of its drag when the person changes under it, or no neighbour was drawn", async (t) => {
+  const original = harness.shown;
+  harness.shown = { carousels: [{ orbit: eva, line: null }], edit: [], invitation: false };
+  let tree!: ReturnType<typeof create>;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.shown = original;
+  });
+  await act(async () => {
+    tree = create(
+      createElement(OtherOrbitsSection, {
+        title: "Orbits",
+        selection: homeSelection(false).selection as never,
+        ownGrid: createElement("own-grid"),
+      }),
+    );
+  });
+  const pan = () => tree.root.findByType("gesture" as never).props.gesture;
+  const surface = () => tree.root.findByType("drag" as never).props;
+  const faces = () =>
+    tree.root
+      .findAllByType("Press" as never)
+      .filter((press) => press.props.accessibilityState !== undefined);
+  const chosen = () =>
+    faces().find((press) => press.props.accessibilityState.selected)?.props.accessibilityLabel;
+  const letGo = (translationX: number) =>
+    act(() => pan().onDeactivate({ translationX, velocityX: 0, canceled: false }));
+  const atRest = () => [surface().progress.get(), surface().target.get()];
+
+  // Swiped before the next grid had mounted: the person changes within the same slot.
+  pan().onUpdate({ translationX: -200, velocityX: 0, y: 85 });
+  letGo(-200);
+  assert.equal(chosen(), "Eva");
+  assert.notEqual(surface().dragged.get(), surface().page);
+  assert.deepEqual(atRest(), [0, 0], "nothing of the drag is left after the switch");
+
+  // Mine is tapped while a swipe settles.
+  await act(() => harness.free?.());
+  pan().onUpdate({ translationX: 200, velocityX: 0, y: 85 });
+  letGo(200);
+  act(() => faces()[0]!.props.onPress());
+  assert.equal(chosen(), "Mine");
+  // Return to Eva before her old completion gets a turn on JS.
+  act(() => faces()[1]!.props.onPress());
+  act(() =>
+    (globalThis as unknown as { __waveTimingDone: (ok: boolean) => void }).__waveTimingDone(true),
+  );
+  assert.equal(chosen(), "Eva", "the late completion cannot pick Mine again");
+  assert.notEqual(surface().dragged.get(), surface().page);
+  assert.deepEqual(atRest(), [0, 0]);
+});
+
+test("a quick second swipe never leaks into the fourth grid when it mounts later", async (t) => {
+  const original = harness.shown;
+  harness.shown = {
+    carousels: ["Eva", "Luz", "Rui"].map((name) => ({
+      orbit: { ...eva, name, accountId: name.toLowerCase() },
+      line: null,
+    })),
+    edit: [],
+    invitation: false,
+  };
+  let tree!: ReturnType<typeof create>;
+  t.after(() => {
+    act(() => tree?.unmount());
+    harness.shown = original;
+  });
+  await act(async () => {
+    tree = create(
+      createElement(OtherOrbitsSection, {
+        title: "Orbits",
+        selection: homeSelection(false).selection as never,
+        ownGrid: createElement("own-grid"),
+      }),
+    );
+  });
+  const pan = () => tree.root.findByType("gesture" as never).props.gesture;
+  const surface = () => tree.root.findByType("drag" as never).props;
+  const next = () => {
+    pan().onUpdate({ translationX: -160, velocityX: -700, y: 85 });
+    act(() => pan().onDeactivate({ translationX: -160, velocityX: -700, canceled: false }));
+  };
+  await act(() => harness.free?.());
+  next();
+  act(() =>
+    (globalThis as unknown as { __waveTimingDone: (ok: boolean) => void }).__waveTimingDone(true),
+  );
+  // The next grid isn't mounted yet. Delay the JS-to-UI reset until after React commits.
+  const progress = surface().progress;
+  const clear = progress.set;
+  t.mock.method(progress, "set", (n: number) => {
+    if (n !== 0) clear(n);
+  });
+  next();
+  await act(() => harness.free?.());
+  assert.equal(
+    tree.root.findByProps({ accessibilityLabel: "Luz" }).props.accessibilityState.selected,
+    true,
+  );
+  assert.ok(surface().children[2].props.children, "Rui now waits beside Luz");
+  assert.equal(
+    surface().dragged.get() === surface().page ? progress.get() : 0,
+    0,
+    "the resting grid must not show any part of Rui",
+  );
 });

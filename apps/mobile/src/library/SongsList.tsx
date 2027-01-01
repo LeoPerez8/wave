@@ -30,7 +30,13 @@ import { folderPhrase } from "./folderPhrase";
 import { useScanRoots, useScanStatus } from "./hooks";
 import type { SongOrder, SongRow } from "@wave/client";
 import { LibraryReadFeedback, LibraryReadNote, ReadList } from "./LibraryReadFeedback";
-import { songOrderQueryKey, usePagedSongs, useSongFindTexts, useSongOrder } from "./pagedSongs";
+import {
+  songOrderQueryKey,
+  usePagedSongs,
+  useSongFindTexts,
+  useSongPages,
+  useSongOrder,
+} from "./pagedSongs";
 import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { promptForMusicFolder } from "./promptForMusicFolder";
 import { songsWithIds } from "./sectionSongs";
@@ -140,6 +146,7 @@ function PagedSongList({
   const findTexts = useSongFindTexts(findWanted);
   const findTextsState = useLibraryQueryState("songFindTexts");
   const describe = useCallback((id: number) => findTexts?.get(id) ?? null, [findTexts]);
+  const pages = useSongPages();
   const find = useFindInLegendList(
     list,
     order.ids,
@@ -148,11 +155,12 @@ function PagedSongList({
     false,
     false,
     findTexts === null ? "notYet" : "inTurns",
+    pages.prepareOrder,
   );
   const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   if (!findWanted && find.wanted) setFindWanted(true);
   const { found, shown: shownIds } = find;
-  const { pages, version } = usePagedSongs(shownIds);
+  const version = usePagedSongs(pages, shownIds);
   useScreenContent(shownIds.length === 0 || pages.row(0) !== undefined || version > 0);
   const missing = useMemo(() => new Set(order.missing), [order]);
   const spine = useSpineEntries(order.spine, list, { prepare: pages.prepare });
@@ -260,8 +268,20 @@ function PagedSongList({
     </View>
   );
 
+  const findFailed = hasFindQuery(find.query) && findTexts === null && findTextsState === "error";
+
   return (
-    <FindFrame find={find} of="songs">
+    <FindFrame
+      find={find}
+      of="songs"
+      note={
+        <LibraryReadNote
+          queryKey="songFindTexts"
+          state={findFailed ? "error" : "ready"}
+          list="songMatches"
+        />
+      }
+    >
       <SongList
         {...listProps}
         {...findableSongListProps(find, spine, bottomInset, sort)}
@@ -283,9 +303,6 @@ function PagedSongList({
         ListHeaderComponent={
           <SpineHead spine={spine}>
             <FindHead find={find} header={header} of="songs" />
-            {hasFindQuery(find.query) && findTexts === null && findTextsState === "error" && (
-              <LibraryReadNote queryKey="songFindTexts" state="error" list="songMatches" />
-            )}
           </SpineHead>
         }
       />

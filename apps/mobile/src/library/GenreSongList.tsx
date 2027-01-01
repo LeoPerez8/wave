@@ -40,7 +40,7 @@ import {
   type SongRow,
   type SongSummary,
 } from "@wave/client";
-import { usePagedSongs } from "./pagedSongs";
+import { usePagedSongs, useSongPages } from "./pagedSongs";
 import { songIdKey, useRowsNearScreen } from "./pagedSongRows";
 import { appRuntime } from "./runtime";
 import { genreOpeningQuery } from "./genreOpening";
@@ -181,6 +181,7 @@ export function GenreSongList({
   const findTexts = useLibraryQuery(findWanted ? textsQuery : null, null);
   const findTextsState = useLibraryQueryState(textsQuery.key);
   const describe = useCallback((id: number) => findTexts?.get(id) ?? null, [findTexts]);
+  const pages = useSongPages();
   const find = useFindInLegendList(
     list,
     ids,
@@ -189,6 +190,7 @@ export function GenreSongList({
     false,
     false,
     whole !== null && findTexts !== null ? "inTurns" : "notYet",
+    pages.prepareOrder,
   );
   if (!findWanted && find.wanted) setFindWanted(true);
   const shownIds = find.shown;
@@ -206,7 +208,7 @@ export function GenreSongList({
     hasFindQuery(find.query) &&
     ((findTexts === null && findTextsState === "error") ||
       (whole === null && load !== null && orderFailed === load));
-  const { pages, version } = usePagedSongs(shownIds, opening?.songs ?? NO_SUMMARIES);
+  const version = usePagedSongs(pages, shownIds, opening?.songs ?? NO_SUMMARIES);
   const spine = useSpineEntries(whole?.spine ?? NO_SPINE, list, { prepare: pages.prepare });
 
   // Play, Shuffle and taps wait for the opening (a press on the known header)
@@ -343,7 +345,24 @@ export function GenreSongList({
   const source = useCallback((id: number) => songsListEntry(id, pages.rowOf(id)), [pages]);
 
   return (
-    <FindFrame find={find} of="genre">
+    <FindFrame
+      find={find}
+      of="genre"
+      note={
+        <LibraryReadNote
+          queryKey={textsQuery.key}
+          state={findFailed ? "error" : "ready"}
+          list="songMatches"
+          onRetry={() => {
+            if (findTextsState === "error") retryLibraryQuery(textsQuery.key);
+            if (whole === null) {
+              setOrderFailed(null);
+              readWhole();
+            }
+          }}
+        />
+      }
+    >
       <SongList
         {...listProps}
         {...findableSongListProps(find, spine, bottomInset, `${sort.key}:${sort.descending}`)}
@@ -373,20 +392,6 @@ export function GenreSongList({
                 />
               }
             />
-            {findFailed && (
-              <LibraryReadNote
-                queryKey={textsQuery.key}
-                state="error"
-                list="songMatches"
-                onRetry={() => {
-                  if (findTextsState === "error") retryLibraryQuery(textsQuery.key);
-                  if (whole === null) {
-                    setOrderFailed(null);
-                    readWhole();
-                  }
-                }}
-              />
-            )}
           </SpineHead>
         }
       />

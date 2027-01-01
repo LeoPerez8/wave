@@ -178,6 +178,12 @@ test("a card opened over the menu, or by another press, has no held song", () =>
   assert.equal(held.heldFor({ id, key: 8 }, "cover"), null);
 });
 
+test("a menu of another song than its row shows takes nothing from the row (#3364)", () => {
+  const id = hold();
+  held.holdNoSong();
+  assert.deepEqual(head(id)(), ["cover", "title", "line"]);
+});
+
 test("a head shows by itself when nothing flew", () => {
   const shown = head(hold());
   act(() => phone.fly(undefined));

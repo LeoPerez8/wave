@@ -1,6 +1,13 @@
 import { fullRadius, MOTION_MS, reorderShift, reorderTarget, reorderTravel } from "@wave/core";
 import * as Haptics from "expo-haptics";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { View } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
 import {
@@ -10,15 +17,14 @@ import {
   withTiming,
   type SharedValue,
 } from "react-native-reanimated";
-import { scheduleOnRN } from "react-native-worklets";
+import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { easeOutExpo } from "@/motion/easeOutExpo";
 import { CELL, grid } from "@/catalog/grid";
 import { handleHold } from "@/motion/handleHold";
 import { layoutDuration, timingConfig } from "@/motion/motionDuration";
+import { landRows, seatRow, stepAside, useRowSeat, type RowSeat } from "@/motion/rowSeat";
 import { useThemeColor } from "@/theme/useThemeColor";
-
-import { useResetAfterRender } from "./resetAfterRender";
 
 /**
  * Dragging a row of a list up or down by its handle (the arrangement editors),
@@ -60,6 +66,8 @@ export interface RowReorder<Id> {
   readonly held: SharedValue<number>;
   /** Reports a row's laid-out height. */
   readonly measure: (id: Id, height: number) => void;
+  /** Hands the list a mounted row's seat, for a drop to land it; returns the call that lets it go. */
+  readonly seat: (id: Id, seat: RowSeat) => () => void;
   readonly pickUp: (index: number) => void;
   readonly dragTo: (distance: number) => void;
   readonly drop: (canceled: boolean) => void;
@@ -71,13 +79,15 @@ type Dragging<Id> = {
   readonly to: number;
   readonly id: Id;
   readonly over: Id;
+  /** Every row's height as the drag picked up. */
+  readonly heights: readonly number[];
 };
 
 /**
  * The drag machinery of the rows [ids] (in list order): [move] takes a drop
  * that changes the order, as the dragged row's place and where it lands among
  * the rows as they are at the drop (a row that left meanwhile drops nothing);
- * the rows land in place in the frame the new order renders. [rowHeight] is a
+ * the rows land in place in the commit that renders the new order (`RowSeat`). [rowHeight] is a
  * row's height until it reports one. The callbacks read [ids] and [move] as
  * they last rendered, so they stay the same while the list changes under
  * them (a journal notice): rows' gestures aren't rebuilt, or swapped mid-drag.
@@ -114,17 +124,59 @@ export const useRowReorder = <Id,>({
     return id === undefined ? fallback : (heights.current.get(id) ?? fallback);
   }, []);
 
-  // Rows drop into place in the same frame the new order renders.
-  const resetAfterRender = useResetAfterRender(from, to, travel);
+  const seats = useRef(new Map<Id, RowSeat>());
+  const seat = useCallback((id: Id, row: RowSeat) => {
+    const rows = seats.current;
+    rows.set(id, row);
+    return () => {
+      if (rows.get(id) === row) rows.delete(id);
+    };
+  }, []);
+  // A drop, until the list has rendered after it: the dragged row, and how far it was carried.
+  const landing = useRef<{ readonly id: Id | null; readonly carried: number } | null>(null);
+  const before = useRef(ids);
+  useLayoutEffect(() => {
+    const was = before.current;
+    before.current = ids;
+    const drop = landing.current;
+    if (drop === null) return;
+    landing.current = null;
+    const topsOf = (order: readonly Id[]) => {
+      let top = 0;
+      return new Map(
+        order.map((id) => {
+          const at = top;
+          top += heightOf(id);
+          return [id, at];
+        }),
+      );
+    };
+    const old = topsOf(was);
+    const now = topsOf(ids);
+    const rows = Array.from(seats.current, ([id, row]) => {
+      const start = old.get(id);
+      const end = now.get(id);
+      const by = start === undefined || end === undefined ? 0 : end - start;
+      return seatRow(row, by, id === drop.id ? drop.carried : null);
+    });
+    scheduleOnUI(() => {
+      "worklet";
+      landRows(rows, glide(MOTION_MS.rowRemoval));
+      from.set(-1);
+      to.set(-1);
+      travel.set(0);
+    });
+  });
 
   const pickUp = useCallback(
     (index: number) => {
       const id = latest.current.ids[index];
       if (id === undefined) return;
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-      dragNow.current = { from: index, to: index, id, over: id };
+      const heights = latest.current.ids.map(heightOf);
+      dragNow.current = { from: index, to: index, id, over: id, heights };
       height.set(heightOf(id));
-      rowHeights.set(latest.current.ids.map(heightOf));
+      rowHeights.set(heights);
       to.set(index);
       from.set(index);
       setDragging(true);
@@ -149,20 +201,23 @@ export const useRowReorder = <Id,>({
     },
     [to, heightOf],
   );
-  const drop = useCallback(
-    (canceled: boolean) => {
-      const current = dragNow.current;
-      dragNow.current = null;
-      resetAfterRender();
-      setDragging(false);
-      if (current === null || canceled || current.over === current.id) return;
-      const { ids: rows, move: moveNow } = latest.current;
-      const start = rows.indexOf(current.id);
-      const end = rows.indexOf(current.over);
-      if (start !== -1 && end !== -1 && start !== end) moveNow(start, end);
-    },
-    [resetAfterRender],
-  );
+  const drop = useCallback((canceled: boolean) => {
+    const current = dragNow.current;
+    dragNow.current = null;
+    const stays = current === null || canceled || current.over === current.id;
+    landing.current = {
+      id: current?.id ?? null,
+      carried: stays
+        ? 0
+        : reorderTravel({ from: current.from, to: current.to, rowHeight: current.heights }),
+    };
+    setDragging(false);
+    if (stays) return;
+    const { ids: rows, move: moveNow } = latest.current;
+    const start = rows.indexOf(current.id);
+    const end = rows.indexOf(current.over);
+    if (start !== -1 && end !== -1 && start !== end) moveNow(start, end);
+  }, []);
 
   return useMemo(
     () => ({
@@ -175,11 +230,26 @@ export const useRowReorder = <Id,>({
       told,
       held,
       measure,
+      seat,
       pickUp,
       dragTo,
       drop,
     }),
-    [dragging, from, to, height, travel, rowHeights, told, held, measure, pickUp, dragTo, drop],
+    [
+      dragging,
+      from,
+      to,
+      height,
+      travel,
+      rowHeights,
+      told,
+      held,
+      measure,
+      seat,
+      pickUp,
+      dragTo,
+      drop,
+    ],
   );
 };
 
@@ -189,34 +259,38 @@ export const useRowReorder = <Id,>({
  * as it passes them), its hairline's, and its handle's gesture.
  */
 export const useReorderRow = <Id,>({
+  id,
   index,
-  reorder: { from, to, height, travel, rowHeights, told, held, pickUp, dragTo, drop },
+  reorder: { from, to, height, travel, rowHeights, told, held, seat, pickUp, dragTo, drop },
 }: {
+  id: Id;
   index: number;
   reorder: RowReorder<Id>;
 }) => {
   const fill = useThemeColor("fill");
 
-  const aside = useSharedValue(0);
+  const row = useRowSeat();
+  useLayoutEffect(() => seat(id, row), [seat, id, row]);
+  const { ui } = row;
+  const back = useSyncExternalStore(row.drawn.subscribe, row.drawn.get);
   useAnimatedReaction(
     () =>
       from.get() === -1 || from.get() === index
         ? null
         : reorderShift({ index, from: from.get(), to: to.get() }) * height.get(),
     (shift, before) => {
-      if (shift === before) return;
-      // A drop has landed: the new order already has every row in its place.
-      aside.set(shift === null ? 0 : withTiming(shift, glide(MOTION_MS.rowRemoval)));
+      // Null once a drop has landed: its rows have their seats (`landRows`).
+      if (shift === before || shift === null) return;
+      stepAside(ui, shift, glide(MOTION_MS.rowRemoval));
     },
   );
 
   const style = useAnimatedStyle(() => {
     const dragged = from.get() === index;
-    const shift = from.get() === -1 ? 0 : aside.get();
     return {
       zIndex: dragged ? 1 : 0,
       backgroundColor: dragged ? fill : "transparent",
-      transform: [{ translateY: dragged ? travel.get() : shift }],
+      transform: [{ translateY: dragged ? ui.rest.get() + travel.get() : ui.offset.get() }],
     };
   });
 
@@ -276,7 +350,7 @@ export const useReorderRow = <Id,>({
     ),
   );
 
-  return { style, underline, handle };
+  return { style: [style, { top: -back }], underline, handle };
 };
 
 /** The handle's three lines, as the 20dp menu icon draws them at stroke 1.5. */

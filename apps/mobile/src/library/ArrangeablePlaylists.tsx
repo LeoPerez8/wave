@@ -81,6 +81,8 @@ type CellProps = {
   renderPlaylist: Props["renderPlaylist"];
   renderListMenu: Props["renderListMenu"];
   handlers: DragHandlers;
+  /** How many drops have moved a playlist (`useListDrag`). */
+  landings: number;
   /** Newly opened pages don't animate their parked rows into view. */
   inSight: boolean;
   /** Made or imported with the list on screen: it fades in. */
@@ -107,6 +109,7 @@ const ArrangeableCell = memo(function ArrangeableCell({
   renderPlaylist,
   renderListMenu,
   handlers,
+  landings,
   inSight,
   fresh,
   reduced,
@@ -117,12 +120,17 @@ const ArrangeableCell = memo(function ArrangeableCell({
   const list = layout === "list";
   const { titleHeight } = look;
   const gripHeight = Math.max(GRIP_TARGET, titleHeight + CELL * 2);
-  const { style: cellStyle, grip } = useDragCell({
+  const {
+    style: cellStyle,
+    grip,
+    back,
+  } = useDragCell({
     drag,
     index,
     cells,
     enabled: arrangeable,
     liftedColor: look.lifted,
+    landings,
     handlers,
   });
   const content = (
@@ -178,9 +186,9 @@ const ArrangeableCell = memo(function ArrangeableCell({
       style={[
         {
           position: "absolute",
-          top: Math.floor(index / columns) * height,
-          left: column * width,
-          ...(cells.tile === undefined ? { right: 0 } : { width: cells.tile }),
+          top: Math.floor(index / columns) * height - back.y,
+          left: column * width - back.x,
+          ...(cells.tile === undefined ? { right: back.x } : { width: cells.tile }),
         },
         cellStyle,
       ]}
@@ -351,6 +359,7 @@ const PlaylistCells = memo(function PlaylistCells({
         renderPlaylist={renderPlaylist}
         renderListMenu={renderListMenu}
         handlers={listDrag.handlers}
+        landings={listDrag.landings}
         inSight={inSight}
         fresh={known.fresh.has(keyOf(playlist))}
         reduced={reduced}

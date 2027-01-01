@@ -117,7 +117,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         export const LayoutAnimationConfig=({children})=>children; export const useReducedMotion=()=>!!globalThis.playlistRenderTest.reduce; export const measure=()=>null,scrollTo=()=>{};
       `),
       "@/motion/handleHold": stubModule("export const handleHold={}"),
-      "react-native-worklets": stubModule("export const scheduleOnRN=()=>null"),
+      "react-native-worklets": stubModule(
+        "export const scheduleOnRN=()=>null,scheduleOnUI=()=>null",
+      ),
       "@/components/CompactTitle": stubModule(
         "export const CompactTitleHead=({children})=>children,useCompactTitleList=()=>null",
       ),
@@ -135,7 +137,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         export const useLocalisation=()=>({language:state.language, strings:state.catalogueOf(state.language)});
       `),
       "@/catalog/rowDrag": stubModule(
-        "export const useDraggedRow=()=>({}),useRowDrag=()=>({drag:globalThis.playlistRenderTest.drag??null,rowDrag:{rowHeight:48}})",
+        "export const useDraggedRow=()=>({seat:{drawn:{get:()=>0,subscribe:()=>()=>{}}}}),useRowDrag=()=>({drag:globalThis.playlistRenderTest.drag??null,rowDrag:{rowHeight:48}})",
       ),
       "@/chrome/chrome": stubModule("export const useChromeInset=()=>36"),
       "@/library/routes": stubModule(

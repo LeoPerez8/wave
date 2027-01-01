@@ -75,7 +75,7 @@ const [{ useListDrag }] = await loadWithStubs<[typeof import("./listDrag.ts")]>(
     `),
     "react-native-gesture-handler": stubModule(`export const usePanGesture = () => ({});`),
     "react-native-worklets": stubModule(
-      `export const scheduleOnRN = (fn, ...args) => fn(...args);`,
+      `export const scheduleOnRN = (fn, ...args) => fn(...args), scheduleOnUI = scheduleOnRN;`,
     ),
     "expo-haptics": stubModule(`
       export const selectionAsync = async () => {};

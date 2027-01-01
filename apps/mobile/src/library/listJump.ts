@@ -1,8 +1,8 @@
 /** What a list moved with its rows gives: the native scroll view it moves. */
-interface MovingList {
+export interface MovingList {
   readonly getNativeScrollRef: () => unknown;
-  /** Wave's patch: its rows take their places at once for a while, with no transition. */
-  readonly holdItemTransitions?: () => void;
+  /** Wave's patch: its rows take their places at once for [ms] (a second), with no transition. */
+  readonly holdItemTransitions?: (ms?: number) => void;
 }
 
 /** What a jump needs of a list: its own jump too. */
@@ -73,19 +73,25 @@ export const jumpWithRows = (list: JumpingList, index: number): void => {
 };
 
 /**
- * Takes [list] to [offset] in the commit that changed its rows, from a layout effect, so the rows
- * drawn are already those of the new place. It changed them through `holdRows`.
+ * Takes [list] to [offset] with the rows that have just changed, from a layout effect: what was on
+ * screen stays until Android shows the new rows there. It changed them through `holdRows`. False
+ * when the list can only be told to move, which Android does apart from its rows.
  */
 export const landWithRows = (
   list: MovingList & {
+    /** Wave's patch: moves the list in the mount that brings its rows; false when it can't. */
+    readonly landAt?: (offset: number) => boolean;
     readonly scrollToOffset: (to: { offset: number; animated: false }) => unknown;
   },
   offset: number,
-): void => {
-  const go = () => list.scrollToOffset({ offset, animated: false });
+): boolean => {
+  // First, so a jump still on its way gives this one its place.
   const move = startMove(list);
+  if (list.landAt?.(offset) === true) return true;
+  const go = () => list.scrollToOffset({ offset, animated: false });
   if (move === null) void go();
   else move(go);
+  return false;
 };
 
 /** Reads the rows round a place, then calls back: `prepare` of the pages a list is read in. */
