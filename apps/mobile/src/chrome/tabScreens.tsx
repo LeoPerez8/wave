@@ -103,16 +103,18 @@ registerPerfMeta("tabs", () => ({ screens: describeTabScreens(TAB_SCREENS) }), t
  */
 export const useStackScreenOptions = () => {
   const background = useThemeColor("background");
+  // Expo merges options shallowly. A fresh style would redraw every unchanged StackPage.
+  const contentStyle = useMemo(() => ({ backgroundColor: background }), [background]);
   const effects = usePhoneEffects();
   return useMemo(
     () =>
       ({ route }: { route: Parameters<typeof openedByFlight>[0] }) => ({
         headerShown: false,
-        contentStyle: { backgroundColor: background },
+        contentStyle,
         freezeOnBlur: TAB_SCREENS.freezeStacks,
         ...(openedByFlight(route) ? FADES_IN : stackTransition(effects)),
       }),
-    [background, effects],
+    [contentStyle, effects],
   );
 };
 
