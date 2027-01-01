@@ -249,6 +249,34 @@ test("a song that left the list goes with the order after", () => {
   assert.equal(rows.rowOf(1), undefined);
 });
 
+test("arrivals advance the snapshot even before subscription and after unsubscribe", () => {
+  const pages = createPagedRows<number, Row>({
+    keyOf: (row) => row.id,
+    read: (_, settle) => settle([{ id: 1, title: "read" }]),
+  });
+  const initial = pages.revision();
+  pages.setOrder([1]);
+  const loaded = pages.revision();
+  assert.ok(loaded > initial);
+  assert.equal(pages.row(0)?.title, "read");
+
+  const seen: number[] = [];
+  const stop = pages.subscribe(() => seen.push(pages.revision()));
+  pages.setOrder([1], [{ id: 1, title: "replacement" }]);
+  const replaced = pages.revision();
+  assert.ok(replaced > loaded);
+  assert.equal(pages.row(0)?.title, "replacement");
+  pages.setOrder([1]);
+  const reread = pages.revision();
+  assert.ok(reread > replaced);
+  assert.equal(pages.row(0)?.title, "read");
+  stop();
+  pages.setOrder([1], [{ id: 1, title: "last" }]);
+  assert.ok(pages.revision() > reread);
+  assert.deepEqual(seen, [replaced, reread]);
+  assert.equal(pages.stats().reads, 2);
+});
+
 test("a known first page becomes visible without waiting for another read", () => {
   const pages = createPagedRows<number, { id: number }>({
     keyOf: (row) => row.id,

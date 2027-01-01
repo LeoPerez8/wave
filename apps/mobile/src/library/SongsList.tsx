@@ -171,7 +171,7 @@ function PagedSongList({
   if (!findWanted && find.wanted) setFindWanted(true);
   const { found, shown: shownIds } = find;
   const version = usePagedSongs(pages, shownIds);
-  useScreenContent(shownIds.length === 0 || pages.row(0) !== undefined || version > 0);
+  useScreenContent(shownIds.length === 0 || firstSongLoaded(pages, shownIds[0], version));
   const missing = useMemo(() => new Set(order.missing), [order]);
   const spine = useSpineEntries(order.spine, list, { prepare: pages.prepare });
 
