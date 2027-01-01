@@ -44,6 +44,98 @@ export const selectionWithin = <K>(selection: Selection<K>, keys: Iterable<K>): 
   return left.length === selection.keys.size ? selection : selectionOf(left);
 };
 
+/**
+ * One immutable order, including rows that cannot be checked. Without reorder
+ * keys the first header or bar read gathers eligible rows and targets together.
+ * When the list already needs keys for reordering, find targets among those
+ * keys and let the header discover eligibility incrementally.
+ */
+export const selectableRows = <T, K>(
+  list: readonly T[],
+  keyOf: (item: T) => K,
+  checkable: (item: T) => boolean,
+  // Live keys omitted by the reader can keep a check, but provide no action target.
+  omitted?: readonly K[],
+) => {
+  let order: readonly K[] | undefined;
+  const eligible: T[] = [];
+  let cursor = 0;
+  // One more eligible row than checks proves All false, even with foreign
+  // checks. A drag advances this prefix at most once across the whole list.
+  const advance = (count: number, collect?: (item: T) => void) => {
+    while (cursor < list.length && eligible.length <= count) {
+      const item = list[cursor++]!;
+      if (!checkable(item)) continue;
+      eligible.push(item);
+      collect?.(item);
+    }
+  };
+  // Share the first pass between header and bar only while its selection lives.
+  let first: WeakMap<Selection<K>, readonly T[]> | undefined;
+  const items = (selection?: Selection<K>, missing?: Set<K>): readonly T[] => {
+    if (cursor === list.length) return eligible;
+    if (selection) {
+      const checked: T[] = [];
+      const collect = (item: T) => {
+        const key = keyOf(item);
+        missing?.delete(key);
+        if (selection.keys.has(key)) checked.push(item);
+      };
+      for (const item of eligible) collect(item);
+      advance(list.length, collect);
+      first = new WeakMap([[selection, checked]]);
+    } else advance(list.length);
+    return eligible;
+  };
+  return {
+    reorderKeys: (): readonly K[] => (order ??= list.map(keyOf)),
+    items: () => items(),
+    /** Only for a complete replacement order. Share its first read with the header and bar. */
+    retain: (selection: Selection<K>) => {
+      const missing = new Set(selection.keys);
+      if (omitted) for (const key of omitted) missing.delete(key);
+      if (cursor < list.length) items(selection, missing);
+      else for (const item of eligible) missing.delete(keyOf(item));
+      if (missing.size === 0) return selection;
+      const left = selectionOf([...selection.keys].filter((key) => !missing.has(key)));
+      const checked = first?.get(selection);
+      if (checked) first?.set(left, checked);
+      return left;
+    },
+    allSelected: (selection: Selection<K>) => {
+      if (order && cursor < list.length) {
+        advance(selection.keys.size);
+        return allSelected(selection, eligible, keyOf);
+      }
+      const rows = items(selection);
+      const checked = first?.get(selection);
+      return checked === undefined
+        ? allSelected(selection, rows, keyOf)
+        : rows.length > 0 && rows.length === selection.keys.size && checked.length === rows.length;
+    },
+    selected: (selection: Selection<K>) => {
+      if (order && cursor < list.length) {
+        const checked = selectedInOrder(selection, eligible, keyOf);
+        // A key can occur more than once. Read every match in playlist order,
+        // including when Find only shows a subset or a saved menu is stale.
+        const keys = selection.keys;
+        // Compare a single check or pair directly. Iterating a drag's lazy
+        // set would materialize every flip, so only unpack ordinary sets.
+        const few = keys.size <= 2 && keys instanceof Set ? [...keys] : undefined;
+        for (let i = cursor; i < order.length; i++) {
+          const key = order[i]!;
+          if (!(few ? few.includes(key) : keys.has(key))) continue;
+          const item = list[i]!;
+          if (checkable(item)) checked.push(item);
+        }
+        return checked;
+      }
+      const rows = items(selection);
+      return first?.get(selection) ?? selectedInOrder(selection, rows, keyOf);
+    },
+  };
+};
+
 /** Checks every item of [list]. */
 export const selectAll = <T, K>(list: readonly T[], keyOf: (item: T) => K): Selection<K> =>
   selectionOf(list.map(keyOf));

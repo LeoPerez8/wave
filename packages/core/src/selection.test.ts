@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { threadMs } from "./threadTime.ts";
 import { describe, test } from "node:test";
 
@@ -6,6 +9,7 @@ import {
   allSelected,
   clearSelection,
   selectAll,
+  selectableRows,
   isSelected,
   NO_SELECTION,
   selectedCount,
@@ -20,6 +24,149 @@ import {
 const same = (key: string) => key;
 
 describe("selection", () => {
+  test("eligible rows are read once across the first check, drag and Select All", () => {
+    let reads = 0;
+    const rows = selectableRows(["b", "gone", "a"], same, (key) => {
+      reads++;
+      return key !== "gone";
+    });
+    assert.equal(reads, 0);
+    const first = selectionOf(["a"]);
+    assert.equal(rows.allSelected(first), false);
+    assert.deepEqual(rows.selected(first), ["a"]);
+    assert.deepEqual(rows.selected(selectionOf(["a", "gone", "b"])), ["b", "a"]);
+    assert.deepEqual(rows.items(), ["b", "a"]);
+    assert.equal(rows.allSelected(selectAll(rows.items(), same)), true);
+    assert.equal(reads, 3);
+  });
+
+  test("reorder keys keep every eligible matching copy across the checked prefix", () => {
+    const list = ["a1", "b", "a2", "c", "a3", "a4"];
+    const rows = selectableRows(
+      list,
+      (item) => item[0]!,
+      (item) => item !== "a3",
+      ["hidden"],
+    );
+    assert.deepEqual(rows.reorderKeys(), ["a", "b", "a", "c", "a", "a"]);
+    const one = selectionOf(["a"]);
+    assert.deepEqual(rows.selected(one), ["a1", "a2", "a4"]);
+    assert.equal(rows.allSelected(one), false);
+    assert.deepEqual(rows.selected(one), ["a1", "a2", "a4"]);
+    const left = rows.retain(selectionOf(["gone", "c", "hidden", "a"]));
+    assert.deepEqual([...left.keys], ["c", "hidden", "a"]);
+    assert.deepEqual(rows.selected(left), ["a1", "a2", "c", "a4"]);
+    assert.equal(rows.allSelected(left), false);
+  });
+
+  test("dragging almost to All reuses the header's eligibility checks on lift", () => {
+    const order = Array.from({ length: 10000 }, (_, i) => i);
+    let checks = 0;
+    const rows = selectableRows(
+      order,
+      (id) => id,
+      (id) => {
+        checks++;
+        return id % 4 !== 1;
+      },
+    );
+    assert.deepEqual(rows.reorderKeys(), order);
+    assert.equal(checks, 0);
+    const eligible = order.filter((id) => id % 4 !== 1);
+    const tail = selectionOf([9999]);
+    assert.deepEqual(rows.selected(tail), [9999]);
+    assert.equal(rows.allSelected(tail), false);
+    assert.equal(checks, 4);
+    for (let end = 100; end < 7500; end += 100) {
+      assert.equal(rows.allSelected(selectionOf(eligible.slice(0, end))), false);
+    }
+    const almost = eligible.slice(0, -2);
+    const drag = selectionOf(almost);
+    assert.equal(rows.allSelected(drag), false);
+    assert.deepEqual(rows.selected(drag), almost);
+    assert.equal(rows.allSelected(selectionOf(eligible)), true);
+    assert.equal(rows.allSelected(selectionOf([...eligible.slice(1), -1])), false);
+    assert.deepEqual(rows.items(), eligible);
+    assert.equal(checks, order.length + 1);
+  });
+
+  test("a complete refresh checks occurrence keys once for removal, header and actions", () => {
+    for (const size of [8, 10000]) {
+      const before = Array.from({ length: size }, (_, i) => i);
+      const checked = selectionOf(before.filter((i) => i % 4 !== 1).reverse());
+      let reads = 0;
+      const rows = selectableRows(
+        before.slice(0, -1),
+        (id) => {
+          reads++;
+          return id;
+        },
+        (id) => id % 4 !== 1,
+      );
+      assert.equal(reads, 0);
+      const left = rows.retain(checked);
+      assert.deepEqual([...left.keys], [...checked.keys].slice(1));
+      assert.equal(rows.allSelected(left), true);
+      assert.deepEqual(rows.selected(left), [...left.keys].reverse());
+      for (let i = 0; i < 20; i++) assert.equal(rows.allSelected(selectionOf([i])), false);
+      assert.equal(reads, left.keys.size);
+    }
+  });
+
+  test("an occurrence becoming unavailable leaves checks and targets even after reading rows", () => {
+    for (const materialized of [false, true]) {
+      const rows = selectableRows(["a", "b"], same, (key) => key !== "b");
+      if (materialized) rows.items();
+      const left = rows.retain(selectionOf(["b", "a"]));
+      assert.deepEqual([...left.keys], ["a"]);
+      assert.deepEqual(rows.selected(left), ["a"]);
+      assert.equal(rows.allSelected(left), true);
+    }
+  });
+
+  test("an unreadable live copy stays checked without masking removals or unavailable copies", () => {
+    for (const materialized of [false, true]) {
+      const rows = selectableRows(["a", "b"], same, (key) => key !== "b", ["c"]);
+      if (materialized) rows.items();
+      const left = rows.retain(selectionOf(["d", "c", "b", "a"]));
+      assert.deepEqual([...left.keys], ["c", "a"]);
+      assert.deepEqual(rows.selected(left), ["a"]);
+      assert.equal(rows.allSelected(left), false);
+    }
+  });
+
+  test("keeping a playlist order alive releases its first selection and action items", async () => {
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    const list = Array.from({ length: 10_000 }, (_, i) => i);
+    let keyReads = 0;
+    const rows = selectableRows(
+      list,
+      (key) => {
+        keyReads++;
+        return key;
+      },
+      () => true,
+    );
+    function checkAll() {
+      const selection = selectionOf(list);
+      assert.equal(rows.allSelected(selection), true);
+      const items = rows.selected(selection);
+      assert.equal(items.length, list.length);
+      return [new WeakRef(selection), new WeakRef(items)];
+    }
+    const refs = checkAll();
+    assert.equal(keyReads, list.length);
+    // WeakRef keeps its target alive until the end of the current job.
+    await setImmediate();
+    collect();
+    assert.deepEqual(
+      refs.map((ref) => ref.deref() !== undefined),
+      [false, false],
+    );
+    assert.deepEqual(rows.selected(selectionOf([3])), [3]);
+  });
+
   test("toggling a key checks it, toggling it again unchecks it", () => {
     const one = toggleSelected(NO_SELECTION, "b");
     assert.equal(isSelected(one, "b"), true);

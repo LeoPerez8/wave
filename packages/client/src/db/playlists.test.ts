@@ -1546,9 +1546,12 @@ test("a removed YT Music song leaves Removed when its Library recording is added
 });
 
 describe("opening a playlist off the JS thread (#1452)", () => {
+  let reads: ReturnType<typeof readConnections>;
+  beforeEach(() => {
+    reads = readConnections(async () => asyncReadClient(db));
+  });
   /** Playlist [id] as the app opens it: read, worked out in steps, then its summary read. */
   const opened = async (id: number, scope?: "library" | "files") => {
-    const reads = readConnections(async () => asyncReadClient(db));
     const read = await replayRead(
       reads,
       (d) => readPlaylistOpening(d, id, scope),

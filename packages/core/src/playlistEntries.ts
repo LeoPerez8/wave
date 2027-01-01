@@ -129,12 +129,24 @@ export const readUnsearchedTrackId = (trackId: string): UnsearchedSong | null =>
  */
 export const playlistQueueItems = <S extends YtSong>(
   entries: readonly (PlaylistItem<S, { readonly id: number }> & { readonly itemId: number })[],
-): QueueContextItem[] =>
-  entries.flatMap((entry) =>
-    entry.source === "unavailable"
-      ? []
-      : [{ trackId: queueSongTrackId(entry), itemId: entry.itemId }],
-  );
+): QueueContextItem[] => playlistQueueStart(entries, undefined).contextItems;
+
+/** Resolve a tap in the listed order while naming the playable entries for the queue.
+ * Find returns the entry itself. As in a position map, the last identical reference wins. */
+export const playlistQueueStart = <S extends YtSong>(
+  entries: readonly (PlaylistItem<S, { readonly id: number }> & { readonly itemId: number })[],
+  tapped: PlaylistItem<S, { readonly id: number }> | undefined,
+): { startIndex: number | undefined; contextItems: QueueContextItem[] } => {
+  const contextItems: QueueContextItem[] = [];
+  let startIndex: number | undefined;
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index]!;
+    if (entry === tapped) startIndex = index;
+    if (entry.source !== "unavailable")
+      contextItems.push({ trackId: queueSongTrackId(entry), itemId: entry.itemId });
+  }
+  return { startIndex, contextItems };
+};
 
 /** The id [song] goes by in the queue: its Library track's, its YT Music id, or its unsearched id. */
 export const queueSongTrackId = <S extends YtSong>(

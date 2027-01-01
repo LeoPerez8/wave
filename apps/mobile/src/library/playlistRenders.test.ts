@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
+import {
+  createElement,
+  Fragment,
+  isValidElement,
+  useLayoutEffect,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import {
   catalogueOf,
   playlistAbilities,
@@ -21,6 +28,7 @@ import {
   loadWithStubs,
   nativeStubs,
   stubModule,
+  stubImports,
 } from "../perf/renderHarness.ts";
 import { drawsNativeRows } from "./drawsNativeRows.ts";
 
@@ -59,13 +67,14 @@ Object.assign(globalThis, {
   },
 });
 
-const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedReleaseDate }] =
+const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, selection] =
   await loadWithStubs<
     [
       typeof import("./PlaylistItems.tsx"),
       typeof import("./PlaylistsList.tsx"),
       typeof import("./usePlaylistDates.ts"),
       typeof import("./typedReleaseDates.ts"),
+      typeof import("../selection/selection.ts"),
     ]
   >(
     [
@@ -73,9 +82,36 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       import.meta.resolve("./PlaylistsList.tsx"),
       import.meta.resolve("./usePlaylistDates.ts"),
       import.meta.resolve("./typedReleaseDates.ts"),
+      import.meta.resolve("../selection/selection.ts"),
     ],
     {
       ...nativeStubs(),
+      ...stubImports(
+        [
+          import.meta.resolve("../songs/useSongRows.tsx"),
+          import.meta.resolve("../ytmusic/YtSongActions.tsx"),
+        ],
+        /^react$|^@wave\/|^\.\/rowChecks$|^@\/playback\/menuOnce$/,
+        {
+          "@/playback/PlayHistory": {
+            unavailableStreamedVideos: "{ get: () => null, subscribe: () => () => {} }",
+          },
+          "@/overlay/overlay": {
+            followUp: "(open) => open()",
+            openOverlay:
+              "({render}) => {globalThis.playlistRenderTest.select = render(()=>{}).props.menu.entries.find(entry=>entry.action==='select').onPress}",
+          },
+          "./YtDownloads": { ytDownloadStatusNow: "() => null" },
+          "@/motion/pressedRect": { pressedMenuAllowed: "() => () => true" },
+          "./libraryFinder": {
+            knownLibraryFinder: "() => () => null",
+            currentLibraryFinder: "async () => () => null",
+          },
+          "@/settings/lyricsAndGenre": { lyricsAndGenreLookupsEnabled: "() => false" },
+          "@/library/songStates": { songStatesRead: "() => true" },
+          "@/native/waveNative": { online: "() => true" },
+        },
+      ),
       "@/lib/backgroundWork": stubModule("export const freeTurn = async () => {}"),
       "@/catalog/albumOpening": stubModule(
         "export const useFlightRows = (...given) => ((globalThis.playlistRenderTest.opening = given), {});",
@@ -128,13 +164,12 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/lib/afterPaint": stubModule(
         "export const afterPaint=()=>globalThis.playlistRenderTest.painted",
       ),
-      "@/lib/usePositions": stubModule("export const usePositions=()=>null"),
       "@/catalog/grid": stubModule(
         "export const CELL=8,grid={margin:8,row:44,gutter:8,stateCell:32},twoLineRowHeight=()=>48",
       ),
       "@/localisation/localisation": stubModule(`
         const state = globalThis.playlistRenderTest;
-        export const useLocalisation=()=>({language:state.language, strings:state.catalogueOf(state.language)});
+        export const currentLocalisation=()=>({strings:state.catalogueOf(state.language)}),useLocalisation=()=>({language:state.language, strings:state.catalogueOf(state.language)});
       `),
       "@/catalog/rowDrag": stubModule(
         "export const useDraggedRow=()=>({seat:{drawn:{get:()=>0,subscribe:()=>()=>{}}}}),useRowDrag=()=>({drag:globalThis.playlistRenderTest.drag??null,rowDrag:{rowHeight:48}})",
@@ -145,18 +180,32 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         const { path } = globalThis.playlistRenderTest;
         export const useCurrentPath=()=>useSyncExternalStore(path.subscribe,path.get),currentPath=path.get;`,
       ),
-      "@/playback/actions": stubModule("export const playPlaylist=()=>null"),
+      "@/playback/actions": stubModule(
+        "export const addYtToQueue=()=>{},playYtNext=()=>{},playPlaylist=async (...args)=>{globalThis.playlistRenderTest.play=args;return null}",
+      ),
       "@/playback/ActionsMenu": stubModule(
         "export const openTrackActions=()=>{},openUnsearchedActions=()=>{},openPlaylistActions=p=>globalThis.playlistRenderTest.menuIds.push(p.id)",
       ),
       "@/playback/rowSwipe": stubModule("export const runTrackSwipe=()=>null"),
-      "@/selection/useListSelection": stubModule(
-        "export const selection={get selecting(){return !!globalThis.playlistRenderTest.selecting},end:()=>{}},useListSelection=()=>selection",
-      ),
+      "@/overlay/back": stubModule("export const addScreenBackHandler=()=>()=>{}"),
       "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
-      "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>null"),
+      "@/settings/ytMusic": stubModule(
+        "export const useYtMusicEnabled=()=>null,ytMusicEnabled=()=>false",
+      ),
       "@/songs/SongList": stubModule(
-        'export const SongList=props=>{globalThis.playlistRenderTest.count("SongList");globalThis.playlistRenderTest.list=props;return null}',
+        `import {useSongRows} from ${JSON.stringify(import.meta.resolve("../songs/useSongRows.tsx"))};
+        import {createElement, useLayoutEffect} from ${JSON.stringify(import.meta.resolve("react"))};
+        const h=globalThis.playlistRenderTest;
+        function Rows(props) {
+          const {menu,press}=useSongRows(props);
+          useLayoutEffect(()=>{h.menu=menu;h.press=press});
+          return null;
+        }
+        export const SongList=props=>{
+          h.count("SongList");
+          h.list=props;
+          return h.withMenus ? createElement(Rows,props) : null;
+        };`,
       ),
       "@/songs/songListSources": stubModule("export const librarySongEntry=()=>({})"),
       "@/theme/useThemeColor": stubModule("export const useThemeColor=()=>null"),
@@ -164,11 +213,8 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/catalog/QuietFooter": stubModule("export const QuietFooter=()=>null"),
       "@/catalog/QuietState": stubModule("export const QuietState=()=>null"),
       "@/catalog/Skeletons": stubModule("export const TrackSkeletons=()=>null"),
-      "@/ytmusic/YtSongActions": stubModule(
-        "export const openYtSongActions=()=>null,runYtSongSwipe=()=>null",
-      ),
       "./UnavailableEntry": stubModule(
-        "export const explainUnavailable=()=>null,openUnavailableEntryActions=()=>null",
+        "export const explainUnavailable=song=>globalThis.playlistRenderTest.explanations.push(song),openUnavailableEntryActions=()=>null",
       ),
       "./FindInPlaylist": stubModule(
         `import {createElement, Fragment} from ${JSON.stringify(import.meta.resolve("react"))}; export const FindFrame="frame",FIND_FIELD_HEIGHT=64,FindHead=props=>createElement(Fragment,null,props.lead,props.header),entryText=()=>null,useFindInList=shown=>globalThis.playlistRenderTest.filter ? {shown:shown.slice(1),found:[1]} : ({shown,found:null}),useFindInLegendList=(_,shown)=>useFindInList(shown)`,
@@ -229,7 +275,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         "const h=globalThis.playlistRenderTest; let list; export const useShownPlaylists=()=>list?.playlists===h.playlists?list:(list={playlists:h.playlists,sorted:h.playlists,pinnedCount:0})",
       ),
       "./routes": stubModule(
-        "export const openPlaylist=()=>null,prefetchPlaylist=()=>null,openInvitePreview=id=>globalThis.playlistRenderTest.inviteActions.push('view:'+id)",
+        "export const ytAlbumPageHere=()=>null,openPlaylist=()=>null,prefetchPlaylist=()=>null,openInvitePreview=id=>globalThis.playlistRenderTest.inviteActions.push('view:'+id)",
       ),
       "./TrackList": stubModule("export const songCount=()=>null"),
       "@/perf/perf": stubModule("export const useRenderCount=()=>null,perfMark=()=>{}"),
@@ -247,6 +293,8 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
     },
   );
 
+const { setTypedReleaseDate } = dates;
+
 /** A playlist's songs as its page takes them, with none to show yet. */
 const songs = {
   playlistId: 1,
@@ -261,7 +309,10 @@ const songs = {
 } as const;
 
 interface ListProps {
+  readonly selection: import("../songs/SongList").SongListSelection<unknown>;
   readonly data: readonly unknown[];
+  readonly onRowAction: (item: unknown, name: string) => void;
+  readonly onPlay: (item: unknown) => void;
   readonly keyExtractor: (item: unknown) => string;
   readonly song: (item: unknown) => { readonly facts?: { readonly inPlaylist?: boolean } };
   readonly decorateRow: (row: ReactElement, item: unknown, index: number) => ReactNode;
@@ -294,6 +345,404 @@ type Entries = NonNullable<Parameters<typeof PlaylistItems>[0]["entries"]>;
 const streamed = (place: object) => ({ source: "stream", song: { videoId: "same" }, ...place });
 const kept = [{ itemId: 1 }, { itemId: 2 }].map(streamed) as unknown as Entries;
 const listed = [{ key: "a" }, { key: "b" }].map(streamed) as unknown as Entries;
+
+type PageProps = Partial<Parameters<typeof PlaylistItems>[0]>;
+const mountPlaylist = async (props: PageProps) => {
+  const shared = (
+    globalThis as unknown as { playlistRenderTest: { list: ListProps; filter?: boolean } }
+  ).playlistRenderTest;
+  let summary: ReturnType<typeof selection.useSelectionSummary>;
+  let target: ReturnType<typeof selection.useSelectionBarTarget>;
+  function Chrome() {
+    const heading = selection.useSelectionSummary();
+    const actions = selection.useSelectionBarTarget();
+    useLayoutEffect(() => {
+      summary = heading;
+      target = actions;
+    });
+    return null;
+  }
+  const page = (more: PageProps) =>
+    createElement(
+      Fragment,
+      null,
+      createElement(PlaylistItems, {
+        ...songs,
+        abilities: playlistAbilities("owned"),
+        ...props,
+        ...more,
+      }),
+      createElement(Chrome),
+    );
+  let tree!: ReactTestRenderer;
+  await act(() => {
+    tree = create(page({}));
+  });
+  return {
+    get list() {
+      return shared.list;
+    },
+    get summary() {
+      return summary;
+    },
+    get target() {
+      return target;
+    },
+    get ids() {
+      return target?.kind === "track"
+        ? target.items.map((item) => item.playlistItem?.itemId)
+        : null;
+    },
+    update: async (more: PageProps, filter = false) => {
+      shared.filter = filter;
+      await act(() => tree.update(page(more)));
+    },
+    close: async () => {
+      delete shared.filter;
+      await act(() => tree.unmount());
+    },
+  };
+};
+
+const menus = (
+  globalThis as unknown as {
+    playlistRenderTest: {
+      withMenus?: boolean;
+      explanations?: unknown[];
+      play?: unknown;
+      menu: (key: string) => void;
+      press: (key: string) => void;
+      select?: () => void;
+    };
+  }
+).playlistRenderTest;
+
+// Hold the real menu's Select across a refresh, just as the overlay does.
+const openSelect = async (key: string) => {
+  delete menus.select;
+  await act(async () => menus.menu(key));
+  const select = menus.select as (() => void) | undefined;
+  assert.ok(select);
+  return async () => {
+    await act(async () => select());
+  };
+};
+
+test("a saved tap explains the current unavailable song once without scanning the playlist", async () => {
+  menus.withMenus = true;
+  menus.explanations = [];
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    const { press } = menus;
+    const song = { title: "Missing", reason: "notFound" };
+    const rows = Array.from({ length: 10000 }, (_, i) =>
+      i === 0 ? { itemId: 1, source: "unavailable", song } : streamed({ itemId: i + 1 }),
+    ) as unknown as Entries;
+    let reads = 0;
+    const entries = new Proxy(rows, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    await page.update({ entries });
+    reads = 0;
+    delete menus.play;
+    await act(() => press("1"));
+    assert.deepEqual(menus.explanations, [song]);
+    assert.equal(menus.play, undefined);
+    assert.equal(reads, 0);
+  } finally {
+    delete menus.explanations;
+    delete menus.withMenus;
+    await page.close();
+  }
+});
+
+test("Select from an open song menu follows the refreshed occurrence in the full playlist", async () => {
+  menus.withMenus = true;
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    await page.update({}, true);
+    const select = await openSelect("2");
+    const updated = { videoId: "same", title: "New title" };
+    const entries = [streamed({ itemId: 2, song: updated }), kept[0]] as unknown as Entries;
+    await page.update({ entries });
+    await select();
+    assert.deepEqual(page.target, {
+      kind: "track",
+      items: [{ ytSong: updated, playlistItem: { playlistId: 1, itemId: 2 } }],
+    });
+    await act(selection.selectAllInList);
+    assert.deepEqual(page.ids, [2, 1]);
+  } finally {
+    delete menus.withMenus;
+    await page.close();
+  }
+});
+
+test("Select from an open song menu cannot check a deleted or unavailable copy", async () => {
+  menus.withMenus = true;
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    const unavailable = streamed({ itemId: 2, source: "unavailable" });
+    for (const refresh of [
+      { entries: kept.slice(0, 1) },
+      { entries: [kept[0], unavailable] as unknown as Entries },
+      { entries: kept.slice(0, 1), omittedKeys: ["2"] },
+    ]) {
+      await page.update({ entries: kept });
+      const select = await openSelect("2");
+      await page.update(refresh);
+      await select();
+      assert.equal(page.summary, null);
+    }
+  } finally {
+    delete menus.withMenus;
+    await page.close();
+  }
+});
+
+test("a community menu follows the remote copy even when Find hides it", async () => {
+  menus.withMenus = true;
+  const page = await mountPlaylist({
+    abilities: playlistAbilities("notOwned"),
+    playlistId: null,
+    entries: listed,
+  });
+  try {
+    const select = await openSelect("b");
+    const updated = { videoId: "same", title: "New title" };
+    const entries = [streamed({ key: "b", song: updated }), listed[0]] as unknown as Entries;
+    await page.update({ entries }, true);
+    await select();
+    assert.deepEqual(page.target, {
+      kind: "track",
+      items: [{ ytSong: updated, playlistItem: undefined }],
+    });
+  } finally {
+    delete menus.withMenus;
+    await page.close();
+  }
+});
+
+test("Select from an unmounted playlist cannot take another list's selection", async () => {
+  menus.withMenus = true;
+  const previous = await mountPlaylist({ entries: kept });
+  let select: () => Promise<void>;
+  try {
+    select = await openSelect("2");
+  } finally {
+    delete menus.withMenus;
+    await previous.close();
+  }
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    await act(() => page.list.selection.start(kept[0]));
+    await select();
+    assert.deepEqual(page.ids, [1]);
+    assert.equal(page.list.selection.selecting, true);
+  } finally {
+    await page.close();
+  }
+});
+
+test("a delayed toggle cannot restore a removed playlist copy", async () => {
+  menus.withMenus = true;
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    await act(() => page.list.selection.start(kept[1]));
+    const { press } = menus;
+    const { toggle } = page.list.selection;
+    await page.update({ entries: kept.slice(1) });
+    await act(() => press("1"));
+    assert.equal(page.summary?.count, 1);
+    await act(() => toggle(kept[0]));
+    assert.equal(page.summary?.count, 1);
+    assert.deepEqual(page.ids, [2]);
+    await act(() => press("2"));
+    assert.equal(page.summary, null);
+    assert.equal(page.ids, null);
+  } finally {
+    delete menus.withMenus;
+    await page.close();
+  }
+});
+
+test("only a complete playlist order can retire a checked occurrence", async () => {
+  const page = await mountPlaylist({
+    abilities: playlistAbilities("collaborative"),
+    entries: kept,
+  });
+  try {
+    await act(() => page.list.selection.start(kept[0]));
+    await act(() => page.list.selection.toggle(kept[1]));
+    assert.equal(page.summary?.count, 2);
+    assert.deepEqual(page.ids, [1, 2]);
+    for (const more of [
+      { entries: undefined },
+      { entries: [], provisional: true },
+      { entries: kept.slice(1), skeletons: "rest" as const },
+    ]) {
+      await page.update(more);
+      assert.equal(page.summary?.count, 2);
+    }
+    await page.update({}, true);
+    assert.equal(page.list.data.length, 1);
+    assert.equal(page.summary?.count, 2);
+    assert.deepEqual(page.ids, [1, 2]);
+    await page.update({ entries: kept.slice(1) });
+    assert.equal(page.summary?.count, 1);
+    assert.deepEqual(page.ids, [2]);
+    await page.update({});
+    assert.equal(page.list.selection.isChecked(kept[0]), false);
+    assert.equal(page.list.selection.isChecked(kept[1]), true);
+    assert.deepEqual(page.ids, [2]);
+    await page.update({ entries: [] });
+    assert.equal(page.summary, null);
+    assert.equal(page.ids, null);
+  } finally {
+    await page.close();
+  }
+});
+
+test("a partial community playlist keeps checks until the same copy returns", async () => {
+  const page = await mountPlaylist({
+    abilities: playlistAbilities("notOwned"),
+    playlistId: null,
+    entries: listed,
+  });
+  try {
+    await act(() => page.list.selection.start(listed[0]));
+    await page.update({ entries: listed.slice(1) });
+    assert.equal(page.summary?.count, 1);
+    await page.update({});
+    assert.equal(page.list.selection.isChecked(listed[0]), true);
+    assert.equal(page.list.selection.isChecked(listed[1]), false);
+  } finally {
+    await page.close();
+  }
+});
+
+test("opening, tapping, selecting and reordering use the same entries as 581caa027", async () => {
+  const shared = (
+    globalThis as unknown as {
+      playlistRenderTest: {
+        play: [Entries, number | undefined, unknown, { contextItems: unknown[] }];
+      };
+    }
+  ).playlistRenderTest;
+  for (const size of [8, 10000]) {
+    let reads = 0;
+    const rows = Array.from({ length: size }, (_, i) =>
+      streamed({ itemId: i, source: i % 4 === 1 ? "unavailable" : "stream" }),
+    ) as unknown as Entries;
+    for (const order of [rows, [...rows].reverse()]) {
+      reads = 0;
+      const entries = new Proxy(order, {
+        get(target, key, receiver) {
+          if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      const page = await mountPlaylist({ entries });
+      try {
+        const list = page.list;
+        // The drag keys and list data still read the order. The two extra passes in
+        // 581caa027 below used to run on both opening and each replacement order.
+        assert.ok(reads <= 2 * size + 1);
+        const open = reads;
+        const positions = new Map(entries.map((entry, index) => [entry, index]));
+        const eligible = entries.filter((entry) => entry.source !== "unavailable");
+        assert.equal(reads - open, 2 * size);
+
+        const tapped = rows.at(-1)!;
+        reads = 0;
+        list.onPlay(tapped);
+        assert.ok(reads <= size + 1, "only queue context and the reader check");
+        assert.equal(shared.play[1], positions.get(tapped));
+        assert.deepEqual(
+          shared.play[3].contextItems,
+          eligible.map((entry) => ({ trackId: "yt:same", itemId: entry.itemId })),
+        );
+
+        reads = 0;
+        await act(() => list.selection.start(rows[1]));
+        assert.equal(page.list.selection.selecting, false);
+        await act(() => list.selection.start(tapped));
+        assert.equal(page.summary?.all, false);
+        assert.deepEqual(page.ids, [size - 1]);
+        assert.ok(reads <= 5, "first Select only needs the copy and two eligible rows");
+        await act(() => page.list.selection.toggle(rows[0]));
+        assert.deepEqual(page.ids, order === rows ? [0, size - 1] : [size - 1, 0]);
+        assert.ok(reads <= 9, "the next toggle needs only its targets and one more eligible row");
+        await act(selection.selectAllInList);
+        assert.equal(page.summary?.all, true);
+        assert.equal(page.summary?.count, eligible.length);
+        assert.deepEqual(
+          page.ids,
+          eligible.map((entry) => entry.itemId),
+        );
+        assert.ok(reads <= size + 6, "Select All finishes reading the same order");
+      } finally {
+        await page.close();
+      }
+    }
+  }
+});
+
+test("Find plays the exact copy in the current full order, with no position for a stale entry", async () => {
+  const shared = (
+    globalThis as unknown as {
+      playlistRenderTest: {
+        filter?: boolean;
+        list: ListProps;
+        play: [Entries, number | undefined, unknown, { contextItems: { itemId: number }[] }];
+      };
+    }
+  ).playlistRenderTest;
+  const page = (entries: Entries) =>
+    createElement(PlaylistItems, {
+      ...songs,
+      abilities: playlistAbilities("owned"),
+      entries,
+    });
+  let tree: ReactTestRenderer | undefined;
+  shared.filter = true;
+  try {
+    await act(() => {
+      tree = create(page(kept));
+    });
+    const found = shared.list;
+    assert.equal(found.rowActions(found.data[0], 0).length, 0);
+    await act(() => found.onRowAction(found.data[0], "moveUp"));
+    found.onPlay(found.data[0]);
+    assert.equal(shared.play[0], kept);
+    assert.equal(shared.play[1], 1);
+    assert.equal(shared.play[2], songs.context);
+
+    shared.filter = false;
+    await act(() => tree!.update(page(kept)));
+    assert.equal(shared.list.onPlay, found.onPlay);
+    await act(() => shared.list.onRowAction(kept[1], "moveUp"));
+    shared.list.onPlay(kept[1]);
+    assert.equal(shared.play[1], 0);
+    assert.deepEqual(
+      shared.play[3].contextItems.map((item) => item.itemId),
+      [2, 1],
+    );
+
+    const refreshed = kept.map((entry) => ({ ...entry }));
+    await act(() => tree!.update(page(refreshed)));
+    shared.list.onPlay(kept[1]);
+    assert.equal(shared.play[1], undefined);
+    shared.list.onPlay(refreshed[1]);
+    assert.equal(shared.play[1], 1);
+  } finally {
+    delete shared.filter;
+    await act(() => tree?.unmount());
+  }
+});
 
 /** Whether the Add Songs tile follows the head. */
 const addsSongs = (list: ListProps): boolean => {
@@ -889,11 +1338,8 @@ test("filtering moves a surviving song in the viewport without animating parked 
 });
 
 test("selection closes Add Songs and restores it without replacing the playlist head", async () => {
-  const shared = (globalThis as unknown as { playlistRenderTest: { selecting?: boolean } })
-    .playlistRenderTest;
-  const header = async () =>
-    (await listOf(playlistAbilities("owned"), { entries: kept })).ListHeaderComponent;
-  const initial = await header();
+  const page = await mountPlaylist({ entries: kept });
+  const initial = page.list.ListHeaderComponent;
   let tree!: ReactTestRenderer;
   await act(() => {
     tree = create(initial);
@@ -907,19 +1353,19 @@ test("selection closes Add Songs and restores it without replacing the playlist 
     resetTimedAnimations();
     measure(72);
     assert.equal(timedAnimations(), 0);
-    shared.selecting = true;
-    const selecting = await header();
-    await act(() => tree.update(selecting));
+    await act(() => page.list.selection.start(kept[0]));
+    await act(() => tree.update(page.list.ListHeaderComponent));
     measure(0);
     assert.equal(tree.root.findAllByType("press" as never).length, 0);
     assert.equal(timedAnimations(), 1);
-    await act(() => tree.update(initial));
+    await act(selection.endSelection);
+    await act(() => tree.update(page.list.ListHeaderComponent));
     measure(72);
     assert.equal(tree.root.findAllByType("press" as never).length, 1);
     assert.equal(timedAnimations(), 2);
     assert.equal(tree.root.findByType("header" as never), title);
   } finally {
-    delete shared.selecting;
+    await page.close();
     await act(() => tree.unmount());
   }
 });

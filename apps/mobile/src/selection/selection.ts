@@ -24,6 +24,11 @@ import { SelectionTravelContext } from "./selectionTravel";
 export interface SelectionSource<T> {
   /** The list's items, in the order it shows them now (read when needed). */
   readonly items: () => readonly T[];
+  /** Only a complete order can retire checked keys that disappeared. */
+  readonly reconcile?: ((selection: Selection<string>) => Selection<string>) | undefined;
+  /** A list with ineligible rows can gather its first target and membership together. */
+  readonly selected?: (selection: Selection<string>) => readonly T[];
+  readonly allSelected?: (selection: Selection<string>) => boolean;
   /** What Select All checks, when it isn't all of `items` (checked ones a filter hides). */
   readonly all?: (() => readonly T[]) | undefined;
   /** An item's key: stable across sorts (its id). */
@@ -54,6 +59,8 @@ interface SelectionState {
   readonly source: SelectionSource<unknown> | null;
   /** A drag-select's finger is down: the selection bar waits for it to lift (#2488). */
   readonly dragging: boolean;
+  /** A drag still publishes keys from its starting order until the finger lifts. */
+  readonly onLift?: SelectionSource<unknown>["reconcile"];
 }
 
 const IDLE: SelectionState = {
@@ -84,14 +91,24 @@ export const startSelection = <T>(
   source: SelectionSource<T>,
   key: string,
   place: SelectionPlace = "screen",
-): void =>
-  state.set({
+): void => {
+  const selection = selectionOf([key]);
+  const next: SelectionState = {
     owner,
     place,
-    selection: selectionOf([key]),
+    selection,
     source: source as unknown as SelectionSource<unknown>,
     dragging: false,
-  });
+  };
+  // A menu can name a copy that disappeared or became unavailable. Share the
+  // eligibility read with the bar, even when this order has been selected before.
+  if (source.selected) {
+    const checked = source.selected(selection);
+    if (checked.length === 0) return;
+    targets.set(next, source.target(checked));
+  }
+  state.set(next);
+};
 
 /** The checked keys now (empty outside selection mode). */
 export const currentSelection = (): Selection<string> => state.get().selection;
@@ -126,9 +143,9 @@ export const touchBegan = (): void => {
 };
 
 /** Checks or unchecks [key]; unchecking the last item leaves selection mode. */
-export const toggleInSelection = (key: string): void => {
+export const toggleInSelection = (owner: object, key: string): void => {
   const current = state.get();
-  if (current.owner === null || current.owner === dragFinger) return;
+  if (current.owner !== owner || owner === dragFinger) return;
   const selection = toggleSelected(current.selection, key);
   if (selectedCount(selection) === 0) end();
   else state.set({ ...current, selection });
@@ -145,8 +162,10 @@ export const setSelectionOf = (
 ): void => {
   const current = state.get();
   if (current.owner !== owner) return;
-  if (ending && selectedCount(selection) === 0) end();
-  else state.set({ ...current, selection, dragging: ending ? false : current.dragging });
+  if (!ending) return state.set({ ...current, selection });
+  const left = current.onLift?.(selection) ?? selection;
+  if (selectedCount(left) === 0) end();
+  else state.set({ ...current, selection: left, dragging: false, onLift: undefined });
 };
 
 /** The items Select All checks. */
@@ -160,15 +179,17 @@ export const selectAllInList = (): void => {
 };
 
 /**
- * [owner]'s list changed (re-sorted, say): the same items stay checked, and
- * what reads the list reads the new one.
+ * Publish the new order and any confirmed removals together so the header and bar agree.
  */
 export const updateSelectionSource = <T>(owner: object, source: SelectionSource<T>): void => {
-  if (state.get().owner === owner)
-    state.update((current) => ({
-      ...current,
-      source: source as unknown as SelectionSource<unknown>,
-    }));
+  const current = state.get();
+  if (current.owner !== owner || current.source === source) return;
+  const next = source as unknown as SelectionSource<unknown>;
+  if (current.dragging)
+    return state.set({ ...current, source: next, onLift: source.reconcile ?? current.onLift });
+  const selection = source.reconcile?.(current.selection) ?? current.selection;
+  if (selection !== current.selection && selectedCount(selection) === 0) return end();
+  state.set({ ...current, selection, source: next });
 };
 
 const targets = new WeakMap<SelectionState, ActionItems | null>();
@@ -182,7 +203,9 @@ const targetOf = (current: SelectionState): ActionItems | null => {
   const target =
     source === null
       ? null
-      : source.target(selectedInOrder(selection, source.items(), source.keyOf));
+      : source.target(
+          source.selected?.(selection) ?? selectedInOrder(selection, source.items(), source.keyOf),
+        );
   targets.set(current, target);
   return target;
 };
@@ -240,7 +263,9 @@ export const useSelectionSummary = (): {
     count: selectedCount(selection),
     selectAll,
     // Without Select All, nothing reads the list to answer it.
-    all: selectAll && allSelected(selection, allOf(source), source.keyOf),
+    all:
+      selectAll &&
+      (source.allSelected?.(selection) ?? allSelected(selection, allOf(source), source.keyOf)),
   };
 };
 

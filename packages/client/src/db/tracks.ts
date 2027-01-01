@@ -196,8 +196,8 @@ const songFrom: Readonly<Record<TrackScope, SQL>> = {
   ${SONG_JOINS}`),
 };
 
-/** A row of `songFrom`'s values as `trackQuery` maps it. Made once, for `decodedValues`. */
-const songRow = (row: readonly unknown[]): TrackRow => ({
+/** The common prefix of songColumns, also selected by playlistTrackQuery. */
+export const trackFields = (row: readonly unknown[]): Omit<TrackRow, "albumless"> => ({
   id: row[0] as number,
   path: row[1] as string | null,
   title: row[2] as string,
@@ -221,8 +221,14 @@ const songRow = (row: readonly unknown[]): TrackRow => ({
   // As Drizzle's boolean column reads it.
   hasLyrics: Number(row[20]) === 1,
   explicit: row[21] as TrackRow["explicit"],
-  albumless: row[22] as "song" | "video" | null,
 });
+
+/** Playlists omit albumless and put their item id in this last column instead. */
+const songRow = (row: readonly unknown[]): TrackRow => {
+  const track = trackFields(row) as TrackRow;
+  track.albumless = row[22] as TrackRow["albumless"];
+  return track;
+};
 
 /**
  * The Tracks in [scope] that [rest] picks (its `WHERE`, order and limit, in

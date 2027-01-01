@@ -101,7 +101,17 @@ test("a playlist in memory has its songs in the first frame", async () => {
 test("a playlist known to be empty says so before it's read", async () => {
   const model = await firstFrame(row(0), undefined);
   assert.deepEqual(model.entries, []);
+  assert.equal(model.provisional, true);
   assert.equal(model.emptyNote, true);
+});
+
+test("only a complete detail confirms that the last occurrence disappeared", async () => {
+  const detail = { playlist: row(0), items: [] };
+  assert.equal((await firstFrame(row(1), { ...detail, incomplete: true })).provisional, true);
+  assert.equal((await firstFrame(row(1), detail)).provisional, false);
+  const gaps = await firstFrame(row(2), { ...detail, omittedKeys: ["1"] });
+  assert.equal(gaps.provisional, false);
+  assert.deepEqual(gaps.omittedKeys, ["1"]);
 });
 
 test("a playlist nothing is known of yet draws no skeleton either", async () => {

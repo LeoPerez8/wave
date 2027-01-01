@@ -7,6 +7,7 @@ import {
   parseQueueState,
   playlistPlayback,
   playlistQueueItems,
+  playlistQueueStart,
   queueHistory,
   queueSongTrackId,
   queuePlaylistPlace,
@@ -240,6 +241,22 @@ describe("playlistQueueItems", () => {
       contextItems: playlistQueueItems(entries),
     }).state;
   };
+
+  test("a tap names its full-list occurrence, even after edits or a stale render", () => {
+    const copy = entries[3]!;
+    for (const order of [
+      entries,
+      [...entries].reverse(),
+      [copy, ...entries],
+      entries.slice(0, 3),
+    ]) {
+      const places = new Map(order.map((entry, index) => [entry, index]));
+      assert.deepEqual(playlistQueueStart(order, copy), {
+        startIndex: places.get(copy),
+        contextItems: playlistQueueItems(order),
+      });
+    }
+  });
 
   test("names every entry that plays, by its queue id, and none that can't", () => {
     assert.deepEqual(playlistQueueItems(entries), [

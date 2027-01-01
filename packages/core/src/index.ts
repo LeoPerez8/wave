@@ -1242,6 +1242,7 @@ export type {
 } from "./songSort.ts";
 export {
   allSelected,
+  selectableRows,
   clearSelection,
   isSelected,
   NO_SELECTION,
@@ -2377,6 +2378,7 @@ export {
   readPlaylistYtSongValue,
   isUnsearchedTrackId,
   playlistQueueItems,
+  playlistQueueStart,
   queueSongTrackId,
   readUnsearchedTrackId,
   unsearchedTrackId,

@@ -24,6 +24,8 @@ import {
   playlistAddSongsPath,
   playlistPillShown,
   playlistQueueItems,
+  playlistQueueStart,
+  selectableRows,
   playlistSuggestionsPlace,
   type PlaylistPill as PlaylistPillShown,
   type PlaylistPlace,
@@ -73,7 +75,6 @@ import { FLOATING_PILL_ROOM } from "@/components/FloatingPill";
 import { afterPaint } from "@/lib/afterPaint";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { useRenderCost } from "@/lib/renderCost";
-import { usePositions } from "@/lib/usePositions";
 import { useFlightRows } from "@/catalog/albumOpening";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
 import { leastPlaylistHead } from "@/catalog/playlistHeadHeight";
@@ -394,6 +395,10 @@ export interface PlaylistSongs {
   readonly head: ReactElement | null;
   /** Its songs in the order shown; undefined until read. */
   readonly entries: readonly PlaylistPageEntry[] | undefined;
+  /** A summary or incomplete read cannot confirm removal of a checked entry. */
+  readonly provisional?: boolean;
+  /** Live occurrences missing from the mapped entries still keep their checks. */
+  readonly omittedKeys?: readonly string[] | undefined;
   /** They're in the playlist's own order, which a drag changes; false while a sort shows. */
   readonly customOrder: boolean;
   /** The order chosen, by a key of its own; left out where there is only one. */
@@ -469,9 +474,28 @@ export const playPlaylistEntries = (
   void playPlaylist(entries, startIndex, context, {
     ...options,
     contextItems: own === undefined ? undefined : playlistQueueItems(own),
-  }).then((notice) => {
-    if (notice !== null) void showToast(notice);
-  });
+  }).then(showPlayNotice);
+};
+
+const showPlayNotice = (notice: string | null): void => {
+  if (notice !== null) void showToast(notice);
+};
+
+/** Library taps already need the full queue context. Find the occurrence in that same pass. */
+const playEntry = (
+  order: readonly PlaylistPageEntry[],
+  entry: PlaylistPageEntry,
+  context: QueueContext,
+): void => {
+  if (entry.source === "unavailable") return explainUnavailable(entry.song);
+  const own = keptRows(order);
+  if (own !== undefined) {
+    const { startIndex, contextItems } = playlistQueueStart(own, entry);
+    void playPlaylist(order, startIndex, context, { contextItems }).then(showPlayNotice);
+    return;
+  }
+  const index = order.lastIndexOf(entry);
+  playPlaylistEntries(order, index < 0 ? undefined : index, context, { ownEntries: true });
 };
 
 /**
@@ -496,6 +520,8 @@ export function PlaylistItems({
   context,
   head,
   entries: items,
+  provisional,
+  omittedKeys,
   customOrder,
   releaseDates,
   sort,
@@ -558,9 +584,20 @@ export function PlaylistItems({
     },
     [tracksOf],
   );
-  const selectable = useMemo(() => order.filter(checkable), [order]);
+  const selectable = useMemo(
+    () => selectableRows(order, entryKey, checkable, omittedKeys),
+    [order, omittedKeys],
+  );
   const listSelection = useListSelection({
     items: selectable,
+    reconcile:
+      playlistId !== null &&
+      items !== undefined &&
+      !provisional &&
+      skeletons === null &&
+      order === items
+        ? selectable.retain
+        : undefined,
     keyOf: entryKey,
     target: tracksOf,
   });
@@ -584,7 +621,6 @@ export function PlaylistItems({
   useLayoutEffect(() => {
     orderRef.current = order;
   });
-  const places = usePositions(order);
 
   const reorder = useCallback(
     (fromIndex: number, toIndex: number): boolean => {
@@ -613,7 +649,7 @@ export function PlaylistItems({
   const rowHeight = twoLineRowHeight(fontScale);
   // Filtered rows cannot be dragged. Keep the full order until dragging resumes.
   const draggable = abilities.reorder && !nativeRows;
-  const keys = useMemo(() => (draggable ? order.map(entryKey) : NO_KEYS), [draggable, order]);
+  const keys = draggable ? selectable.reorderKeys() : NO_KEYS;
   const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
     list,
     keys,
@@ -1119,10 +1155,9 @@ export function PlaylistItems({
     (item: Item) => {
       if (!abilities.songActions) return;
       const entry = entryOf(item);
-      if (entry !== null)
-        playPlaylistEntries(order, places.get(entry), context, { ownEntries: true });
+      if (entry !== null) playEntry(order, entry, context);
     },
-    [abilities.songActions, order, places, context],
+    [abilities.songActions, order, context],
   );
   const onSongRemove = useCallback(
     (item: Item) => {

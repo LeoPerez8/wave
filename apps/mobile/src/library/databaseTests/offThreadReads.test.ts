@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { playlistItems } from "@wave/client/db/schema";
 import { sql } from "drizzle-orm";
 
 import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/store.ts";
@@ -38,6 +39,35 @@ const appLog = async () => {
   const flush = module.connectLibraryReadLog({ route: () => "/test", write: (l) => lines.push(l) });
   return { lines, flush };
 };
+
+test("a Library refresh identifies only the unreadable live copy, excluding a deleted neighbour", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const { db, playlistId } = fixture;
+    const store = await loadLibraryStore(root, db, { offThreadReads: true });
+    const [bad] = db
+      .insert(playlistItems)
+      .values({ playlistId, ytSong: "{", orderKey: "z", addedAt: 0, changedAt: 0 })
+      .returning({ id: playlistItems.id })
+      .all();
+    const read = () => Effect.runPromise(store.getPlaylist(playlistId));
+    const neighbour = (await read())!.items[0]!;
+    db.run(sql`UPDATE playlist_items SET deleted = 1 WHERE id = ${neighbour.itemId}`);
+    const detail = await read();
+    assert.deepEqual(detail?.omittedKeys, [String(bad!.id)]);
+    assert.equal(detail?.incomplete, undefined);
+    assert.equal(
+      (await Effect.runPromise(store.getPlaylist(playlistId, "files")))?.incomplete,
+      true,
+    );
+    db.run(
+      sql`UPDATE playlist_items SET deleted = 1 WHERE playlist_id = ${playlistId} AND yt_song = '{'`,
+    );
+    assert.equal((await read())?.omittedKeys, undefined);
+  } finally {
+    fixture.close();
+  }
+});
 
 test("every read gives what the synchronous store gives, without a statement on the main connection", async () => {
   const fixture = await createFastAgainFixture();

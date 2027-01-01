@@ -95,8 +95,12 @@ export type ReadSnapshot = (
  */
 export type ReadPark = (waiting: Promise<void>) => Promise<void>;
 
+const replayPool = Symbol("replayPool");
+
 /** Where replayed reads fetch their rows. */
 export interface ReadConnection {
+  /** A per-read wrapper still belongs to the underlying pool. */
+  readonly [replayPool]?: ReadConnection;
   /** Runs [inSnapshot] in one transaction; [waits] tells whether its read may park (`ReplayWait`). */
   readonly snapshot: <A>(
     inSnapshot: (query: ReadSnapshot, park?: ReadPark) => Promise<A>,
@@ -197,6 +201,7 @@ interface Asked {
 
 /** What a pass answers from: the read's rows so far, and the rows it has mapped. */
 interface Pass {
+  readonly connection: ReadConnection;
   readonly rows: Map<string, readonly unknown[]>;
   readonly mapped: Map<string, MappedRows>;
   /** Statements whose kept rows this pass already handed out: asked again, it maps afresh. */
@@ -204,7 +209,7 @@ interface Pass {
   /** Every statement this pass got rows for, in the order it asked. */
   readonly asked: Map<string, Asked>;
   /** The read's parts worked out so far (`readPart`), by name. */
-  readonly parts: Map<string, Part>;
+  readonly parts: Map<string | object, Part>;
 }
 
 /** A part of a read (`readPart`): what it gave, and the statements it asked for. */
@@ -215,6 +220,9 @@ interface Part {
 
 /** The pass running now. Passes are synchronous, so one at a time. */
 let current: Pass | null = null;
+
+/** The replay database is shared. Key database-specific caches by the pool behind this pass. */
+export const readDatabaseKey = (db: LibraryDatabase): object => current?.connection ?? db;
 
 /** The decoder `decodedRows` hands the raw statement it runs next, in a pass. */
 let decoding: ((row: never) => unknown) | null = null;
@@ -458,9 +466,15 @@ const replayDb = (): LibraryDatabase => {
 };
 
 /** The replay's own signal under [error], which Drizzle may have wrapped (its `run`). */
-const replayReason = (error: unknown): Miss | Unmapped | NotReplayable | null => {
+const replayReason = (error: unknown): Miss | Unmapped | BatchBreak | NotReplayable | null => {
   for (let at = error, depth = 0; at instanceof Object && depth < 8; depth++) {
-    if (at instanceof Miss || at instanceof Unmapped || at instanceof NotReplayable) return at;
+    if (
+      at instanceof BatchBreak ||
+      at instanceof Miss ||
+      at instanceof Unmapped ||
+      at instanceof NotReplayable
+    )
+      return at;
     at = (at as { cause?: unknown }).cause;
   }
   return null;
@@ -539,7 +553,7 @@ export const decodedValues = <A>(
  * songs in every pass. [name] tells the read's parts apart. The value is shared by the passes, so
  * the read mustn't change it. Outside a replay it's just [run].
  */
-export const readPart = <A>(name: string, run: () => A): A => {
+export const readPart = <A>(name: string | object, run: () => A): A => {
   const pass = current;
   if (pass === null) return run();
   const kept = pass.parts.get(name);
@@ -554,6 +568,60 @@ export const readPart = <A>(name: string, run: () => A): A => {
   const value = run();
   pass.parts.set(name, { value, asked: [...pass.asked].filter(([key]) => !before.has(key)) });
   return value;
+};
+
+class BatchBreak extends Error {}
+
+/**
+ * Run raw single-row queries for a snapshot keyed by object identity. Keep the pending
+ * query across a miss and advance only after its answer. Even identical batches
+ * or a learned plan (no misses) must give the thread up between batches.
+ * Use the same object on every pass and a distinct object for each set of queries.
+ */
+export const readBatches = <Row, A>(
+  db: LibraryDatabase,
+  input: object,
+  batches: () => Generator<SQL, A, Row>,
+): A => {
+  const resume = readPart(input, () => {
+    const steps = batches();
+    const asked = new Map<string, Asked>();
+    let pending: SQL | undefined;
+    let row: Row;
+    let done: IteratorReturnResult<A> | undefined;
+    return () => {
+      const pass = current;
+      // Accumulate this fold's statements without walking the prefix on each miss.
+      if (pass) current = { ...pass, asked };
+      try {
+        while (!done) {
+          const retry = pending !== undefined;
+          if (!pending) {
+            const step = steps.next(row!);
+            if (step.done) {
+              done = step;
+              break;
+            }
+            pending = step.value;
+          }
+          row = db.get<Row>(pending)!;
+          pending = undefined;
+          // A miss already gave up the thread. A prefetched answer didn't.
+          if (pass && !retry) throw new BatchBreak();
+        }
+      } finally {
+        current = pass;
+      }
+      if (pass) {
+        for (const [key, query] of asked) {
+          pass.asked.set(key, query);
+          pass.handed.add(key);
+        }
+      }
+      return done.value;
+    };
+  });
+  return resume();
 };
 
 /** Gives the JS thread up between steps of mapping rows: a new task, so frames and touches go first. */
@@ -656,9 +724,10 @@ export const replayRead = <A>(
 ): Promise<ReplayedRead<A>> =>
   connection.snapshot(
     async (query, park) => {
+      const pool = connection[replayPool] ?? connection;
       const rows = new Map<string, readonly unknown[]>();
       const mapped = new Map<string, MappedRows>();
-      const parts = new Map<string, Part>();
+      const parts = new Map<string | object, Part>();
       let heldMs = 0;
       for (const [key, { statement, mapping }] of plans.get(read)?.ahead ?? []) {
         // A statement fetched ahead that fails is left to the pass that asks for it, if any.
@@ -676,9 +745,9 @@ export const replayRead = <A>(
         const waiting = waitedFor(wait, park);
         if (waiting !== null) await waiting;
         const start = now();
-        let stopped: Miss | Unmapped;
+        let stopped: Miss | Unmapped | BatchBreak;
         const asked = new Map<string, Asked>();
-        current = { rows, mapped, handed: new Set(), asked, parts };
+        current = { connection: pool, rows, mapped, handed: new Set(), asked, parts };
         try {
           const value = replayPass(() => read(replayDb()), name);
           learn(read, asked);
@@ -692,7 +761,9 @@ export const replayRead = <A>(
           current = null;
           heldMs += now() - start;
         }
-        if (stopped instanceof Miss) rows.set(stopped.key, await query(stopped.statement, wait));
+        if (stopped instanceof BatchBreak) await yieldReplay();
+        else if (stopped instanceof Miss)
+          rows.set(stopped.key, await query(stopped.statement, wait));
         else {
           const done = await mapInSteps(stopped.rows, stopped.mapping, now, wait, park, name);
           heldMs += done.heldMs;
@@ -752,6 +823,7 @@ export const sharedReplays = (connection: ReadConnection, now: () => number) => 
     };
     const replay = replayRead(
       {
+        [replayPool]: connection,
         snapshot: (inSnapshot) =>
           connection.snapshot(
             (query, park) => (close(), inSnapshot(query, park)),

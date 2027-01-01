@@ -57,6 +57,7 @@ import {
 } from "drizzle-orm";
 
 import type { PlaylistAddResult, PlaylistDetail, PlaylistRow } from "../types.ts";
+import { decodedValues, readBatches, readDatabaseKey, readPart } from "./offThreadReads.ts";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase, RowPage } from "./database.ts";
 import {
@@ -73,7 +74,7 @@ import { removedPlayIds } from "./playRemovals.ts";
 import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
 import { stamped, stillStamped } from "./sync.ts";
-import { filePath, hasFile, inScope, songColumns, type TrackScope } from "./tracks.ts";
+import { filePath, hasFile, inScope, songColumns, trackFields, type TrackScope } from "./tracks.ts";
 import { uniqueVideosSteps, VIDEO_PAGE_ROWS, videoIdsOf, type VideoPage } from "./videoPages.ts";
 import {
   ensurePlaylistTimelineBaseline,
@@ -110,7 +111,7 @@ const readStoredSong = (stored: unknown): StoredSong | null =>
   readPlaylistEntrySong(stored as string);
 
 /** A playlist's Library tracks in [scope] with their playlist item. */
-const playlistTracks = (
+const playlistTrackQuery = (
   db: LibraryDatabase,
   playlistId: number,
   itemIds: readonly number[] | undefined,
@@ -136,9 +137,24 @@ const playlistTracks = (
           ? undefined
           : sql`${playlistItems.id} IN (SELECT value FROM json_each(${JSON.stringify(itemIds)}))`,
       ),
-    )
-    .all();
+    );
 };
+
+const playlistTracks = (...args: Parameters<typeof playlistTrackQuery>) =>
+  playlistTrackQuery(...args).all();
+
+const openingItem = (row: readonly unknown[]) => ({
+  itemId: row[0] as number,
+  addedAt: row[1] as number,
+  addedBy: row[2] as string | null,
+  stored: row[3] as string | null,
+  trackId: row[4] as number | null,
+});
+
+const openingTrack = (row: readonly unknown[]) => ({
+  itemId: row[22] as number,
+  track: trackFields(row),
+});
 
 /** A Library track as a playlist lists it. */
 export type PlaylistTrack = Omit<ReturnType<typeof playlistTracks>[number], "itemId">;
@@ -180,7 +196,7 @@ interface DecodedSong {
  * here. One playlist's at a time, the songs its page shows anyway.
  */
 const decodedSongs = new WeakMap<
-  LibraryDatabase,
+  object,
   { readonly playlistId: number; readonly songs: Map<number, DecodedSong> }
 >();
 
@@ -194,7 +210,7 @@ const streamedSongs = (
   streamed: readonly { readonly id: number; readonly changedAt: number }[],
   whole: boolean,
 ): Map<number, DecodedSong> => {
-  const known = whole ? decodedSongs.get(db) : undefined;
+  const known = whole ? decodedSongs.get(readDatabaseKey(db)) : undefined;
   const before = known?.playlistId === playlistId ? known.songs : undefined;
   const songs = new Map<number, DecodedSong>();
   const missing: number[] = [];
@@ -222,7 +238,7 @@ const streamedSongs = (
     countDecoded(playlistId, rows.length);
     for (const row of rows) songs.set(row.id, { changedAt: row.changedAt, song: row.song });
   }
-  if (whole) decodedSongs.set(db, { playlistId, songs });
+  if (whole) decodedSongs.set(readDatabaseKey(db), { playlistId, songs });
   return songs;
 };
 
@@ -1514,53 +1530,58 @@ const entriesOf = (playlists: number | readonly number[] | undefined) =>
 /** Up to this many playlists' mosaics are found by walking each from its top (`walkCovers`). */
 const WALKED_MOSAICS = 4;
 
-/** Entries `walkCovers` reads first; each further read takes four times as many. */
-const FIRST_WALK = 16;
-
 /**
- * [playlistId]'s mosaic, found by reading its entries from the top, a few at
- * a time, until four different covers turned up (or it ends): what
- * `selectPlaylistCovers` picks for every playlist at once, without reading a
- * long playlist whole. Null when it has no cover.
+ * The playlist order index lets SQLite stop as soon as the mosaic fills.
+ * Only local art has separate paths. Keep the URL in one column so SQLite
+ * extracts it just once per entry, even for thousands of repeats.
  */
 const walkCovers = (db: LibraryDatabase, playlistId: number): PlaylistCovers | null => {
-  const thumbs: string[] = [];
-  const paths: string[] = [];
-  const seen = new Set<string>();
-  for (let offset = 0, limit = FIRST_WALK; thumbs.length < MOSAIC_TILES;) {
-    const rows = db.all<{ cover: string | null; thumbPath: string; path: string }>(sql`
-      SELECT coalesce(aw.hash, items.url) AS cover,
-        coalesce(aw.thumb_path, items.url) AS thumbPath,
-        coalesce(aw.path, items.url) AS path
-      FROM (
-        SELECT pi.order_key, pi.sync_id, al.artwork_hash,
-          CASE WHEN json_valid(pi.yt_song) THEN
-            CASE json_type(pi.yt_song, '$.artworkUrl')
-              WHEN 'text' THEN json_extract(pi.yt_song, '$.artworkUrl')
-            END
-          END AS url
-        FROM playlist_items pi
-        LEFT JOIN tracks t ON t.id = pi.track_id
-        LEFT JOIN albums al ON al.id = t.album_id
-        WHERE pi.playlist_id = ${playlistId} AND NOT pi.deleted
-        ORDER BY pi.order_key, pi.sync_id
-        LIMIT ${limit} OFFSET ${offset}
-      ) AS items
-      LEFT JOIN artwork aw ON aw.hash = items.artwork_hash
-      ORDER BY items.order_key, items.sync_id`);
+  type Tile = { cover: string; thumbPath: string | null; path: string | null };
+  const tiles = new Map<string, Tile>();
+  const read = (limit: number, offset: number, source = sql`playlist_items`) => {
+    // substr matches the text reader, which stops at an embedded NUL, before DISTINCT.
+    const rows = db.all<Tile>(sql`
+      SELECT DISTINCT coalesce(aw.hash, substr(json_extract(pi.yt_song, '$.artworkUrl'), 1)) AS cover,
+        aw.thumb_path AS thumbPath, aw.path
+      FROM ${source} pi
+      LEFT JOIN tracks t ON t.id = pi.track_id
+      LEFT JOIN albums al ON al.id = t.album_id
+      LEFT JOIN artwork aw ON aw.hash = al.artwork_hash
+      WHERE pi.playlist_id = ${playlistId} AND NOT pi.deleted
+        AND (aw.hash IS NOT NULL OR CASE WHEN json_valid(pi.yt_song)
+          THEN json_type(pi.yt_song, '$.artworkUrl') = 'text' END)
+      ORDER BY pi.order_key, pi.sync_id
+      LIMIT ${limit} OFFSET ${offset}`);
     for (const row of rows) {
-      if (row.cover === null || seen.has(row.cover)) continue;
-      seen.add(row.cover);
-      thumbs.push(row.thumbPath);
-      paths.push(row.path);
-      if (thumbs.length === MOSAIC_TILES) break;
+      if (!tiles.has(row.cover)) tiles.set(row.cover, row);
+      if (tiles.size === MOSAIC_TILES) break;
     }
-    if (rows.length < limit) break;
-    offset += limit;
-    limit *= 4;
+    return rows.length;
+  };
+  // A local file and a URL can share a key. Each key has at most two
+  // forms, so the seventh distinct form always supplies a fourth tile.
+  const count = read(MOSAIC_TILES, 0);
+  if (count === MOSAIC_TILES && tiles.size < MOSAIC_TILES) {
+    // Try the top entries before looking for all remaining forms. Otherwise
+    // a complete mosaic at entry five can cause a scan of a long tail.
+    const remaining = MOSAIC_TILES - 1;
+    const found = read(
+      remaining,
+      count,
+      sql`(
+      SELECT track_id, yt_song, playlist_id, deleted, order_key, sync_id
+      FROM playlist_items WHERE playlist_id = ${playlistId}
+      ORDER BY order_key, sync_id LIMIT 16
+    )`,
+    );
+    if (tiles.size < MOSAIC_TILES && found < remaining) read(remaining - found, count + found);
   }
-  if (thumbs.length === 0) return null;
-  return { thumbPaths: playlistMosaic(thumbs), artworkPaths: playlistMosaic(paths) };
+  if (tiles.size === 0) return null;
+  const covers = [...tiles.values()];
+  return {
+    thumbPaths: playlistMosaic(covers.map((row) => row.thumbPath ?? row.cover)),
+    artworkPaths: playlistMosaic(covers.map((row) => row.path ?? row.cover)),
+  };
 };
 
 /**
@@ -1582,6 +1603,13 @@ export const selectPlaylistCovers = (
     }
     return mosaics;
   }
+  return groupedCovers(db, playlists);
+};
+
+const groupedCovers = (
+  db: LibraryDatabase,
+  playlists?: readonly number[],
+): Map<number, PlaylistCovers> => {
   const inPlaylist = entriesOf(playlists);
   // A cover is an artwork row (its file and thumbnail) or an entry's address
   // (both at once); unreadable stored songs give none.
@@ -1773,6 +1801,31 @@ interface PlaylistSummary {
   readonly lastEntryAddedAt: number | null;
 }
 
+interface OpeningSummary extends PlaylistSummary {
+  readonly uncertain?: readonly [number, string][];
+}
+
+// Replay only the original ambiguous values. The live playlist may already be gone.
+const originalSummary = (db: LibraryDatabase, snapshot: OpeningSummary): PlaylistSummary => {
+  const { uncertain, ...summary } = snapshot;
+  if (!uncertain) return snapshot;
+  return readBatches<{ addedAt: number | null }, PlaylistSummary>(db, snapshot, function* () {
+    let newest = summary.lastEntryAddedAt;
+    const batchSize = 256;
+    for (let i = 0; i < uncertain.length; i += batchSize) {
+      const values = uncertain
+        .slice(i, i + batchSize)
+        .map(([date, text]) => sql`(${date}, ${text})`);
+      const { addedAt } = yield sql`
+        WITH pi(added_at, yt_song) AS (VALUES ${sql.join(values, sql`, `)})
+        SELECT max(added_at) AS addedAt FROM pi
+        WHERE ${READABLE_YT_SONG} OR ${READABLE_UNSEARCHED_SONG} OR ${READABLE_UNAVAILABLE_SONG}`;
+      if (addedAt !== null && (newest === null || addedAt > newest)) newest = addedAt;
+    }
+    return { ...summary, lastEntryAddedAt: newest };
+  });
+};
+
 /**
  * Per database, each playlist's summary as last worked out, with the
  * revisions it was worked out at (`playlistRevisions`: the playlist's, then
@@ -1780,7 +1833,7 @@ interface PlaylistSummary {
  * drops deleted ones.
  */
 const summaryCache = new WeakMap<
-  LibraryDatabase,
+  object,
   Map<
     number,
     {
@@ -1794,6 +1847,7 @@ const summaryCache = new WeakMap<
 
 /** Every playlist's top entries in one statement; those with too few covers there are read whole. */
 const firstCovers = (db: LibraryDatabase, ids: readonly number[]): Map<number, PlaylistCovers> => {
+  const FIRST_WALK = 16;
   const found = new Map<number, PlaylistCovers>();
   const short: number[] = [];
   for (const { id, tops } of db.all<{ id: number; tops: string }>(sql`
@@ -1847,30 +1901,53 @@ const playlistSummaries = (
   db: LibraryDatabase,
   playlistIds: readonly number[],
   /** Totals the caller just counted (a page from the entries it read): not counted again. */
-  counted?: ReadonlyMap<number, PlaylistTotals>,
+  counted?: {
+    readonly at: string;
+    readonly snapshot?: OpeningSummary;
+    readonly totals: PlaylistTotals;
+    readonly streams?: PartSums | null;
+  },
 ): Map<number, PlaylistSummary> => {
-  let cache = summaryCache.get(db);
+  let cache = summaryCache.get(readDatabaseKey(db));
   if (cache === undefined) {
     cache = new Map();
-    summaryCache.set(db, cache);
+    summaryCache.set(readDatabaseKey(db), cache);
   }
   const revisions = new Map(
     db
       .select()
       .from(schema.playlistRevisions)
+      .where(
+        playlistIds.length === 1
+          ? inArray(schema.playlistRevisions.playlistId, [LIBRARY_REVISION, playlistIds[0]!])
+          : undefined,
+      )
       .all()
       .map((row) => [row.playlistId, row.revision]),
   );
   const library = revisions.get(LIBRARY_REVISION) ?? 0;
   const at = (id: number): string => `${revisions.get(id) ?? 0}:${library}`;
+  // A stepped opening can outlive its snapshot. Return that snapshot to its
+  // caller alone, never writing its totals into the cache for a different revision.
+  if (counted?.snapshot && counted.at !== at(playlistIds[0]!))
+    return new Map([[playlistIds[0]!, originalSummary(db, counted.snapshot)]]);
   const stale = playlistIds.filter((id) => cache.get(id)?.at !== at(id));
   if (stale.length > 0) {
-    const covers =
-      stale.length <= WALKED_MOSAICS ? selectPlaylistCovers(db, stale) : firstCovers(db, stale);
+    const covers = counted?.snapshot
+      ? new Map([[playlistIds[0]!, counted.snapshot.covers]])
+      : stale.length <= WALKED_MOSAICS
+        ? selectPlaylistCovers(db, stale)
+        : firstCovers(db, stale);
     // Only edits to this playlist invalidate the streamed entries' totals.
     const own = (id: number) => revisions.get(id) ?? 0;
-    const unread = stale.filter((id) => cache.get(id)?.own !== own(id));
+
     const parts = new Map<number, PartSums | null>();
+    const unread = stale.filter((id) => {
+      if (cache.get(id)?.own === own(id)) return false;
+      if (counted?.at !== at(id) || counted.streams === undefined) return true;
+      parts.set(id, counted.streams);
+      return false;
+    });
     if (unread.length > 0) {
       const read = new Map(
         db
@@ -1915,13 +1992,16 @@ const playlistSummaries = (
         streams,
         summary: {
           covers: covers.get(id) ?? NO_COVERS,
-          totals: counted?.get(id) ?? {
-            trackCount: (streams?.trackCount ?? 0) + (filesHere?.trackCount ?? 0),
-            durationMs: (streams?.durationMs ?? 0) + (filesHere?.durationMs ?? 0),
-            unavailableCount: streams?.unavailableCount ?? 0,
-            unknownLengthCount:
-              (streams?.unknownLengthCount ?? 0) + (filesHere?.unknownLengthCount ?? 0),
-          },
+          totals:
+            counted?.at === at(id)
+              ? counted.totals
+              : {
+                  trackCount: (streams?.trackCount ?? 0) + (filesHere?.trackCount ?? 0),
+                  durationMs: (streams?.durationMs ?? 0) + (filesHere?.durationMs ?? 0),
+                  unavailableCount: streams?.unavailableCount ?? 0,
+                  unknownLengthCount:
+                    (streams?.unknownLengthCount ?? 0) + (filesHere?.unknownLengthCount ?? 0),
+                },
           lastEntryAddedAt,
         },
       });
@@ -1937,7 +2017,7 @@ const playlistSummaries = (
 
 /** Forgets the summaries of playlists not in [kept] (deleted ones). */
 const keepSummaries = (db: LibraryDatabase, kept: ReadonlySet<number>): void => {
-  const cache = summaryCache.get(db);
+  const cache = summaryCache.get(readDatabaseKey(db));
   if (cache === undefined) return;
   for (const id of cache.keys()) if (!kept.has(id)) cache.delete(id);
 };
@@ -2125,9 +2205,13 @@ const playlistRows = (db: LibraryDatabase, where: SQL, every: boolean): Playlist
 /** Playlist [id]'s own row, counted as a page read; undefined when it's gone (or deleted). */
 const playlistHead = (db: LibraryDatabase, id: number) => {
   const { playlists } = schema;
+  const revision = (key: number) =>
+    sql<number>`coalesce((SELECT revision FROM playlist_revisions WHERE playlist_id = ${key}), 0)`;
   countPageRead(id);
   return db
     .select({
+      own: revision(id),
+      library: revision(LIBRARY_REVISION),
       id: playlists.id,
       syncId: playlists.syncId,
       name: playlists.name,
@@ -2159,11 +2243,9 @@ export const selectPlaylist = (
 };
 
 /**
- * What opening playlist [id] reads (`selectPlaylist`), with no work on its rows: its own row,
- * its entries, their stored songs and their Library tracks, each one statement however many
- * entries it holds. A replayed read maps the rows in steps; `playlistOpeningSteps` works them
- * into the playlist's entries in steps too, and `finishPlaylistOpening` reads its summary
- * (#1452): opening a playlist of thousands never holds the JS thread for all of them at once.
+ * Read the playlist, its entries, tracks and artwork in one snapshot. A replay maps
+ * rows in steps and `playlistOpeningSteps` decodes songs in steps too (#1452).
+ * The caller keeps that snapshot even if edits land before the summary is cached.
  */
 export const readPlaylistOpening = (
   db: LibraryDatabase,
@@ -2173,9 +2255,54 @@ export const readPlaylistOpening = (
   const row = playlistHead(db, id);
   if (row === undefined) return null;
   const { playlistItems } = schema;
+  const key = readDatabaseKey(db);
+  let openedSongs = recentSongs.get(key);
+  if (!openedSongs) {
+    openedSongs = new Map();
+    recentSongs.set(key, openedSongs);
+  }
+  if (scope === "library") {
+    const known = summaryCache.get(key)?.get(id);
+    const summary = known?.at === `${row.own}:${row.library}` ? known.summary : undefined;
+    // The artwork must come from the same snapshot as the entries, even if
+    // an edit lands while the steps yield. Reuse a warm mosaic as-is.
+    const covers =
+      summary?.covers ?? readPart(`playlist covers ${id}`, () => walkCovers(db, id) ?? NO_COVERS);
+    // Keep stored text beside its entry. No second transfer keyed by id or Drizzle objects
+    // to unpack again in the steps. Files retain their narrower eligibility query below.
+    const query = db
+      .select({
+        id: playlistItems.id,
+        addedAt: playlistItems.addedAt,
+        addedBy: playlistItems.addedBy,
+        stored: playlistItems.ytSong,
+        trackId: playlistItems.trackId,
+      })
+      .from(playlistItems)
+      .where(and(eq(playlistItems.playlistId, id), live))
+      .orderBy(...IN_ORDER);
+    return {
+      scope,
+      row,
+      openedSongs,
+      summary,
+      covers,
+      needsStreams: known?.own !== row.own,
+      streamDate: known?.own === row.own ? known.streams?.addedAt : undefined,
+      items: decodedValues(db, query.getSQL(), openingItem),
+      tracks: decodedValues(
+        db,
+        playlistTrackQuery(db, id, undefined, scope).getSQL(),
+        openingTrack,
+      ),
+    } as const;
+  }
   return {
     scope,
     row,
+    openedSongs,
+    // File-only entries cannot supply the whole playlist's totals.
+    summary: playlistSummaries(db, [id]).get(id)!,
     items: entryItems(db, id, scope).all(),
     // As stored: the steps decode only what changed since this playlist was last opened.
     songs: db
@@ -2193,10 +2320,19 @@ export const readPlaylistOpening = (
  * songs change, decodes only the entries whose stored song isn't the one decoded before. Compared
  * by text, so it holds whatever wrote it, and on any database.
  */
-const openedSongs = new Map<
-  number,
-  Map<number, { readonly stored: string; readonly song: StoredSong | null }>
->();
+interface OpenedSong {
+  readonly stored: string;
+  readonly song: StoredSong | null;
+}
+
+// SQL and JSON.parse can disagree on nonstandard input (e.g. duplicate keys).
+// Only replace SQL aggregation for Wave's own encoding and obvious non-objects.
+const canonicalSong = ({ stored, song }: OpenedSong): boolean =>
+  typeof stored === "string" &&
+  (song === null
+    ? !stored.trimStart().startsWith("{")
+    : Number.isSafeInteger(song.song.durationMs ?? 0) && writePlaylistEntrySong(song) === stored);
+const recentSongs = new WeakMap<object, Map<number, Map<number, OpenedSong>>>();
 /** Playlists whose stored songs are kept: the one shown and the one before it. */
 const OPENED_KEPT = 2;
 
@@ -2207,7 +2343,9 @@ export type PlaylistOpening = ReturnType<typeof readPlaylistOpening>;
 export interface OpenedPlaylist {
   readonly row: NonNullable<PlaylistOpening>["row"];
   readonly items: PlaylistEntry[];
+  readonly snapshot: OpeningSummary;
   readonly totals: PlaylistTotals | undefined;
+  readonly streams?: PartSums | null;
 }
 
 /**
@@ -2219,25 +2357,113 @@ export function* playlistOpeningSteps(
   opening: PlaylistOpening,
 ): Generator<void, OpenedPlaylist | null> {
   if (opening === null) return null;
-  const { scope, row } = opening;
+  const { row, openedSongs } = opening;
   const before = openedSongs.get(row.id);
-  const decoded = new Map<number, { readonly stored: string; readonly song: StoredSong | null }>();
+  const decoded = new Map<number, OpenedSong>();
   let fresh = 0;
+  const decodeEntry = (id: number, stored: string): OpenedSong => {
+    let known = before?.get(id);
+    if (known?.stored !== stored) {
+      fresh++;
+      known = { stored, song: readStoredSong(stored) };
+    }
+    decoded.set(id, known);
+    return known;
+  };
+  function remember() {
+    countDecoded(row.id, fresh);
+    openedSongs.delete(row.id);
+    openedSongs.set(row.id, decoded);
+    if (openedSongs.size > OPENED_KEPT) openedSongs.delete(openedSongs.keys().next().value!);
+  }
   const stepDone = rowSteps();
+  const tracks = new Map<number, PlaylistTrack>();
+  if (opening.scope === "library") {
+    for (const { itemId, track } of opening.tracks) {
+      if (stepDone()) yield;
+      tracks.set(itemId, track);
+    }
+    const items: PlaylistEntry[] = [];
+    let durationMs = 0,
+      unavailableCount = 0,
+      unknownLengthCount = 0;
+    let lastAdded = opening.streamDate ?? -Infinity;
+    let uncertain: [number, string][] | undefined;
+    let safe = opening.needsStreams;
+    let streamCount = 0,
+      streamMs = 0,
+      streamUnknown = 0,
+      newest = -Infinity;
+    for (const { itemId, addedAt, addedBy, stored, trackId } of opening.items) {
+      if (stepDone()) yield;
+      let body: StoredSong | { source: "library"; track: PlaylistTrack };
+      if (stored === null) {
+        const track = tracks.get(itemId);
+        if (!track) continue;
+        body = { source: "library", track };
+        lastAdded = Math.max(lastAdded, addedAt);
+      } else {
+        const known = decodeEntry(itemId, stored);
+        // SQL gives a track reference precedence even when Core maps the stored song.
+        if (trackId !== null) {
+          safe = false;
+          if (tracks.has(itemId)) lastAdded = Math.max(lastAdded, addedAt);
+        } else if (opening.needsStreams) {
+          if (!canonicalSong(known)) {
+            safe = false;
+            (uncertain ??= []).push([addedAt, stored]);
+          } else if (known.song) lastAdded = Math.max(lastAdded, addedAt);
+        }
+        if (!known.song) continue;
+        body = known.song;
+      }
+      const entry =
+        addedBy === null ? { itemId, addedAt, ...body } : { itemId, addedAt, addedBy, ...body };
+      items.push(entry);
+      const ms = playlistEntryDurationMs(entry);
+      if (safe && stored !== null) {
+        streamCount++;
+        newest = Math.max(newest, addedAt);
+        streamMs += ms;
+        if (!(ms > 0)) streamUnknown++;
+      }
+      durationMs += ms;
+      if (!(ms > 0)) unknownLengthCount++;
+      if (entry.source === "unavailable") unavailableCount++;
+    }
+    remember();
+    const streams =
+      !safe || !Number.isSafeInteger(streamMs)
+        ? undefined
+        : streamCount === 0
+          ? null
+          : {
+              playlistId: row.id,
+              trackCount: streamCount,
+              durationMs: streamMs,
+              unavailableCount,
+              unknownLengthCount: streamUnknown,
+              addedAt: newest,
+            };
+    const totals = { trackCount: items.length, durationMs, unavailableCount, unknownLengthCount };
+    return {
+      row,
+      items,
+      streams,
+      totals: opening.summary ? undefined : totals,
+      snapshot: opening.summary ?? {
+        covers: opening.covers,
+        totals,
+        lastEntryAddedAt: lastAdded === -Infinity ? null : lastAdded,
+        uncertain,
+      },
+    };
+  }
   for (const { id, stored } of opening.songs) {
     if (stepDone()) yield;
-    const known = before?.get(id);
-    if (known !== undefined && known.stored === stored) decoded.set(id, known);
-    else {
-      fresh++;
-      decoded.set(id, { stored, song: readStoredSong(stored) });
-    }
+    decodeEntry(id, stored);
   }
-  countDecoded(row.id, fresh);
-  openedSongs.delete(row.id);
-  openedSongs.set(row.id, decoded);
-  if (openedSongs.size > OPENED_KEPT) openedSongs.delete(openedSongs.keys().next().value!);
-  const tracks = new Map<number, PlaylistTrack>();
+  remember();
   for (const { itemId, ...track } of opening.tracks) {
     if (stepDone()) yield;
     tracks.set(itemId, track);
@@ -2246,7 +2472,8 @@ export function* playlistOpeningSteps(
   return {
     row,
     items,
-    totals: scope === "library" ? yield* entriesTotalsSteps(items) : undefined,
+    totals: undefined,
+    snapshot: opening.summary,
   };
 }
 
@@ -2255,7 +2482,9 @@ export const finishPlaylistOpening = (
   db: LibraryDatabase,
   opened: OpenedPlaylist | null,
 ): PlaylistDetail | null =>
-  opened === null ? null : playlistDetail(db, opened.row, opened.items, opened.totals);
+  opened === null
+    ? null
+    : playlistDetail(db, opened.row, opened.items, opened.totals, opened.streams, opened.snapshot);
 
 /** Playlist [row] with [items], its entries, and its summary, with the [totals] counted from them. */
 const playlistDetail = (
@@ -2263,11 +2492,14 @@ const playlistDetail = (
   row: NonNullable<ReturnType<typeof playlistHead>>,
   items: PlaylistEntry[],
   totals: PlaylistTotals | undefined,
+  streams?: PartSums | null,
+  snapshot?: OpeningSummary,
 ): PlaylistDetail => {
-  const { imagePath, imageThumbPath, ...playlist } = row;
+  const { imagePath, imageThumbPath, own, library, ...playlist } = row;
   const id = playlist.id;
-  const counted = totals === undefined ? undefined : new Map([[id, totals]]);
-  const summary = playlistSummaries(db, [id], counted).get(id);
+  const counted =
+    totals === undefined ? undefined : { at: `${own}:${library}`, totals, streams, snapshot };
+  const summary = !counted && snapshot ? snapshot : playlistSummaries(db, [id], counted).get(id);
   const covers = summary?.covers ?? NO_COVERS;
   const { trackCount, durationMs, unavailableCount, unknownLengthCount } =
     summary?.totals ?? NO_SONGS;

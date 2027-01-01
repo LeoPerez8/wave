@@ -90,6 +90,7 @@ import {
   type PlaylistMenuFactsRow,
   selectPlaylistsMenuFacts,
   type OpenedPlaylist,
+  type PlaylistOpening,
   markPlaylistsLinked,
   selectPlaylistEntriesRevision,
   selectPlaylistRevisions,
@@ -147,6 +148,34 @@ import {
   type LibraryStoreAccess,
   LibraryStoreError,
 } from "./libraryStoreAccess.ts";
+
+interface PlaylistCoverage {
+  readonly incomplete?: true;
+  readonly omittedKeys?: readonly string[];
+}
+
+export type PlaylistRead = PlaylistDetail & PlaylistCoverage;
+
+type Opening = OpenedPlaylist & PlaylistCoverage;
+
+// The Library query reads every live occurrence, but mapping skips unreadable songs
+// and missing tracks. Their absence from the display alone cannot confirm a removal.
+function* openEntries(read: PlaylistOpening): Generator<void, Opening | null> {
+  const opened = yield* playlistOpeningSteps(read);
+  if (!read || !opened) return opened;
+  if (read.scope !== "library") return { ...opened, incomplete: true };
+  if (opened.items.length === read.items.length) return opened;
+
+  // Mapping preserves occurrence order. Only a read with gaps needs this comparison.
+  const omittedKeys: string[] = [];
+  let mapped = 0;
+  for (const { itemId } of read.items) {
+    if (opened.items[mapped]?.itemId === itemId) mapped++;
+    else omittedKeys.push(String(itemId));
+    if ((mapped + omittedKeys.length) % 32 === 0) yield;
+  }
+  return { ...opened, omittedKeys };
+}
 
 /** The Library store's playlists: what they hold, their links to the Library, health, swaps and suggestions. */
 export interface PlaylistStore {
@@ -389,7 +418,7 @@ export interface PlaylistStore {
   readonly getPlaylist: (
     id: number,
     scope?: TrackScope,
-  ) => Effect.Effect<PlaylistDetail | null, LibraryStoreError>;
+  ) => Effect.Effect<PlaylistRead | null, LibraryStoreError>;
   /**
    * Creates a playlist holding [songs], Library tracks and YT Music songs in
    * the order given (Core's `checkPlaylistName` must accept the name, or it
@@ -534,11 +563,13 @@ export const playlistStore = ({
         readPlaylistOpening(db, id, scope),
   );
   const playlistOpeningSummaryRead =
-    (
-      opened: OpenedPlaylist | null,
-    ): ((db: LibraryDatabase) => ReturnType<typeof finishPlaylistOpening>) =>
-    (db) =>
-      finishPlaylistOpening(db, opened);
+    (opened: Opening | null): ((db: LibraryDatabase) => PlaylistRead | null) =>
+    (db) => {
+      const detail = finishPlaylistOpening(db, opened);
+      if (!detail || !opened) return detail;
+      if (opened.incomplete) return { ...detail, incomplete: true };
+      return opened.omittedKeys ? { ...detail, omittedKeys: opened.omittedKeys } : detail;
+    };
 
   return {
     playlistTimeline: (id) =>
@@ -813,7 +844,7 @@ export const playlistStore = ({
           "open the playlist",
           LIBRARY_READ_REPLAY,
           playlistOpeningRead({ id, scope }),
-          playlistOpeningSteps,
+          openEntries,
         ),
         (opened) =>
           attempt("open the playlist", playlistOpeningSummaryRead(opened), (result) =>

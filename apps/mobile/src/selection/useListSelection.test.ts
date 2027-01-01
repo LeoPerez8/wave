@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { createElement, Fragment, useLayoutEffect, useMemo } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { ytArtistPageOpening, type YtArtistSection } from "@wave/core";
+import { selectableRows, ytArtistPageOpening, type YtArtistSection } from "@wave/core";
 import type { NativeYtSong } from "../native/waveYtMusic.ts";
 import type { ActionItems } from "../playback/actionTargets.ts";
 import type { ListSelection } from "./useListSelection.ts";
@@ -72,6 +72,69 @@ const context = {
 type Item = { readonly ytSong: NativeYtSong };
 const keyOf = (item: Item) => item.ytSong.videoId;
 const target = (items: readonly Item[]): ActionItems => ({ kind: "track", items });
+
+test("a playlist keeps checked copies across a drag, a reorder and a refresh", () => {
+  let selection: ListSelection<Item>;
+  let summary: ReturnType<typeof useSelectionSummary>;
+  let selected: ActionItems | null;
+  const gone = { ytSong: song("gone") };
+  const items = [{ ytSong: songs[0]! }, gone, { ytSong: songs[1]! }];
+  function List({ order, partial }: { order: Item[]; partial?: boolean }) {
+    const rows = useMemo(() => selectableRows(order, keyOf, (item) => item !== gone), [order]);
+    const current = useListSelection({
+      items: rows,
+      keyOf,
+      target,
+      reconcile: partial ? undefined : rows.retain,
+    });
+    const status = useSelectionSummary();
+    const actions = useSelectedTarget();
+    useLayoutEffect(() => {
+      selection = current;
+      summary = status;
+      selected = actions;
+    });
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(List, { order: items }));
+    });
+    act(() => selection.start(items[2]!));
+    assert.deepEqual(selected!, target([items[2]!]));
+    assert.equal(summary!.all, false);
+    act(() => dragSelectBegan());
+    act(() => selection.set({ keys: new Set(["second", "first"]) }, true));
+    assert.deepEqual(selected!, target([items[0]!, items[2]!]));
+    act(() => renderer!.update(createElement(List, { order: [...items].reverse() })));
+    assert.deepEqual(selected!, target([items[2]!, items[0]!]));
+    act(() => renderer!.update(createElement(List, { order: [], partial: true })));
+    assert.equal(summary!.count, 2);
+    act(() => renderer!.update(createElement(List, { order: [items[2]!] })));
+    assert.deepEqual(summary!, { count: 1, all: true, selectAll: true });
+    act(() => renderer!.update(createElement(List, { order: items })));
+    assert.deepEqual(selected!, target([items[2]!]));
+    act(() => selectAllInList());
+    act(() => dragSelectBegan());
+    const drag = selection!.selection!;
+    act(() => renderer!.update(createElement(List, { order: [gone, items[0]!] })));
+    act(() => selection.set(drag));
+    act(() => selection.set(drag, true));
+    assert.deepEqual(selected!, target([items[0]!]));
+    assert.deepEqual(summary!, { count: 1, all: true, selectAll: true });
+    act(() => selectAllInList());
+    assert.deepEqual(summary!, { count: 1, all: true, selectAll: true });
+    assert.equal(selection!.isChecked(gone), false);
+    act(() => renderer!.update(createElement(List, { order: [gone] })));
+    assert.equal(summary!, null);
+    assert.equal(selected!, null);
+  } finally {
+    act(() => touchBegan());
+    act(() => renderer?.unmount());
+    act(() => endSelection());
+  }
+});
 
 test("selecting online artist songs settles when the page rebuilds its selection source", () => {
   let selection: ListSelection<Item>;
@@ -313,5 +376,107 @@ test("the bar keeps its target while a drag-select's finger is down, and the hea
   } finally {
     act(() => renderer?.unmount());
     act(() => endSelection());
+  }
+});
+
+for (const allKeepsHidden of [false, true]) {
+  test(`filtered selectable rows keep checked targets (allKeepsHidden=${allKeepsHidden})`, () => {
+    const first = { ytSong: songs[0]! };
+    const second = { ytSong: songs[1]! };
+    const lookup = (key: string) => [first, second].find((item) => keyOf(item) === key);
+    let selection: ListSelection<Item>;
+    let bar: ActionItems | null;
+    let summary: ReturnType<typeof useSelectionSummary>;
+    function List({ shown }: { shown: Item }) {
+      const items = useMemo(() => selectableRows([shown], keyOf, () => true), [shown]);
+      const current = useListSelection({ items, keyOf, target, lookup, allKeepsHidden });
+      const actions = useSelectionBarTarget();
+      const status = useSelectionSummary();
+      useLayoutEffect(() => {
+        selection = current;
+        bar = actions;
+        summary = status;
+      });
+      return null;
+    }
+    let renderer: ReactTestRenderer | undefined;
+    try {
+      act(() => {
+        renderer = create(createElement(List, { shown: first }));
+      });
+      act(() => selection.start(first));
+      act(() => renderer!.update(createElement(List, { shown: second })));
+      assert.deepEqual(bar!, target([first]));
+      assert.equal(summary!.all, false);
+      act(() => selectAllInList());
+      assert.deepEqual(bar!, target(allKeepsHidden ? [second, first] : [second]));
+      assert.deepEqual(summary!, { count: allKeepsHidden ? 2 : 1, all: true, selectAll: true });
+    } finally {
+      act(() => renderer?.unmount());
+      act(() => endSelection());
+    }
+  });
+}
+
+function renderSongs() {
+  let selection: ListSelection<Item>;
+  let summary: ReturnType<typeof useSelectionSummary>;
+  let bar: ActionItems | null;
+  function Songs({ items }: { items: readonly Item[] }) {
+    const current = useListSelection({ items, keyOf, target });
+    const header = useSelectionSummary();
+    const actions = useSelectionBarTarget();
+    useLayoutEffect(() => {
+      selection = current;
+      summary = header;
+      bar = actions;
+    });
+    return null;
+  }
+  const items = songs.map((ytSong) => ({ ytSong }));
+  let renderer: ReactTestRenderer;
+  act(() => {
+    renderer = create(createElement(Songs, { items }));
+  });
+  return {
+    items,
+    read: () => ({ selection, summary, bar }),
+    refresh: (items: Item[]) => act(() => renderer.update(createElement(Songs, { items }))),
+    unmount: () => act(() => renderer.unmount()),
+  };
+}
+
+test("a saved Select ignores a removed song and uses the latest metadata if it returns", () => {
+  const list = renderSongs();
+  try {
+    const { start } = list.read().selection;
+    const first = list.items[0]!;
+    list.refresh([list.items[1]!]);
+    act(() => start(first));
+    assert.equal(list.read().summary, null);
+    assert.equal(list.read().bar, null);
+
+    const updated = { ytSong: { ...first.ytSong, title: "Updated" } };
+    list.refresh([updated]);
+    act(() => start(first));
+    assert.deepEqual(list.read().bar, target([updated]));
+  } finally {
+    list.unmount();
+  }
+});
+
+test("a saved toggle cannot uncheck the same song in another list", () => {
+  const previous = renderSongs();
+  const { toggle } = previous.read().selection;
+  previous.unmount();
+  const current = renderSongs();
+  try {
+    const first = current.items[0]!;
+    act(() => current.read().selection.start(first));
+    act(() => toggle(previous.items[0]!));
+    assert.equal(current.read().selection.isChecked(first), true);
+    assert.deepEqual(current.read().bar, target([first]));
+  } finally {
+    current.unmount();
   }
 });

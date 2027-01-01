@@ -1,5 +1,5 @@
 import { isSelected, withSelectedKept, type Selection } from "@wave/core";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { addScreenBackHandler } from "@/overlay/back";
 import type { ActionItems } from "@/playback/actionTargets";
@@ -32,6 +32,21 @@ export interface ListSelection<T> {
   readonly set: (selection: Selection<string>, ending?: boolean) => void;
 }
 
+type SelectableRows<T> = Required<Pick<SelectionSource<T>, "items" | "selected" | "allSelected">>;
+
+type ListItems<T> =
+  | {
+      items: SelectableRows<T>;
+      lookup?: undefined;
+      /** Only a complete list can confirm that a checked occurrence went away. */
+      reconcile?: SelectionSource<T>["reconcile"];
+    }
+  | {
+      items: readonly T[] | (() => readonly T[]) | SelectableRows<T>;
+      lookup?: ((key: string) => T | undefined) | undefined;
+      reconcile?: undefined;
+    };
+
 /**
  * Makes a list selectable: give it the items in the order it shows them, how
  * to key them (stable across sorts), and what the actions act on. Android
@@ -52,14 +67,13 @@ export function useListSelection<T>({
   keyOf,
   target,
   lookup,
+  reconcile,
   allKeepsHidden = false,
   place = "screen",
   selectAll = true,
-}: {
-  items: readonly T[] | (() => readonly T[]);
+}: ListItems<T> & {
   keyOf: (item: T) => string;
   target: (selected: readonly T[]) => ActionItems | null;
-  lookup?: ((key: string) => T | undefined) | undefined;
   /** True keeps the checked items `lookup` finds when Select All is used (Search). */
   allKeepsHidden?: boolean | undefined;
   place?: SelectionPlace | undefined;
@@ -72,7 +86,9 @@ export function useListSelection<T>({
   const selecting = selection !== null;
 
   const source = useMemo<SelectionSource<T>>(() => {
-    const shown = typeof items === "function" ? items : () => items;
+    const rows = typeof items === "object" && "items" in items;
+    if (rows && lookup === undefined) return { ...items, keyOf, target, selectAll, reconcile };
+    const shown = rows ? items.items : typeof items === "function" ? items : () => items;
     return {
       items:
         lookup === undefined
@@ -83,7 +99,7 @@ export function useListSelection<T>({
       target,
       selectAll,
     };
-  }, [items, keyOf, target, lookup, allKeepsHidden, selectAll]);
+  }, [items, keyOf, target, lookup, allKeepsHidden, selectAll, reconcile]);
 
   useEffect(() => () => endSelectionOf(owner), [owner]);
 
@@ -98,13 +114,55 @@ export function useListSelection<T>({
     });
   }, [owner, selecting]);
 
+  // A menu can outlive the render that opened it. Read the committed list when Select runs.
+  const rows: readonly T[] | null = Array.isArray(items) ? items : null;
+  const committed = useRef<{
+    source: SelectionSource<T>;
+    rows: readonly T[] | null;
+    lookup: typeof lookup;
+  } | null>(null);
+  useLayoutEffect(() => {
+    committed.current = { source, rows, lookup };
+    return () => {
+      committed.current = null;
+    };
+  }, [source, rows, lookup]);
   const start = useCallback(
     (item: T) => {
-      startSelection(owner, source, keyOf(item), place);
+      const current = committed.current;
+      if (current === null) return;
+      const key = keyOf(item);
+      // Only a menu from an older array needs a membership check. Lazy lists
+      // may still be loading, and selectable rows validate in startSelection.
+      if (
+        current.rows !== null &&
+        current.rows !== rows &&
+        !current.rows.some((row) => current.source.keyOf(row) === key) &&
+        current.lookup?.(key) === undefined
+      )
+        return;
+      startSelection(owner, current.source, key, place);
     },
-    [owner, source, keyOf, place],
+    [owner, keyOf, place, rows],
   );
-  const toggle = useCallback((item: T) => toggleInSelection(keyOf(item)), [keyOf]);
+  // Only a saved toggle from another selectable order needs to recheck the
+  // occurrence. Keep the callback stable outside selection and for lazy lists.
+  const order = selecting ? source.selected : undefined;
+  const toggle = useCallback(
+    (item: T) => {
+      const current = committed.current?.source;
+      if (!current) return;
+      const key = keyOf(item);
+      if (
+        current.selected &&
+        current.selected !== order &&
+        !current.items().some((row) => current.keyOf(row) === key)
+      )
+        return;
+      toggleInSelection(owner, key);
+    },
+    [owner, keyOf, order],
+  );
   const end = useCallback(() => endSelectionOf(owner), [owner]);
   const set = useCallback(
     (next: Selection<string>, ending?: boolean) => setSelectionOf(owner, next, ending),
