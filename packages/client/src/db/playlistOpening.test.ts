@@ -413,9 +413,9 @@ test("4,096 mixed entries yield during track mapping and decoding, with no extra
       replayRead(connection, (d) => readPlaylistOpening(d, id), clock),
     );
     const { value } = cold.result;
-    // Even a long run of identical covers needs only a bounded sample and four tiles.
+    // Repeated covers transfer at most four tiles on this playlist.
     const rows = cold.queries.reduce((n, q) => n + q.rows, 0);
-    assert.ok(rows <= 1 + 4096 + 2048 + 16 + 4, `transferred ${rows} rows`);
+    assert.ok(rows <= 1 + 4096 + 2048 + 4, `transferred ${rows} rows`);
     assert.ok(yields >= 2047);
     yields = 0;
     const worked = await finishReplaySteps(playlistOpeningSteps(value), clock);
