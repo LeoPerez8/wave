@@ -648,7 +648,7 @@ export function PlaylistItems({
   const rowHeight = twoLineRowHeight(fontScale);
   // Filtered rows cannot be dragged. Keep the full order until dragging resumes.
   const draggable = abilities.reorder && !nativeRows;
-  const keys = useMemo(() => (draggable ? order.map(entryKey) : NO_KEYS), [draggable, order]);
+  const keys = draggable ? selectable.reorderKeys() : NO_KEYS;
   const { drag, rowDrag, liftedStyle, height, scroll, scrollRef } = useRowDrag({
     list,
     keys,

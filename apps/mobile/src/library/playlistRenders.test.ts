@@ -639,9 +639,10 @@ test("opening, tapping, selecting and reordering use the same entries as 581caa0
         await act(() => list.selection.start(tapped));
         assert.equal(page.summary?.all, false);
         assert.deepEqual(page.ids, [size - 1]);
-        assert.ok(reads <= size + 1, "one combined pass for membership and the first target");
+        assert.ok(reads <= 5, "first Select only needs the copy and two eligible rows");
         await act(() => page.list.selection.toggle(rows[0]));
         assert.deepEqual(page.ids, order === rows ? [0, size - 1] : [size - 1, 0]);
+        assert.ok(reads <= 9, "the next toggle needs only its targets and one more eligible row");
         await act(selection.selectAllInList);
         assert.equal(page.summary?.all, true);
         assert.equal(page.summary?.count, eligible.length);
@@ -649,7 +650,7 @@ test("opening, tapping, selecting and reordering use the same entries as 581caa0
           page.ids,
           eligible.map((entry) => entry.itemId),
         );
-        assert.ok(reads <= size + 3, "one reader check per render, no repeated membership scans");
+        assert.ok(reads <= size + 6, "Select All finishes reading the same order");
       } finally {
         await page.close();
       }

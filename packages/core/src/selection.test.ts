@@ -40,6 +40,56 @@ describe("selection", () => {
     assert.equal(reads, 3);
   });
 
+  test("reorder keys keep every eligible matching copy across the checked prefix", () => {
+    const list = ["a1", "b", "a2", "c", "a3", "a4"];
+    const rows = selectableRows(
+      list,
+      (item) => item[0]!,
+      (item) => item !== "a3",
+      ["hidden"],
+    );
+    assert.deepEqual(rows.reorderKeys(), ["a", "b", "a", "c", "a", "a"]);
+    const one = selectionOf(["a"]);
+    assert.deepEqual(rows.selected(one), ["a1", "a2", "a4"]);
+    assert.equal(rows.allSelected(one), false);
+    assert.deepEqual(rows.selected(one), ["a1", "a2", "a4"]);
+    const left = rows.retain(selectionOf(["gone", "c", "hidden", "a"]));
+    assert.deepEqual([...left.keys], ["c", "hidden", "a"]);
+    assert.deepEqual(rows.selected(left), ["a1", "a2", "c", "a4"]);
+    assert.equal(rows.allSelected(left), false);
+  });
+
+  test("dragging almost to All reuses the header's eligibility checks on lift", () => {
+    const order = Array.from({ length: 10000 }, (_, i) => i);
+    let checks = 0;
+    const rows = selectableRows(
+      order,
+      (id) => id,
+      (id) => {
+        checks++;
+        return id % 4 !== 1;
+      },
+    );
+    assert.deepEqual(rows.reorderKeys(), order);
+    assert.equal(checks, 0);
+    const eligible = order.filter((id) => id % 4 !== 1);
+    const tail = selectionOf([9999]);
+    assert.deepEqual(rows.selected(tail), [9999]);
+    assert.equal(rows.allSelected(tail), false);
+    assert.equal(checks, 4);
+    for (let end = 100; end < 7500; end += 100) {
+      assert.equal(rows.allSelected(selectionOf(eligible.slice(0, end))), false);
+    }
+    const almost = eligible.slice(0, -2);
+    const drag = selectionOf(almost);
+    assert.equal(rows.allSelected(drag), false);
+    assert.deepEqual(rows.selected(drag), almost);
+    assert.equal(rows.allSelected(selectionOf(eligible)), true);
+    assert.equal(rows.allSelected(selectionOf([...eligible.slice(1), -1])), false);
+    assert.deepEqual(rows.items(), eligible);
+    assert.equal(checks, order.length + 1);
+  });
+
   test("a complete refresh checks occurrence keys once for removal, header and actions", () => {
     for (const size of [8, 10000]) {
       const before = Array.from({ length: size }, (_, i) => i);
