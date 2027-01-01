@@ -1,7 +1,34 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { comparability, readResults, type RunRecord } from "./results.ts";
+import { comparability, readResults, stepPresentations, type RunRecord } from "./results.ts";
+
+import { parseGfxinfo } from "./device.ts";
+
+it("rejects tokens repeated across any windows before choosing direct or traced displays", () => {
+  const main = "dev.leoperez.wave/dev.leoperez.wave.MainActivity";
+  const popup = "dev.leoperez.wave/PopupWindow:1a2b";
+  const block = (window: string, rows: string[]) => `Window: ${window}
+---PROFILEDATA---
+FrameTimelineVsyncId,IntendedVsync,FrameCompleted,FrameDeadline,DisplayPresentTime,
+${rows.join("\n")}
+---PROFILEDATA---
+`;
+  const direct = (id: number) => id + ",1000000,2000000,3000000,4000000,";
+  const pending = (id: number) => id + ",1000000,2000000,3000000,0,";
+  const { frames } = parseGfxinfo(
+    block(main, [direct(1), direct(2), direct(3), pending(4), direct(5), pending(6)]) +
+      block(popup, [direct(1), pending(2), pending(4)]) +
+      block("unknown", [pending(3)]),
+  );
+  const displayFrames = [{ token: "5", atMs: 4, completedMs: 2, deadlineMs: 3 }];
+  assert.deepEqual(stepPresentations(frames, false), { displayFrames });
+  assert.deepEqual(stepPresentations(frames, true), {
+    displayFrames,
+    pendingFrames: [{ token: "6", window: main, completedMs: 2, deadlineMs: 3 }],
+  });
+  assert.equal(frames.length, 10);
+});
 
 const RUN: RunRecord = {
   type: "run",

@@ -11,7 +11,8 @@ import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { MeasuredStep, Results } from "./results.ts";
+import { surfaceTitle } from "./device.ts";
+import { repeatedTokens, type MeasuredStep, type Results } from "./results.ts";
 import { handlerPhases, KIND_OF } from "./armReport.ts";
 import { resolveAttempts, windowFromSteps } from "./interactionRuns.ts";
 
@@ -223,24 +224,28 @@ export const correlateFrames = (
 ): NonNullable<MeasuredStep["displayFrames"]> => {
   const byToken = new Map<string, { layer: string; atMs: number } | null>();
   for (const line of csv.split(/\r?\n/)) {
-    const match = /^(\d+),"([^"]+)",(\d+)$/.exec(line.trim());
+    const row = line.trim();
+    const token = /^(\d+)(?:,|$)/.exec(row)?.[1];
+    if (!token) continue;
+    // Even an unreadable second row makes the first match ambiguous.
+    const duplicate = byToken.has(token);
+    byToken.set(token, null);
+    if (duplicate) continue;
+    const match = /^\d+,"([^"]+)",(\d+)$/.exec(row);
     if (!match) continue;
-    const token = match[1]!;
-    const layer = match[2]!.replace(/^TX - /, "").replace(/#\d+$/, "");
-    byToken.set(
-      token,
-      byToken.has(token) ? null : { layer, atMs: (Number(match[3]) - bootMinusMonoNs) / 1e6 },
-    );
+    const layer = match[1]!.replace(/^TX - /, "").replace(/#\d+$/, "");
+    const displayNs = Number(match[2]);
+    if (!Number.isSafeInteger(displayNs)) continue;
+    byToken.set(token, { layer, atMs: (displayNs - bootMinusMonoNs) / 1e6 });
   }
-  const counts = new Map<string, number>();
-  for (const f of pending) counts.set(f.token, (counts.get(f.token) ?? 0) + 1);
+  const repeated = repeatedTokens(pending.map((frame) => frame.token));
   return pending.flatMap(({ token, window, completedMs, deadlineMs }) => {
     const match = byToken.get(token);
     if (
       !match ||
-      counts.get(token) !== 1 ||
+      repeated.has(token) ||
       match.atMs < completedMs ||
-      match.layer !== window.replace(/\/android\.view\.ViewRootImpl@[^/]+$/, "")
+      match.layer !== surfaceTitle(window)
     )
       return [];
     return [{ token, completedMs, deadlineMs, atMs: match.atMs }];
@@ -250,8 +255,18 @@ export const correlateFrames = (
 /** Resolve only steps with a corresponding trace from the same run, scenario and variant. */
 export const withTraceDisplays = (data: Results): Results => {
   const pkg = data.run?.apk.package;
-  if (!pkg) return data;
-  const steps = [...data.steps];
+  // Older runs split direct and pending frames without checking for shared tokens.
+  const steps = data.steps.map((step) => {
+    const { displayFrames = [], pendingFrames = [] } = step;
+    const repeated = repeatedTokens([...displayFrames, ...pendingFrames].map((f) => f.token));
+    if (!repeated.size) return step;
+    return {
+      ...step,
+      displayFrames: displayFrames.filter((f) => !repeated.has(f.token)),
+      pendingFrames: pendingFrames.filter((f) => !repeated.has(f.token)),
+    };
+  });
+  if (!pkg) return { ...data, steps };
   for (const trace of data.traces) {
     const matches = (s: MeasuredStep) =>
       (s.pendingFrames?.length ||

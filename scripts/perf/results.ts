@@ -1,8 +1,32 @@
 // The results file (docs/performance/README.md, "Results file"): JSON Lines, one record
 // per line, written as the run goes so an interrupted run keeps what it measured.
 import type { PerfMeta } from "../../packages/core/src/index.ts";
-import type { AmStart, Meminfo } from "./device.ts";
+import type { AmStart, GfxFrame, Meminfo } from "./device.ts";
 import type { StepRecord } from "./metrics.ts";
+
+/** A token belongs to a single frame across the entire step, including unidentified windows. */
+export function repeatedTokens(tokens: readonly (string | undefined)[]): Set<string> {
+  const seen = new Set<string>();
+  const repeated = new Set<string>();
+  for (const token of tokens) {
+    if (!token) continue;
+    if (seen.has(token)) repeated.add(token);
+    seen.add(token);
+  }
+  return repeated;
+}
+
+export function stepPresentations(frames: readonly GfxFrame[], traced: boolean) {
+  const repeated = repeatedTokens(frames.map((frame) => frame.vsyncId));
+  const displayFrames = [];
+  const pendingFrames = [];
+  for (const { vsyncId: token, window, completedMs, deadlineMs, presentation } of frames) {
+    if (!token || repeated.has(token)) continue;
+    if (presentation) displayFrames.push({ ...presentation, completedMs, deadlineMs });
+    else if (traced) pendingFrames.push({ token, window, completedMs, deadlineMs });
+  }
+  return { displayFrames, ...(traced ? { pendingFrames } : {}) };
+}
 
 /** The run's first record: what was measured, on what, with what. */
 export interface RunRecord {
@@ -77,7 +101,7 @@ export type MeasuredStep = StepRecord & {
   /** Only for --perfetto. A frame token without a display clock needs the trace's surface match. */
   readonly pendingFrames?: readonly {
     token: string;
-    window: string;
+    window: string | null;
     completedMs: number;
     deadlineMs: number | null;
   }[];

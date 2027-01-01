@@ -22,7 +22,7 @@ export interface GfxSummary {
 
 /** One frame gfxinfo kept (it keeps the last 120 per window). Times in ms, CLOCK_MONOTONIC. */
 export interface GfxFrame {
-  readonly window: string;
+  readonly window: string | null;
   /** Non-zero for frames Android flags as unusual (first draw, window change). */
   readonly flags: number;
   readonly inputEventId: number;
@@ -73,13 +73,52 @@ const number = (text: string, pattern: RegExp): number | null => {
 
 const NS_PER_MS = 1_000_000;
 
+/** Accept only component and popup titles seen in framestats, including older saved runs. */
+export const surfaceTitle = (window: string | null): string | null => {
+  if (!window) return null;
+  const title = window.replace(/\/android\.view\.ViewRootImpl@[\da-fA-F]+$/, "");
+  const [pkg, component, extra] = title.split("/");
+  if (extra !== undefined || !pkg || !component || !/^[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+$/.test(pkg))
+    return null;
+  return /^(?:\.?[a-zA-Z_$][\w$]*(?:\.[a-zA-Z_$][\w$]*)*|PopupWindow:[\da-fA-F]+)$/.test(component)
+    ? title
+    : null;
+};
+
+// Android 15 repeats the ViewRoot title in a Window: line before the per-window
+// statistics. Android 14 can put just the ViewRoot directly before PROFILEDATA.
+const profileWindow = (before: string): string | null => {
+  let title: string | undefined;
+  let root: string | undefined;
+  const lines = before.trimEnd().split(/\r?\n/);
+  for (const [index, raw] of lines.entries()) {
+    const line = raw.trim();
+    if (line.startsWith("Window:")) {
+      if (title) return null;
+      title = line.slice("Window:".length).trim();
+      if (!surfaceTitle(title)) return null;
+      continue;
+    }
+    const labelled = line.includes("(visibility=") || line.includes("/android.view.ViewRootImpl@");
+    if (!labelled && !line.includes("/")) continue;
+    const name = line.replace(/\s+\(visibility=\d+\)$/, "");
+    if (!surfaceTitle(name)) {
+      if (labelled) return null;
+      continue;
+    }
+    if (root || (!labelled && index !== lines.length - 1)) return null;
+    root = name;
+  }
+  if (title && root && surfaceTitle(root) !== title) return null;
+  return title ?? root ?? null;
+};
+
 const parseFrames = (text: string): GfxFrame[] => {
   const frames: GfxFrame[] = [];
   const blocks = text.split("---PROFILEDATA---");
-  // Odd blocks hold the data; the block before each names its window on its last line.
+  // Only the text since the preceding closing delimiter belongs to this block.
   for (let i = 1; i < blocks.length; i += 2) {
-    const before = (blocks[i - 1] ?? "").trimEnd().split(/\r?\n/);
-    const window = (before[before.length - 1] ?? "").trim().replace(/\s*\(visibility=\d+\)$/, "");
+    const window = profileWindow(blocks[i - 1] ?? "");
     const lines = (blocks[i] ?? "").split(/\r?\n/).filter((line) => line.trim() !== "");
     const header = (lines[0] ?? "").split(",");
     const column = (name: string): number => header.indexOf(name);
@@ -141,6 +180,7 @@ const parseFrames = (text: string): GfxFrame[] => {
         ...(token !== null &&
         token > 0 &&
         Number.isSafeInteger(token) &&
+        window !== null &&
         display !== null &&
         display >= completedNs &&
         Number.isSafeInteger(display)

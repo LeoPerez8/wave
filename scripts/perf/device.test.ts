@@ -65,7 +65,79 @@ Flags,FrameTimelineVsyncId,IntendedVsync,Vsync,InputEventId,HandleInputStart,Ani
 View hierarchy:
 `;
 
+// Sanitized Android 15 capture (#3417), with histogram buckets and CSV columns
+// trimmed. Frame values and the second window are synthetic.
+const alias = "dev.leoperez.wave/dev.leoperez.wave.LauncherIcon_teal_ember";
+const popup = "dev.leoperez.wave/PopupWindow:1a2b";
+const profile = (headers: string, token: number) => `${headers}
+Stats since: 0ns
+Total frames rendered: 0
+Janky frames: 0 (0.0%)
+Janky frames (legacy): 0 (0.0%)
+HISTOGRAM: 0ms=0
+0th gpu percentile: 0ms
+GPU HISTOGRAM: 0ms=0
+
+
+
+---PROFILEDATA---
+Flags,FrameTimelineVsyncId,IntendedVsync,HandleInputStart,SyncQueued,SyncStart,FrameCompleted,DisplayPresentTime,
+0,${token},1000000,2000000,3000000,4000000,6000000,0,
+---PROFILEDATA---
+`;
+
 describe("parseGfxinfo", () => {
+  it("reads each Android 15 window across its GPU histogram", () => {
+    const dump = `** Graphics info for pid 0 [dev.leoperez.wave] **
+GPU HISTOGRAM: 0ms=0
+Profile data in ms:
+
+\t${alias}/android.view.ViewRootImpl@cc0f0f0 (visibility=0)
+${profile("Window: " + alias, 123)}${profile("Window: " + popup, 124)}`;
+    assert.deepEqual(
+      parseGfxinfo(dump).frames.map((f) => [f.vsyncId, f.window]),
+      [
+        ["123", alias],
+        ["124", popup],
+      ],
+    );
+  });
+
+  it("keeps work but leaves missing, malformed and conflicting window identities unresolved", () => {
+    for (const headers of [
+      "",
+      "Window: unknown",
+      "Window: unrelated/text",
+      alias + "\nWindow: " + popup,
+      "unrelated " + alias,
+      "Window: " + alias + " trailing text",
+      "Window: " + alias + "\nWindow: " + popup,
+      alias + "/android.view.ViewRootImpl@abc (visibility=0)\nWindow: " + popup,
+      "Window: " + alias + "\nWindow: unknown",
+    ]) {
+      const { frames } = parseGfxinfo(profile("Window: " + alias, 123) + profile(headers, 124));
+      assert.equal(frames[1]?.window, null, headers);
+      assert.deepEqual(frames[1]?.work, { uiMs: 1, renderMs: 2 });
+    }
+  });
+
+  it("requires nonempty Android class identifiers in every component segment", () => {
+    const title = (component: string) =>
+      parseGfxinfo(profile("Window: dev.leoperez.wave/" + component, 123)).frames[0]?.window;
+    for (const invalid of [".", "123", "foo..bar", "foo.1bar", "foo."]) {
+      assert.equal(title(invalid), null, invalid);
+    }
+    for (const valid of [".MainActivity", "dev.leoperez.wave.Outer$Inner", "PopupWindow:1a2b"]) {
+      assert.equal(title(valid), "dev.leoperez.wave/" + valid);
+    }
+  });
+
+  it("does not attribute a direct display timestamp to an unidentified window", () => {
+    const { frames } = parseGfxinfo(profile("", 123).replace("6000000,0,", "6000000,7000000,"));
+    assert.equal(frames[0]?.vsyncId, "123");
+    assert.equal(frames[0]?.presentation, undefined);
+  });
+
   it("reads the totals gfxinfo keeps since its last reset", () => {
     const { summary } = parseGfxinfo(GFXINFO);
     assert.deepEqual(

@@ -11,7 +11,27 @@ import {
   parseClockOffset,
   phaseWindows,
   stepWindows,
+  withTraceDisplays,
 } from "./traceAttribution.ts";
+
+import { readResults } from "./results.ts";
+
+it("rejects repeated tokens in saved steps even without a matching trace", () => {
+  const direct = { token: "1", atMs: 4, completedMs: 2, deadlineMs: 3 };
+  const pending = { token: "1", window: null, completedMs: 2, deadlineMs: 3 };
+  const duplicate = { ...direct, token: "2" };
+  const unique = { ...direct, token: "3" };
+  const data = readResults(
+    JSON.stringify({
+      type: "step",
+      displayFrames: [direct, duplicate, duplicate, unique],
+      pendingFrames: [pending],
+    }),
+  );
+  const [step] = withTraceDisplays(data).steps;
+  assert.deepEqual(step?.displayFrames, [unique]);
+  assert.deepEqual(step?.pendingFrames, []);
+});
 
 const windows = [
   { id: "hold#1", startMs: 2_470_641, endMs: 2_471_541 },
@@ -39,6 +59,59 @@ describe("SurfaceFlinger presentation clocks (#2246)", () => {
     const rows = correlateFrames([frame], presented, 1_000_000);
     assert.deepEqual(rows, [{ token: "123", completedMs: 55, deadlineMs: 50, atMs: 59 }]);
   });
+  it("requires an identified launcher window even with an exact token and a single layer", () => {
+    const alias = "dev.leoperez.wave/dev.leoperez.wave.LauncherIcon_teal_ember";
+    const csv = '123,"TX - ' + alias + '#413",60000000';
+    const pending = { ...frame, window: alias };
+    const popup = { ...frame, window: "dev.leoperez.wave/PopupWindow:1a2b" };
+    assert.deepEqual(correlateFrames([pending], csv, 5_000_000), [
+      { token: "123", completedMs: 55, deadlineMs: 50, atMs: 55 },
+    ]);
+    assert.deepEqual(correlateFrames([pending], csv, 5_000_001), []);
+    assert.deepEqual(correlateFrames([popup], csv, 0), []);
+    assert.deepEqual(correlateFrames([pending, popup], csv, 0), []);
+    assert.deepEqual(
+      correlateFrames([pending], csv + "\n" + csv.replace(alias, popup.window), 0),
+      [],
+    );
+    assert.deepEqual(correlateFrames([{ ...frame, window: null }], csv, 0), []);
+    const stale = "GPU HISTOGRAM: 0ms=0";
+    assert.deepEqual(
+      correlateFrames([{ ...frame, window: stale }], csv.replace(alias, stale), 0),
+      [],
+    );
+  });
+
+  it("counts every trace token before validating its layer and timestamp", () => {
+    const control = { ...frame, token: "124" };
+    for (const invalid of [
+      '123,"",61000000',
+      "123,NULL,61000000",
+      '123,"broken,61000000',
+      presented.replace("60000000", ""),
+      presented.replace("60000000", "NULL"),
+      presented.replace("60000000", "61ms"),
+      "123",
+    ]) {
+      for (const pair of [
+        [presented, invalid],
+        [invalid, presented],
+      ]) {
+        const csv = [
+          '"token","layer","display_ns"',
+          ...pair,
+          '-1,"WaveLift:123:130",140000000',
+          presented.replace("123", "124"),
+        ].join("\n");
+        assert.deepEqual(
+          correlateFrames([frame, control], csv, 0),
+          [{ token: "124", completedMs: 55, deadlineMs: 50, atMs: 60 }],
+          csv,
+        );
+      }
+    }
+  });
+
   it("rejects ambiguous frames, other windows, missing tokens and displays before completion", () => {
     for (const csv of [
       presented + "\n" + presented,
