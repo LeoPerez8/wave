@@ -149,17 +149,32 @@ import {
   LibraryStoreError,
 } from "./libraryStoreAccess.ts";
 
-export type PlaylistRead = PlaylistDetail & { readonly incomplete?: true };
+interface PlaylistCoverage {
+  readonly incomplete?: true;
+  readonly omittedKeys?: readonly string[];
+}
 
-type Opening = OpenedPlaylist & { readonly incomplete?: true };
+export type PlaylistRead = PlaylistDetail & PlaylistCoverage;
+
+type Opening = OpenedPlaylist & PlaylistCoverage;
 
 // The Library query reads every live occurrence, but mapping skips unreadable songs
 // and missing tracks. Their absence from the display alone cannot confirm a removal.
 function* openEntries(read: PlaylistOpening): Generator<void, Opening | null> {
   const opened = yield* playlistOpeningSteps(read);
-  return read && opened && (read.scope !== "library" || opened.items.length !== read.items.length)
-    ? { ...opened, incomplete: true }
-    : opened;
+  if (!read || !opened) return opened;
+  if (read.scope !== "library") return { ...opened, incomplete: true };
+  if (opened.items.length === read.items.length) return opened;
+
+  // Mapping preserves occurrence order. Only a read with gaps needs this comparison.
+  const omittedKeys: string[] = [];
+  let mapped = 0;
+  for (const { itemId } of read.items) {
+    if (opened.items[mapped]?.itemId === itemId) mapped++;
+    else omittedKeys.push(String(itemId));
+    if ((mapped + omittedKeys.length) % 32 === 0) yield;
+  }
+  return { ...opened, omittedKeys };
 }
 
 /** The Library store's playlists: what they hold, their links to the Library, health, swaps and suggestions. */
@@ -551,7 +566,9 @@ export const playlistStore = ({
     (opened: Opening | null): ((db: LibraryDatabase) => PlaylistRead | null) =>
     (db) => {
       const detail = finishPlaylistOpening(db, opened);
-      return opened?.incomplete && detail ? { ...detail, incomplete: true } : detail;
+      if (!detail || !opened) return detail;
+      if (opened.incomplete) return { ...detail, incomplete: true };
+      return opened.omittedKeys ? { ...detail, omittedKeys: opened.omittedKeys } : detail;
     };
 
   return {

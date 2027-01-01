@@ -40,20 +40,30 @@ const appLog = async () => {
   return { lines, flush };
 };
 
-test("a live entry with an unreadable song makes the playlist incomplete until removed", async () => {
+test("a Library refresh identifies only the unreadable live copy, excluding a deleted neighbour", async () => {
   const fixture = await createFastAgainFixture();
   try {
     const { db, playlistId } = fixture;
     const store = await loadLibraryStore(root, db, { offThreadReads: true });
-    db.insert(playlistItems)
+    const [bad] = db
+      .insert(playlistItems)
       .values({ playlistId, ytSong: "{", orderKey: "z", addedAt: 0, changedAt: 0 })
-      .run();
+      .returning({ id: playlistItems.id })
+      .all();
     const read = () => Effect.runPromise(store.getPlaylist(playlistId));
-    assert.equal((await read())?.incomplete, true);
+    const neighbour = (await read())!.items[0]!;
+    db.run(sql`UPDATE playlist_items SET deleted = 1 WHERE id = ${neighbour.itemId}`);
+    const detail = await read();
+    assert.deepEqual(detail?.omittedKeys, [String(bad!.id)]);
+    assert.equal(detail?.incomplete, undefined);
+    assert.equal(
+      (await Effect.runPromise(store.getPlaylist(playlistId, "files")))?.incomplete,
+      true,
+    );
     db.run(
       sql`UPDATE playlist_items SET deleted = 1 WHERE playlist_id = ${playlistId} AND yt_song = '{'`,
     );
-    assert.equal((await read())?.incomplete, undefined);
+    assert.equal((await read())?.omittedKeys, undefined);
   } finally {
     fixture.close();
   }
