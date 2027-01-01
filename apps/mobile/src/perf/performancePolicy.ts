@@ -1609,6 +1609,8 @@ export const BACKGROUND_JOBS: Record<string, { readonly turns: string }> = {
  * that open screens from memory (#1352's kept queries, #1353's Home snapshot,
  * Search's index) are bounded in their own modules and documented in
  * docs/performance/1358-frozen-tabs-memory.md.
+ * In playlists.ts, recentSongs keys databases weakly. Each database keeps
+ * the last two playlists (OPENED_KEPT), evicting the least recently opened.
  */
 export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "catalog/drawnLately.ts#drawn": {
@@ -1662,10 +1664,6 @@ export const MODULE_COLLECTIONS: Record<string, { readonly bound: string }> = {
   "playback/snapshotSongs.ts#found": {
     bound:
       "the videos at most 32 tapped songs known only from their plays were found as this session (FOUND_KEPT), the oldest dropped first",
-  },
-  "@wave/client/db/playlists.ts#openedSongs": {
-    bound:
-      "the stored songs of the 2 playlists opened last (OPENED_KEPT), the least recently opened dropped first",
   },
   "home/NativeHomeViewport.tsx#published": {
     bound:
