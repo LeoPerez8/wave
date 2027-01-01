@@ -78,4 +78,42 @@ class LauncherAliasesTest {
   fun ignoresAnUnknownIconSoWaveNeverLeavesTheAppDrawer() {
     assertEquals(emptyList<AliasChange>(), plan("LauncherIcon_nope", "LauncherIcon_teal_ember"))
   }
+
+  @Test
+  fun retriesOnlyUntilTheIconIsVerified() {
+    val attempts = mutableListOf<String>()
+    val requests = LauncherIconRequests(Runnable::run) { target ->
+      attempts += target
+      if (attempts.size == 1) error("Switch failed")
+    }
+    requests.request(aliases[1])
+    requests.applyPending()
+    assertEquals(listOf(aliases[1]), attempts)
+    requests.applyPending()
+    requests.request(aliases[1])
+    requests.applyPending()
+    assertEquals(listOf(aliases[1], aliases[1]), attempts)
+  }
+
+  @Test
+  fun anOlderFailureCannotBringBackAnIconAfterTheNextChoiceWasQueued() {
+    val work = ArrayDeque<Runnable>()
+    val attempts = mutableListOf<String>()
+    lateinit var requests: LauncherIconRequests
+    requests = LauncherIconRequests(work::addLast) { target ->
+      attempts += target
+      if (target == aliases[0]) {
+        requests.request(aliases[1])
+        requests.applyPending()
+        error("Old switch failed")
+      }
+    }
+    requests.request(aliases[0])
+    requests.applyPending()
+    work.removeFirst().run()
+    work.removeFirst().run()
+    requests.applyPending()
+    assertEquals(listOf(aliases[0], aliases[1]), attempts)
+    assertEquals(0, work.size)
+  }
 }

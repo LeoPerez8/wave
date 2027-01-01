@@ -19,7 +19,7 @@ object LauncherIconRecord {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
   /**
-   * The alias this install left on, so a switch to it needs no reads; null
+   * The alias last recorded by this install. Null
    * after an update, whose manifest may turn other aliases on.
    */
   fun reconciled(preferences: SharedPreferences, installedAt: Long): String? =
@@ -34,4 +34,24 @@ object LauncherIconRecord {
   /** Records [alias] as left on by the install [installedAt]. */
   fun save(preferences: SharedPreferences, installedAt: Long, alias: String): Boolean =
     preferences.edit().putLong(INSTALLED_AT, installedAt).putString(ALIAS, alias).commit()
+
+  /** The disk record survives a restart, but only Android knows which aliases are still on. */
+  fun reconcile(
+    preferences: SharedPreferences,
+    installedAt: Long,
+    target: String,
+    enabled: () -> Set<String>,
+    switch: (List<AliasChange>) -> Unit,
+  ): Boolean {
+    val before = enabled()
+    val changes = LauncherAliases.plan(target, (before + target).toList(), isEnabled = before::contains)
+    if (changes.isNotEmpty()) {
+      check(clear(preferences))
+      switch(changes)
+      val after = enabled()
+      check(after == setOf(target)) { "Unexpected launcher entries: $after" }
+    }
+    if (reconciled(preferences, installedAt) != target) check(save(preferences, installedAt, target))
+    return changes.isNotEmpty()
+  }
 }
