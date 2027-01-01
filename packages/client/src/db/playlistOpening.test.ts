@@ -124,6 +124,60 @@ test("an edit between opening and finishing cannot put old totals under the new 
   assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
 });
 
+test("deleted entries keep the SQL-readable dates from the opening", async () => {
+  const { db, id, read } = await fixture(10);
+  const ytSong = song(20).replace('"artists":["Band"]', '"artists":["Band"],"artists":[2]');
+  db.insert(schema.playlistItems)
+    .values(
+      Array.from({ length: 513 }, (_, i) => ({
+        playlistId: id,
+        orderKey: "a1",
+        syncId: String(i).padStart(3, "0"),
+        addedAt: i === 512 ? 22 : 2 + (i % 19),
+        changedAt: 1,
+        ytSong,
+      })),
+    )
+    .run();
+  const before = selectPlaylist(db, id);
+  assert.equal(before?.playlist.lastEntryAddedAt, 22);
+  assert.equal(before?.items.length, 1);
+  const opening = await read((d) => readPlaylistOpening(d, id));
+  db.run(sql`UPDATE playlist_items SET deleted = 1`);
+  const worked = await finishReplaySteps(playlistOpeningSteps(opening), zero);
+  const { result, queries } = await traceQueriesAsync(db, () =>
+    read((d) => finishPlaylistOpening(d, worked.value)),
+  );
+  assert.deepEqual(result, before);
+  assert.ok(queries.length <= 4, `finished in ${queries.length} queries`);
+});
+
+test("snapshot dates follow SQL for duplicate fields, conflicting and missing tracks", async () => {
+  const inverse = song(20).replace('"artists":["Band"]', '"artists":[2],"artists":["Band"]');
+  for (const [track, ytSong, expected] of [
+    [null, inverse, 1],
+    ["local", "bad", 22],
+    ["missing", song(20), 1],
+    ["missing", null, 1],
+  ] as const) {
+    const { db, id, read, open } = await fixture(10);
+    const trackId = track === "local" ? addTrack(db, { title: "Local" }) : track ? 99999 : null;
+    db.run(sql`PRAGMA foreign_keys=OFF`);
+    db.run(sql`PRAGMA ignore_check_constraints=ON`);
+    db.insert(schema.playlistItems)
+      .values({ playlistId: id, orderKey: "a1", addedAt: 22, changedAt: 1, trackId, ytSong })
+      .run();
+    const before = selectPlaylist(db, id);
+    assert.equal(before?.playlist.lastEntryAddedAt, expected);
+    const opening = await read((d) => readPlaylistOpening(d, id));
+    db.run(sql`UPDATE playlist_items SET deleted = 1`);
+    const worked = await finishReplaySteps(playlistOpeningSteps(opening), zero);
+    assert.deepEqual(await read((d) => finishPlaylistOpening(d, worked.value)), before);
+    assert.deepEqual(await open(id), selectPlaylist(db, id));
+    assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
+  }
+});
+
 test("overlapping edits, Library changes and deletion preserve each opening's snapshot", async () => {
   for (const scope of ["library", "files"] as const) {
     const { db, id, read, open } = await fixture(10);

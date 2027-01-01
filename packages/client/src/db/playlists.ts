@@ -1794,6 +1794,27 @@ interface PlaylistSummary {
   readonly lastEntryAddedAt: number | null;
 }
 
+interface OpeningSummary extends PlaylistSummary {
+  readonly uncertain?: readonly [number, string][];
+}
+
+// Replay only the original ambiguous values. The live playlist may already be gone.
+const originalSummary = (db: LibraryDatabase, snapshot: OpeningSummary): PlaylistSummary => {
+  const { uncertain, ...summary } = snapshot;
+  if (!uncertain) return snapshot;
+  let newest = summary.lastEntryAddedAt;
+  const batchSize = 256;
+  for (let i = 0; i < uncertain.length; i += batchSize) {
+    const values = uncertain.slice(i, i + batchSize).map(([date, text]) => sql`(${date}, ${text})`);
+    const { addedAt } = db.get<{ addedAt: number | null }>(sql`
+      WITH pi(added_at, yt_song) AS (VALUES ${sql.join(values, sql`, `)})
+      SELECT max(added_at) AS addedAt FROM pi
+      WHERE ${READABLE_YT_SONG} OR ${READABLE_UNSEARCHED_SONG} OR ${READABLE_UNAVAILABLE_SONG}`)!;
+    if (addedAt !== null && (newest === null || addedAt > newest)) newest = addedAt;
+  }
+  return { ...summary, lastEntryAddedAt: newest };
+};
+
 /**
  * Per database, each playlist's summary as last worked out, with the
  * revisions it was worked out at (`playlistRevisions`: the playlist's, then
@@ -1870,7 +1891,7 @@ const playlistSummaries = (
   /** Totals the caller just counted (a page from the entries it read): not counted again. */
   counted?: {
     readonly at: string;
-    readonly snapshot?: PlaylistSummary;
+    readonly snapshot?: OpeningSummary;
     readonly totals: PlaylistTotals;
     readonly streams?: PartSums | null;
   },
@@ -1897,7 +1918,7 @@ const playlistSummaries = (
   // A stepped opening can outlive its snapshot. Return that snapshot to its
   // caller alone, never writing its totals into the cache for a different revision.
   if (counted?.snapshot && counted.at !== at(playlistIds[0]!))
-    return new Map([[playlistIds[0]!, counted.snapshot]]);
+    return new Map([[playlistIds[0]!, originalSummary(db, counted.snapshot)]]);
   const stale = playlistIds.filter((id) => cache.get(id)?.at !== at(id));
   if (stale.length > 0) {
     const covers = counted?.snapshot
@@ -2255,6 +2276,7 @@ export const readPlaylistOpening = (
       summary,
       covers,
       needsStreams: known?.own !== row.own,
+      streamDate: known?.own === row.own ? known.streams?.addedAt : undefined,
       items: decodedValues(db, query.getSQL(), openingItem),
       tracks: decodedValues(
         db,
@@ -2309,7 +2331,7 @@ export type PlaylistOpening = ReturnType<typeof readPlaylistOpening>;
 export interface OpenedPlaylist {
   readonly row: NonNullable<PlaylistOpening>["row"];
   readonly items: PlaylistEntry[];
-  readonly snapshot: PlaylistSummary;
+  readonly snapshot: OpeningSummary;
   readonly totals: PlaylistTotals | undefined;
   readonly streams?: PartSums | null;
 }
@@ -2353,7 +2375,8 @@ export function* playlistOpeningSteps(
     let durationMs = 0,
       unavailableCount = 0,
       unknownLengthCount = 0;
-    let lastAdded = -Infinity;
+    let lastAdded = opening.streamDate ?? -Infinity;
+    let uncertain: [number, string][] | undefined;
     let safe = opening.needsStreams;
     let streamCount = 0,
       streamMs = 0,
@@ -2366,16 +2389,25 @@ export function* playlistOpeningSteps(
         const track = tracks.get(itemId);
         if (!track) continue;
         body = { source: "library", track };
+        lastAdded = Math.max(lastAdded, addedAt);
       } else {
         const known = decodeEntry(itemId, stored);
-        if (safe && (trackId !== null || !canonicalSong(known))) safe = false;
+        // SQL gives a track reference precedence even when Core maps the stored song.
+        if (trackId !== null) {
+          safe = false;
+          if (tracks.has(itemId)) lastAdded = Math.max(lastAdded, addedAt);
+        } else if (opening.needsStreams) {
+          if (!canonicalSong(known)) {
+            safe = false;
+            (uncertain ??= []).push([addedAt, stored]);
+          } else if (known.song) lastAdded = Math.max(lastAdded, addedAt);
+        }
         if (!known.song) continue;
         body = known.song;
       }
       const entry =
         addedBy === null ? { itemId, addedAt, ...body } : { itemId, addedAt, addedBy, ...body };
       items.push(entry);
-      lastAdded = Math.max(lastAdded, addedAt);
       const ms = playlistEntryDurationMs(entry);
       if (safe && stored !== null) {
         streamCount++;
@@ -2410,7 +2442,8 @@ export function* playlistOpeningSteps(
       snapshot: opening.summary ?? {
         covers: opening.covers,
         totals,
-        lastEntryAddedAt: items.length ? lastAdded : null,
+        lastEntryAddedAt: lastAdded === -Infinity ? null : lastAdded,
+        uncertain,
       },
     };
   }
@@ -2448,7 +2481,7 @@ const playlistDetail = (
   items: PlaylistEntry[],
   totals: PlaylistTotals | undefined,
   streams?: PartSums | null,
-  snapshot?: PlaylistSummary,
+  snapshot?: OpeningSummary,
 ): PlaylistDetail => {
   const { imagePath, imageThumbPath, own, library, ...playlist } = row;
   const id = playlist.id;
