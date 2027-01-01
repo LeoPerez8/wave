@@ -1,10 +1,11 @@
 import { drawnTextSize, largeCoverRadius, linesOf } from "@wave/core";
 import { artworkUri as coverUri } from "@wave/client/artworkUri";
 import { Image } from "expo-image";
-import { useMemo } from "react";
+import { useMemo, type ComponentProps } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Artwork } from "@/catalog/Artwork";
+import { useSongArtwork } from "@/catalog/songArtwork";
 import { openCoverViewer } from "@/catalog/CoverViewer";
 import { CELL, grid } from "@/catalog/grid";
 import {
@@ -81,7 +82,7 @@ export function AlbumBackCover({
   /** The player's flight that lands here (`albumLanding.tsx`). */
   flight?: string;
 }) {
-  const { width, fontScale } = useWindowDimensions();
+  const { width, fontScale, scale } = useWindowDimensions();
   const room = Math.max(0, width - 2 * grid.margin);
   const column = room - COMPACT_COVER - COVER_GAP;
   const size = drawnTextSize(drawnTextSizes(fontScale), ALBUM_TITLE.fontSize);
@@ -97,6 +98,7 @@ export function AlbumBackCover({
   const side = centred ? Math.min(CENTRED_COVER, room) : COMPACT_COVER;
   const alignment = centred ? "text-center" : "";
   const radius = largeCoverRadius(side);
+  const cover = title === undefined ? undefined : { flight, title, radius, side, transitionKey };
   const action = download && <HeadActionButton action={download} />;
   return (
     <View style={{ gap: CELL * 2, paddingBottom: CELL }}>
@@ -105,17 +107,12 @@ export function AlbumBackCover({
         style={{ gap: centred ? 18 : COVER_GAP }}
       >
         <Crossfade opaque swapKey={title === undefined ? "loading" : "cover"}>
-          {title === undefined ? (
+          {cover === undefined ? (
             <HiddenSkeletonBox width={side} height={side} radius={radius} />
+          ) : artworkUri === undefined && artist?.name.trim() && cover.title.trim() ? (
+            <RecoveredCover {...cover} artist={artist.name} pixels={Math.round(side * scale)} />
           ) : (
-            <PageCover
-              flight={flight}
-              title={title}
-              uri={artworkUri}
-              radius={radius}
-              side={side}
-              transitionKey={transitionKey}
-            />
+            <PageCover {...cover} uri={artworkUri} />
           )}
         </Crossfade>
         <View className={centred ? "self-stretch" : "flex-1"} style={{ minWidth: 0 }}>
@@ -214,6 +211,16 @@ function LandedCover({
       />
     </View>
   );
+}
+
+/** Only a missing cover needs the album card's lookup. The viewer opens the same picture. */
+function RecoveredCover({
+  artist,
+  pixels,
+  ...props
+}: Omit<ComponentProps<typeof PageCover>, "uri"> & { artist: string; pixels: number }) {
+  const uri = useSongArtwork(undefined, { title: props.title, artist, isAlbum: true }, pixels);
+  return <PageCover {...props} uri={uri} />;
 }
 
 /** The cover, a button that opens it at the screen's width (`CoverViewer`) when there is one. */
