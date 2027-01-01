@@ -99,6 +99,8 @@ export const createPagedRows = <K, R>(options: {
   const reading = new Map<K, number>();
   // Until the list says what it shows, the top of it.
   let view = { start: 0, end: pageSize };
+  /** Pages already held or requested for this order. */
+  let requested: { first: number; last: number } | undefined;
   /** The place the list is about to go to: its rows still to come, and what to do then. */
   let going: Waiting<K> | undefined;
   /** The orders about to come, each waiting for the rows it starts with. */
@@ -108,16 +110,11 @@ export const createPagedRows = <K, R>(options: {
 
   const pageOf = (index: number): number => Math.floor(index / pageSize);
   /** The pages a list of [length] has round the rows [start, end). */
-  const pagesRound = (
-    { start, end }: { start: number; end: number },
-    length = keys.length,
-  ): number[] => {
+  const pagesRound = ({ start, end }: { start: number; end: number }, length = keys.length) => {
     const first = Math.max(0, pageOf(start) - ahead);
     const lastPage = pageOf(Math.max(0, length - 1));
     const last = Math.min(lastPage, pageOf(Math.max(start, end - 1)) + ahead);
-    const out: number[] = [];
-    for (let page = first; page <= last; page++) out.push(page);
-    return out;
+    return { first, last };
   };
 
   const settled =
@@ -134,6 +131,8 @@ export const createPagedRows = <K, R>(options: {
           if ((held.get(key)?.order ?? -1) > askedOrder) continue;
           held.set(key, { row: found.get(key), order: askedOrder });
         }
+      } else if (askedOrder === order) {
+        requested = undefined;
       }
       arrive();
       // A failed read isn't asked again from here (it would fail again at once): the list's next move asks it.
@@ -170,8 +169,8 @@ export const createPagedRows = <K, R>(options: {
     index: number,
     missing: (keys: readonly K[]) => readonly K[],
   ): readonly K[] => {
-    const pages = pagesRound({ start: index, end: index + 1 }, order.length);
-    const near = order.slice(pages[0]! * pageSize, (pages.at(-1)! + 1) * pageSize);
+    const { first, last } = pagesRound({ start: index, end: index + 1 }, order.length);
+    const near = order.slice(first * pageSize, (last + 1) * pageSize);
     ask(missing(near));
     return near.filter((key) => !held.has(key));
   };
@@ -179,12 +178,17 @@ export const createPagedRows = <K, R>(options: {
   /** Reads the pages near the screen. */
   const load = (): void => {
     if (keys.length === 0) return;
-    for (const page of pagesRound(view))
+    const pages = pagesRound(view);
+    if (requested?.first === pages.first && requested.last === pages.last) return;
+    // Mark before asking: even a synchronous failure must allow the next view to retry.
+    requested = pages;
+    for (let page = pages.first; page <= pages.last; page++)
       ask(unread(keys.slice(page * pageSize, (page + 1) * pageSize)));
   };
 
   /** Lets go of the rows of keys no longer in the list. */
   const drop = (): void => {
+    if (held.size === 0) return;
     const listed = new Set<K>([...leaving, ...keys]);
     for (const key of held.keys()) if (!listed.has(key)) held.delete(key);
   };
@@ -194,6 +198,7 @@ export const createPagedRows = <K, R>(options: {
       leaving = keys.slice(view.start, Math.min(view.end, view.start + pageSize));
       keys = next;
       order += 1;
+      requested = undefined;
       for (const row of known) held.set(keyOf(row), { row, order });
       drop();
       load();
