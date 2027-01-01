@@ -6,6 +6,7 @@ import {
   allSelected,
   clearSelection,
   selectAll,
+  selectableRows,
   isSelected,
   NO_SELECTION,
   selectedCount,
@@ -20,6 +21,22 @@ import {
 const same = (key: string) => key;
 
 describe("selection", () => {
+  test("eligible rows are read once across the first check, drag and Select All", () => {
+    let reads = 0;
+    const rows = selectableRows(["b", "gone", "a"], same, (key) => {
+      reads++;
+      return key !== "gone";
+    });
+    assert.equal(reads, 0);
+    const first = selectionOf(["a"]);
+    assert.equal(rows.allSelected(first), false);
+    assert.deepEqual(rows.selected(first), ["a"]);
+    assert.deepEqual(rows.selected(selectionOf(["a", "gone", "b"])), ["b", "a"]);
+    assert.deepEqual(rows.items(), ["b", "a"]);
+    assert.equal(rows.allSelected(selectAll(rows.items(), same)), true);
+    assert.equal(reads, 3);
+  });
+
   test("toggling a key checks it, toggling it again unchecks it", () => {
     const one = toggleSelected(NO_SELECTION, "b");
     assert.equal(isSelected(one, "b"), true);

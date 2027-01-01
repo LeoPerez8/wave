@@ -44,6 +44,40 @@ export const selectionWithin = <K>(selection: Selection<K>, keys: Iterable<K>): 
   return left.length === selection.keys.size ? selection : selectionOf(left);
 };
 
+/**
+ * One immutable order, including rows that cannot be checked. The first header or bar
+ * read gathers eligible rows and the first target together. Later drags only need
+ * the count until the finger lifts, just like a list filtered up front.
+ */
+export const selectableRows = <T, K>(
+  list: readonly T[],
+  keyOf: (item: T) => K,
+  checkable: (item: T) => boolean,
+) => {
+  let eligible: readonly T[] | undefined;
+  let first: Selection<K> | undefined;
+  const checked: T[] = [];
+  const items = (selection?: Selection<K>): readonly T[] => {
+    if (eligible === undefined) {
+      first = selection;
+      eligible = list.filter((item) => {
+        if (!checkable(item)) return false;
+        if (selection?.keys.has(keyOf(item))) checked.push(item);
+        return true;
+      });
+    }
+    return eligible;
+  };
+  return {
+    items: () => items(),
+    allSelected: (selection: Selection<K>) => allSelected(selection, items(selection), keyOf),
+    selected: (selection: Selection<K>) => {
+      const rows = items(selection);
+      return selection === first ? checked : selectedInOrder(selection, rows, keyOf);
+    },
+  };
+};
+
 /** Checks every item of [list]. */
 export const selectAll = <T, K>(list: readonly T[], keyOf: (item: T) => K): Selection<K> =>
   selectionOf(list.map(keyOf));

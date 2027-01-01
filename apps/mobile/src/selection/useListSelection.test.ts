@@ -4,7 +4,7 @@ import { registerHooks } from "node:module";
 import { test } from "node:test";
 import { createElement, Fragment, useLayoutEffect, useMemo } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
-import { ytArtistPageOpening, type YtArtistSection } from "@wave/core";
+import { selectableRows, ytArtistPageOpening, type YtArtistSection } from "@wave/core";
 import type { NativeYtSong } from "../native/waveYtMusic.ts";
 import type { ActionItems } from "../playback/actionTargets.ts";
 import type { ListSelection } from "./useListSelection.ts";
@@ -72,6 +72,50 @@ const context = {
 type Item = { readonly ytSong: NativeYtSong };
 const keyOf = (item: Item) => item.ytSong.videoId;
 const target = (items: readonly Item[]): ActionItems => ({ kind: "track", items });
+
+test("a playlist keeps checked copies across a drag, a reorder and a refresh", () => {
+  let selection: ListSelection<Item>;
+  let summary: ReturnType<typeof useSelectionSummary>;
+  let selected: ActionItems | null;
+  const gone = { ytSong: song("gone") };
+  const items = [{ ytSong: songs[0]! }, gone, { ytSong: songs[1]! }];
+  function List({ order }: { order: Item[] }) {
+    const rows = useMemo(() => selectableRows(order, keyOf, (item) => item !== gone), [order]);
+    const current = useListSelection({ items: rows, keyOf, target });
+    const status = useSelectionSummary();
+    const actions = useSelectedTarget();
+    useLayoutEffect(() => {
+      selection = current;
+      summary = status;
+      selected = actions;
+    });
+    return null;
+  }
+  let renderer: ReactTestRenderer | undefined;
+  try {
+    act(() => {
+      renderer = create(createElement(List, { order: items }));
+    });
+    act(() => selection.start(items[2]!));
+    assert.deepEqual(selected!, target([items[2]!]));
+    assert.equal(summary!.all, false);
+    act(() => dragSelectBegan());
+    act(() => selection.set({ keys: new Set(["second", "first"]) }, true));
+    assert.deepEqual(selected!, target([items[0]!, items[2]!]));
+    act(() => renderer!.update(createElement(List, { order: [...items].reverse() })));
+    assert.deepEqual(selected!, target([items[2]!, items[0]!]));
+    act(() => renderer!.update(createElement(List, { order: [gone, items[0]!] })));
+    assert.deepEqual(selected!, target([items[0]!]));
+    assert.equal(summary!.all, false);
+    act(() => selectAllInList());
+    assert.deepEqual(summary!, { count: 1, all: true, selectAll: true });
+    assert.equal(selection!.isChecked(gone), false);
+  } finally {
+    act(() => touchBegan());
+    act(() => renderer?.unmount());
+    act(() => endSelection());
+  }
+});
 
 test("selecting online artist songs settles when the page rebuilds its selection source", () => {
   let selection: ListSelection<Item>;

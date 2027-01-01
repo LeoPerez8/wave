@@ -3,6 +3,9 @@ import test from "node:test";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import {
   catalogueOf,
+  selectableRows,
+  selectedInOrder,
+  selectionOf,
   playlistAbilities,
   releaseAnswerKey,
   type PlaylistAbilities,
@@ -128,7 +131,6 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
       "@/lib/afterPaint": stubModule(
         "export const afterPaint=()=>globalThis.playlistRenderTest.painted",
       ),
-      "@/lib/usePositions": stubModule("export const usePositions=()=>null"),
       "@/catalog/grid": stubModule(
         "export const CELL=8,grid={margin:8,row:44,gutter:8,stateCell:32},twoLineRowHeight=()=>48",
       ),
@@ -145,13 +147,15 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, { setTypedRel
         const { path } = globalThis.playlistRenderTest;
         export const useCurrentPath=()=>useSyncExternalStore(path.subscribe,path.get),currentPath=path.get;`,
       ),
-      "@/playback/actions": stubModule("export const playPlaylist=()=>null"),
+      "@/playback/actions": stubModule(
+        "export const playPlaylist=async (...args)=>{globalThis.playlistRenderTest.play=args;return null}",
+      ),
       "@/playback/ActionsMenu": stubModule(
         "export const openTrackActions=()=>{},openUnsearchedActions=()=>{},openPlaylistActions=p=>globalThis.playlistRenderTest.menuIds.push(p.id)",
       ),
       "@/playback/rowSwipe": stubModule("export const runTrackSwipe=()=>null"),
       "@/selection/useListSelection": stubModule(
-        "export const selection={get selecting(){return !!globalThis.playlistRenderTest.selecting},end:()=>{}},useListSelection=()=>selection",
+        "export const selection={get selecting(){return !!globalThis.playlistRenderTest.selecting},end:()=>{}},useListSelection=options=>{globalThis.playlistRenderTest.source=options;return selection}",
       ),
       "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
       "@/settings/ytMusic": stubModule("export const useYtMusicEnabled=()=>null"),
@@ -262,6 +266,8 @@ const songs = {
 
 interface ListProps {
   readonly data: readonly unknown[];
+  readonly onRowAction: (item: unknown, name: string) => void;
+  readonly onPlay: (item: unknown) => void;
   readonly keyExtractor: (item: unknown) => string;
   readonly song: (item: unknown) => { readonly facts?: { readonly inPlaylist?: boolean } };
   readonly decorateRow: (row: ReactElement, item: unknown, index: number) => ReactNode;
@@ -294,6 +300,118 @@ type Entries = NonNullable<Parameters<typeof PlaylistItems>[0]["entries"]>;
 const streamed = (place: object) => ({ source: "stream", song: { videoId: "same" }, ...place });
 const kept = [{ itemId: 1 }, { itemId: 2 }].map(streamed) as unknown as Entries;
 const listed = [{ key: "a" }, { key: "b" }].map(streamed) as unknown as Entries;
+
+test("opening, tapping, selecting and reordering use the same entries as 581caa027", async () => {
+  type Entry = Entries[number];
+  const shared = (
+    globalThis as unknown as {
+      playlistRenderTest: {
+        source: {
+          items: ReturnType<typeof selectableRows<Entry, string>>;
+          keyOf: (item: Entry) => string;
+        };
+        play: [Entries, number | undefined, unknown, { contextItems: unknown[] }];
+      };
+    }
+  ).playlistRenderTest;
+  for (const size of [8, 10000]) {
+    let reads = 0;
+    const rows = Array.from({ length: size }, (_, i) =>
+      streamed({ itemId: i, source: i % 4 === 1 ? "unavailable" : "stream" }),
+    ) as unknown as Entries;
+    for (const order of [rows, [...rows].reverse()]) {
+      reads = 0;
+      const entries = new Proxy(order, {
+        get(target, key, receiver) {
+          if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+          return Reflect.get(target, key, receiver);
+        },
+      });
+      const list = await listOf(playlistAbilities("owned"), { entries });
+      // The drag keys and list data still read the order. The two extra passes in
+      // 581caa027 below used to run on both opening and each replacement order.
+      assert.ok(reads <= 2 * size + 1);
+      const open = reads;
+      const positions = new Map(entries.map((entry, index) => [entry, index]));
+      const eligible = entries.filter((entry) => entry.source !== "unavailable");
+      assert.equal(reads - open, 2 * size);
+
+      const tapped = rows.at(-1)!;
+      reads = 0;
+      list.onPlay(tapped);
+      assert.ok(reads <= size + 1, "only queue context and the reader check");
+      assert.equal(shared.play[1], positions.get(tapped));
+      assert.deepEqual(
+        shared.play[3].contextItems,
+        eligible.map((entry) => ({ trackId: "yt:same", itemId: entry.itemId })),
+      );
+
+      const { items, keyOf } = shared.source;
+      const first = selectionOf([keyOf(tapped)]);
+      reads = 0;
+      assert.equal(items.allSelected(first), false);
+      assert.deepEqual(items.selected(first), selectedInOrder(first, eligible, keyOf));
+      assert.equal(reads, size, "one combined pass for membership and the first target");
+      const drag = selectionOf([keyOf(tapped), keyOf(rows[0]!)]);
+      assert.deepEqual(items.selected(drag), selectedInOrder(drag, eligible, keyOf));
+      assert.deepEqual(items.items(), eligible);
+      assert.equal(reads, size, "drag and Select All reuse membership");
+    }
+  }
+});
+
+test("Find plays the exact copy in the current full order, with no position for a stale entry", async () => {
+  const shared = (
+    globalThis as unknown as {
+      playlistRenderTest: {
+        filter?: boolean;
+        list: ListProps;
+        play: [Entries, number | undefined, unknown, { contextItems: { itemId: number }[] }];
+      };
+    }
+  ).playlistRenderTest;
+  const page = (entries: Entries) =>
+    createElement(PlaylistItems, {
+      ...songs,
+      abilities: playlistAbilities("owned"),
+      entries,
+    });
+  let tree: ReactTestRenderer | undefined;
+  shared.filter = true;
+  try {
+    await act(() => {
+      tree = create(page(kept));
+    });
+    const found = shared.list;
+    assert.equal(found.rowActions(found.data[0], 0).length, 0);
+    await act(() => found.onRowAction(found.data[0], "moveUp"));
+    found.onPlay(found.data[0]);
+    assert.equal(shared.play[0], kept);
+    assert.equal(shared.play[1], 1);
+    assert.equal(shared.play[2], songs.context);
+
+    shared.filter = false;
+    await act(() => tree!.update(page(kept)));
+    assert.equal(shared.list.onPlay, found.onPlay);
+    await act(() => shared.list.onRowAction(kept[1], "moveUp"));
+    shared.list.onPlay(kept[1]);
+    assert.equal(shared.play[1], 0);
+    assert.deepEqual(
+      shared.play[3].contextItems.map((item) => item.itemId),
+      [2, 1],
+    );
+
+    const refreshed = kept.map((entry) => ({ ...entry }));
+    await act(() => tree!.update(page(refreshed)));
+    shared.list.onPlay(kept[1]);
+    assert.equal(shared.play[1], undefined);
+    shared.list.onPlay(refreshed[1]);
+    assert.equal(shared.play[1], 1);
+  } finally {
+    delete shared.filter;
+    await act(() => tree?.unmount());
+  }
+});
 
 /** Whether the Add Songs tile follows the head. */
 const addsSongs = (list: ListProps): boolean => {
