@@ -1,5 +1,6 @@
 import type { ExternalStore } from "@wave/client/externalStore";
 import { useState, useSyncExternalStore, type ComponentProps, type ReactNode } from "react";
+import { View } from "react-native";
 import Animated from "react-native-reanimated";
 
 type ViewProps = ComponentProps<typeof Animated.View>;
@@ -76,6 +77,8 @@ export function OrderRow({
     inSight?.turning.subscribe ?? never,
     () => inSight?.turning.get() === true,
   );
+  // Keep the native boundary Reanimated's nativeID normally gives the exiting subtree.
+  const opacity = unseen ? styles.unseen : styles.seen;
   return (
     <Animated.View
       style={style}
@@ -83,13 +86,15 @@ export function OrderRow({
       pointerEvents={turning ? "none" : "auto"}
       onTouchStart={onTouchStart}
     >
-      <Animated.View
-        key={mount}
-        entering={enters ? entering : undefined}
-        style={unseen ? styles.unseen : styles.seen}
-      >
-        {children}
-      </Animated.View>
+      {enters ? (
+        <Animated.View key={mount} entering={entering} style={opacity}>
+          {children}
+        </Animated.View>
+      ) : (
+        <View key={mount} collapsable={false} style={opacity}>
+          {children}
+        </View>
+      )}
     </Animated.View>
   );
 }

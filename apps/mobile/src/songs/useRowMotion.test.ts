@@ -3,7 +3,13 @@ import { test } from "node:test";
 import { createElement, useEffect, type ReactNode } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
-import { loadWithStubs, nativeStubs, stubImports, stubModule } from "../perf/renderHarness.ts";
+import {
+  countingReanimated,
+  loadWithStubs,
+  nativeStubs,
+  stubImports,
+  stubModule,
+} from "../perf/renderHarness.ts";
 
 import type { RowMotion } from "./useRowMotion.tsx";
 
@@ -47,9 +53,10 @@ const [{ useRowMotion }, { listPassing }] = await loadWithStubs<
   ),
 });
 
+const { default: Animated } = await import(countingReanimated);
 const keyOf = (row: string) => row;
 
-const listOf = (still: boolean, motion: RowMotion | undefined) => {
+const listOf = (still: boolean, motion: RowMotion | undefined, recycle = false) => {
   phone.waveStill = still;
   const mounts: string[] = [];
   const drawn: string[] = [];
@@ -60,10 +67,10 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
   function List({ rows, motion }: { rows: readonly string[]; motion: RowMotion | undefined }) {
     const moves = useRowMotion(rows, keyOf, motion);
     drawn.push(moves.rows.join(""));
-    return moves.rows.map((id) =>
+    return moves.rows.map((id, index) =>
       createElement(
         "cell",
-        { key: moves.turned(id), slide: moves.slide },
+        { key: recycle ? index : moves.turned(id), slide: moves.slide },
         moves.wrap(createElement(Row, { id }), id) as ReactNode,
       ),
     );
@@ -78,6 +85,12 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
   return {
     show,
     mounts,
+    animated: () => view!.root.findAllByType(Animated.View).length,
+    rows: () => view!.root.findAllByType(Row),
+    exits: () =>
+      view!.root
+        .findAll((node) => node.type === "view" && node.props.exiting)
+        .map((node) => node.props.exiting),
     order: () => drawn.at(-1),
     slides: () => view!.root.findAll((node) => node.props.slide)[0]?.props.slide({}) === "slides",
     entering: () =>
@@ -106,6 +119,38 @@ const listOf = (still: boolean, motion: RowMotion | undefined) => {
   };
 };
 
+test("ordinary songs mount only the animated exit wrapper", () => {
+  const list = listOf(false, { sort: "title" });
+  list.show(["a", "b", "c"]);
+  assert.equal(list.animated(), 3);
+  assert.deepEqual(list.ownOpacity(), [1, 1, 1]);
+  for (const row of list.rows()) {
+    const inner = row.parent!;
+    assert.equal(inner.props.collapsable, false);
+    assert.equal(inner.props.accessible, undefined);
+    assert.deepEqual(inner.props.style, { opacity: 1 });
+  }
+  list.leave();
+});
+
+test("recycling keeps the child except when a new arrival takes the cell", () => {
+  const list = listOf(false, { sort: "title" }, true);
+  list.show(["a", "b"]);
+  const [first] = list.rows();
+  list.show(["c", "d"]);
+  assert.ok(list.rows()[0] === first);
+  assert.equal(list.animated(), 2);
+  list.show(["b", "c", "d"]);
+  const [arrival] = list.rows();
+  assert.ok(arrival !== first);
+  assert.equal(list.entering(), 1);
+  assert.equal(list.animated(), 4);
+  list.show(["e", "f", "g"]);
+  assert.ok(list.rows()[0] === arrival);
+  assert.equal(list.animated(), 4);
+  list.leave();
+});
+
 test("only the song that comes in enters, while the others make room", () => {
   const list = listOf(false, { sort: "title" });
   list.show(["a", "c"]);
@@ -119,8 +164,9 @@ test("only the song that comes in enters, while the others make room", () => {
 
 test("another order, chosen or come by itself, takes the old one's place in one change", () => {
   for (const next of [{ sort: "artist" }, { sort: "title", reorders: true }]) {
-    const list = listOf(false, { sort: "title", reorders: true });
+    const list = listOf(false, { sort: "title", reorders: true }, next.sort === "title");
     list.show(["a", "b", "c"]);
+    const before = list.rows();
     list.show(["c", "b", "a"], next);
     assert.equal(list.order(), "abc", "whole until the change that swaps them");
     assert.deepEqual(list.mounts, ["a", "b", "c"]);
@@ -128,6 +174,8 @@ test("another order, chosen or come by itself, takes the old one's place in one 
     assert.equal(list.order(), "cba");
     assert.equal(list.slides(), false);
     assert.deepEqual(list.mounts.slice(3), ["c", "b", "a"], "each is another row");
+    assert.ok(list.rows().every((row) => !before.includes(row)));
+    assert.equal(list.animated(), 6);
     list.leave();
   }
 });
@@ -138,6 +186,7 @@ test("with Remove animations rows change at once", () => {
   list.show(["a", "b", "c"]);
   assert.equal(list.slides(), false);
   assert.equal(list.entering(), 0);
+  assert.equal(list.exits().length, 0);
   list.show(["c", "b", "a"], { sort: "artist" });
   assert.equal(list.order(), "cba");
   assert.equal(list.slides(), false);
@@ -168,10 +217,19 @@ test("no row takes a touch as one order gives way to another, and the new ones a
   const list = listOf(false, { sort: "title", reorders: true });
   list.show(["a", "b", "c"]);
   assert.deepEqual(list.touched(), [true, true, true]);
+  const exits = list.exits();
+  assert.equal(exits.length, 3);
   list.show(["c", "b", "a"], { sort: "artist" });
   assert.deepEqual(list.touched(), [false, false, false], "the list answers for the old rows");
   act(() => ui.splice(0).forEach((run) => run()));
   assert.equal(list.order(), "cba");
+  const fades = exits.map((exit) => exit({}));
+  for (const fade of fades) {
+    assert.equal(fade.initialValues.opacity, 1);
+    assert.equal(fade.animations.opacity.current, 1);
+  }
+  const entering = list.rows();
+  assert.equal(list.animated(), 6);
   assert.deepEqual(list.touched(), [false, false, false]);
   list.draw();
   assert.deepEqual(list.touched(), [false, false, false]);
@@ -186,6 +244,13 @@ test("no row takes a touch as one order gives way to another, and the new ones a
   assert.deepEqual(list.touched(), [true, true, true]);
   // Android can lose the last frame of an entrance: React takes them to full itself.
   assert.deepEqual(list.ownOpacity(), [1, 1, 1]);
+  for (const fade of fades) {
+    const opacity = fade.animations.opacity;
+    assert.equal(opacity.onFrame(opacity), true);
+    assert.equal(opacity.current, 0);
+  }
+  assert.ok(list.rows().every((row, index) => row === entering[index]));
+  assert.equal(list.animated(), 6);
   list.leave();
 });
 
@@ -231,6 +296,7 @@ test("only a row that comes has an entrance: Android hides one with it until the
   listPassing.set(true);
   jumped.show(["a", "b", "c"]);
   assert.equal(jumped.hidden(), 0);
+  assert.equal(jumped.animated(), 3);
   listPassing.set(false);
   jumped.leave();
 });
