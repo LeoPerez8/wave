@@ -89,3 +89,31 @@ it("reports absent, incomplete and overflowing reads explicitly", () => {
   assert.equal(result.blocks[0]?.omittedRows, 44);
   assert.equal(result.omittedBlocks, 17);
 });
+
+it("flags a retained token repeated past the row cutoff", () => {
+  const rows = Array.from({ length: 256 }, (_, i) => `0,${i + 1},10,11,12,15,16,17,20,`);
+  const result = frameDiagnostics(block([...rows, "0,001,10,11,12,15,16,17,20,"]));
+  const first = result.blocks[0]!;
+  assert.equal(first.rows.length, 256);
+  assert.ok(first.rows[0]?.reasons.includes("repeated-token"));
+  assert.deepEqual(first.rows[1]?.reasons, []);
+});
+
+it("flags a retained token repeated in an unknown window past the block cutoff", () => {
+  const dump =
+    block([
+      "0,9007199254740993,10,11,12,15,16,17,20,",
+      "0,9007199254740992,10,11,12,15,16,17,20,",
+    ]) +
+    block([]).repeat(15) +
+    block(
+      ["9007199254740993,10,16", "9007199254740992x,10,16"],
+      "Private Track",
+      "FrameTimelineVsyncId,IntendedVsync,FrameCompleted",
+    );
+  const result = frameDiagnostics(dump);
+  assert.equal(result.blocks.length, 16);
+  assert.ok(result.blocks[0]?.rows[0]?.reasons.includes("repeated-token"));
+  assert.deepEqual(result.blocks[0]?.rows[1]?.reasons, ["unsafe-token"]);
+  assert.doesNotMatch(JSON.stringify(result), /Private Track/);
+});

@@ -1,7 +1,6 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import type { StepRecord } from "./metrics.ts";
 import { profileWindow, surfaceTitle } from "./device.ts";
-import { repeatedTokens } from "./results.ts";
 
 const fields = {
   flags: "Flags",
@@ -18,6 +17,7 @@ const names = Object.keys(fields) as (keyof typeof fields)[];
 
 // Keep exact integer cells even where the normal reader's Number would round them.
 // Reasons describe gaps in different stages, never a verdict about visibility.
+const integer = /^-?\d{1,20}$/;
 const readRow = (header: string[], line: string, index: number) => {
   const cells = line.split(",");
   const reasons: string[] = [];
@@ -25,7 +25,7 @@ const readRow = (header: string[], line: string, index: number) => {
   for (const key of names) {
     const value = cells[header.indexOf(fields[key])];
     const name = key === "completedNs" ? "completion" : key.replace(/Ns$/, "");
-    if (!value || !/^-?\d{1,20}$/.test(value)) {
+    if (!value || !integer.test(value)) {
       reasons.push(`${value ? "malformed" : "missing"}-${name}`);
       values[key] = null;
     } else {
@@ -50,18 +50,32 @@ const readRow = (header: string[], line: string, index: number) => {
 export const frameDiagnostics = (text: string) => {
   const parts = text.split("---PROFILEDATA---");
   const blocks = [];
+  // Retention is a prefix. Only its IDs need counts, even when a duplicate
+  // appears in a later row or window that won't fit in the sidecar.
+  const counts = new Map<bigint, number>();
   let remaining = 256;
   const omittedBlocks = Math.max(0, Math.floor(parts.length / 2) - 16);
   // A local ordinal preserves identity across blocks without copying a title.
   const windows = new Map<string, number>();
-  for (let i = 1; i < parts.length && blocks.length < 16; i += 2) {
+  for (let i = 1; i < parts.length; i += 2) {
+    const [columns = "", ...lines] = parts[i]!.split(/\r?\n/).filter((line) => line.trim());
+    const header = columns.split(",");
+    const keep = blocks.length < 16 ? Math.min(lines.length, remaining) : 0;
+    const column = header.indexOf(fields.token);
+    if (column >= 0) {
+      for (const [index, line] of lines.entries()) {
+        const token = line.split(",", column + 1)[column];
+        if (!token || !integer.test(token)) continue;
+        const id = BigInt(token);
+        if (id > 0n && (index < keep || counts.has(id))) counts.set(id, (counts.get(id) ?? 0) + 1);
+      }
+    }
+    if (blocks.length >= 16) continue;
     const title = surfaceTitle(profileWindow(parts[i - 1]!));
     if (title && !windows.has(title)) windows.set(title, windows.size + 1);
     const window = title ? windows.get(title)! : null;
-    const [columns = "", ...lines] = parts[i]!.split(/\r?\n/).filter((line) => line.trim());
-    const header = columns.split(",");
     const missingColumns = Object.values(fields).filter((column) => !header.includes(column));
-    const rows = lines.slice(0, remaining).map((line, index) => readRow(header, line, index));
+    const rows = lines.slice(0, keep).map((line, index) => readRow(header, line, index));
     remaining -= rows.length;
     blocks.push({
       ordinal: blocks.length + 1,
@@ -71,15 +85,10 @@ export const frameDiagnostics = (text: string) => {
       omittedRows: lines.length - rows.length,
     });
   }
-  const key = (token: string | null) =>
-    token && BigInt(token) > 0n ? String(BigInt(token)) : undefined;
-  const repeated = repeatedTokens(
-    blocks.flatMap((block) => block.rows.map((row) => key(row.token))),
-  );
   for (const block of blocks) {
     for (const row of block.rows) {
       if (!block.window) row.reasons.push("unknown-window");
-      if (repeated.has(key(row.token) ?? "")) row.reasons.push("repeated-token");
+      if (row.token && (counts.get(BigInt(row.token)) ?? 0) > 1) row.reasons.push("repeated-token");
     }
   }
   const status =
