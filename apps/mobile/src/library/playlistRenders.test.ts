@@ -190,7 +190,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
       "@/overlay/back": stubModule("export const addScreenBackHandler=()=>()=>{}"),
       "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
       "@/settings/ytMusic": stubModule(
-        "export const useYtMusicEnabled=()=>null,ytMusicEnabled=()=>false",
+        "export const useYtMusicEnabled=()=>globalThis.playlistRenderTest.suggest,ytMusicEnabled=()=>false",
       ),
       "@/songs/SongList": stubModule(
         `import {useSongRows} from ${JSON.stringify(import.meta.resolve("../songs/useSongRows.tsx"))};
@@ -408,6 +408,7 @@ const menus = (
   globalThis as unknown as {
     playlistRenderTest: {
       withMenus?: boolean;
+      suggest?: boolean;
       explanations?: unknown[];
       play?: unknown;
       menu: (key: string) => void;
@@ -427,6 +428,30 @@ const openSelect = async (key: string) => {
     await act(async () => select());
   };
 };
+
+test("late songs replace the empty note and selection hides only the suggestions", async () => {
+  menus.withMenus = true;
+  menus.suggest = true;
+  const page = await mountPlaylist({ entries: undefined });
+  try {
+    const keys = () => page.list.data.map(page.list.keyExtractor);
+    assert.deepEqual(keys(), []);
+    await page.update({ entries: [] });
+    assert.deepEqual(keys(), ["empty", "recommendations"]);
+    await page.update({ entries: kept });
+    assert.deepEqual(keys(), ["1", "2", "recommendations"]);
+    const select = await openSelect("2");
+    await select();
+    assert.deepEqual(keys(), ["1", "2"]);
+    assert.deepEqual(page.ids, [2]);
+    await act(() => menus.press("1"));
+    assert.deepEqual(page.ids, [1, 2]);
+  } finally {
+    delete menus.suggest;
+    delete menus.withMenus;
+    await page.close();
+  }
+});
 
 test("a saved tap explains the current unavailable song once without scanning the playlist", async () => {
   menus.withMenus = true;
@@ -451,7 +476,7 @@ test("a saved tap explains the current unavailable song once without scanning th
     await act(() => press("1"));
     assert.deepEqual(menus.explanations, [song]);
     assert.equal(menus.play, undefined);
-    assert.equal(reads, 0);
+    assert.ok(reads <= 1, "only the unavailable occurrence itself");
   } finally {
     delete menus.explanations;
     delete menus.withMenus;
@@ -632,7 +657,7 @@ test("opening, tapping, selecting and reordering use the same entries as 581caa0
       };
     }
   ).playlistRenderTest;
-  for (const size of [8, 10000]) {
+  for (const size of [30, 10000]) {
     let reads = 0;
     const rows = Array.from({ length: size }, (_, i) =>
       streamed({ itemId: i, source: i % 4 === 1 ? "unavailable" : "stream" }),
@@ -645,21 +670,21 @@ test("opening, tapping, selecting and reordering use the same entries as 581caa0
           return Reflect.get(target, key, receiver);
         },
       });
+      menus.withMenus = true;
       const page = await mountPlaylist({ entries });
       try {
         const list = page.list;
-        // The drag keys and list data still read the order. The two extra passes in
-        // 581caa027 below used to run on both opening and each replacement order.
-        assert.ok(reads <= 2 * size + 1);
+        assert.ok(reads <= size + 1, `only drag keys need the full order (${reads} reads)`);
+        assert.equal(list.data, entries);
         const open = reads;
         const positions = new Map(entries.map((entry, index) => [entry, index]));
         const eligible = entries.filter((entry) => entry.source !== "unavailable");
         assert.equal(reads - open, 2 * size);
 
-        const tapped = rows.at(-1)!;
+        const tapped = rows[size - 2]!;
         reads = 0;
-        list.onPlay(tapped);
-        assert.ok(reads <= size + 1, "only queue context and the reader check");
+        menus.press(String(tapped.itemId));
+        assert.ok(reads <= size + 2, "only the row, queue context and reader check");
         assert.equal(shared.play[1], positions.get(tapped));
         assert.deepEqual(
           shared.play[3].contextItems,
@@ -669,13 +694,15 @@ test("opening, tapping, selecting and reordering use the same entries as 581caa0
         reads = 0;
         await act(() => list.selection.start(rows[1]));
         assert.equal(page.list.selection.selecting, false);
-        await act(() => list.selection.start(tapped));
+        const select = await openSelect(String(tapped.itemId));
+        reads = 0;
+        await select();
         assert.equal(page.summary?.all, false);
-        assert.deepEqual(page.ids, [size - 1]);
+        assert.deepEqual(page.ids, [size - 2]);
         assert.ok(reads <= 5, "first Select only needs the copy and two eligible rows");
-        await act(() => page.list.selection.toggle(rows[0]));
-        assert.deepEqual(page.ids, order === rows ? [0, size - 1] : [size - 1, 0]);
-        assert.ok(reads <= 9, "the next toggle needs only its targets and one more eligible row");
+        await act(() => menus.press("0"));
+        assert.deepEqual(page.ids, order === rows ? [0, size - 2] : [size - 2, 0]);
+        assert.ok(reads <= 10, "the next press reads its row, targets and one more eligible row");
         await act(selection.selectAllInList);
         assert.equal(page.summary?.all, true);
         assert.equal(page.summary?.count, eligible.length);
@@ -683,8 +710,9 @@ test("opening, tapping, selecting and reordering use the same entries as 581caa0
           page.ids,
           eligible.map((entry) => entry.itemId),
         );
-        assert.ok(reads <= size + 6, "Select All finishes reading the same order");
+        assert.ok(reads <= size + 7, "Select All finishes reading the same order");
       } finally {
+        delete menus.withMenus;
         await page.close();
       }
     }

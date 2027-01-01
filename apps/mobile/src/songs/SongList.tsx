@@ -170,6 +170,7 @@ const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind ===
 export function SongList<T>({
   ref,
   data: ordered,
+  rowLookup,
   keyExtractor,
   song,
   context,
@@ -248,6 +249,7 @@ export function SongList<T>({
     [onRowAction, selectTo],
   );
   const rows = useSongRows({
+    rowLookup: data === ordered ? rowLookup : undefined,
     data,
     keyExtractor,
     song,

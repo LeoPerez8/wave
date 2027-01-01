@@ -46,6 +46,8 @@ export interface SongListSelection<T> {
 /** What a list of songs, or a capped preview of them, tells its rows. */
 export interface SongRowsOptions<T> {
   readonly data: readonly T[];
+  /** Optional index of this exact order, returning the last row with a given key. */
+  readonly rowLookup?: ((key: string) => T | undefined) | undefined;
   readonly keyExtractor: (item: T, index: number) => string;
   /** Null delegates a typed non-song slot to the list's renderSlot. */
   readonly song: (item: T) => SongListEntry | null;
@@ -104,6 +106,7 @@ interface Kept {
  */
 export function useSongRows<T>({
   data,
+  rowLookup,
   keyExtractor,
   song,
   compact = false,
@@ -134,10 +137,12 @@ export function useSongRows<T>({
   const [elements] = useState(() => new Map<string, Kept>());
   const [interned] = useState(() => new Map<string, readonly AccessibilityActionInfo[]>());
   const [checks] = useState(createRowChecks);
-  const items = useMemo(
-    () => new Map(data.map((item, index) => [keyExtractor(item, index), item])),
-    [data, keyExtractor],
-  );
+  const items = useMemo(() => {
+    if (rowLookup) return { get: rowLookup };
+    const byKey = new Map<string, T>();
+    data.forEach((item, index) => byKey.set(keyExtractor(item, index), item));
+    return byKey;
+  }, [data, keyExtractor, rowLookup]);
   const snapshot = useMemo(
     (): SongListSnapshot => ({
       playing: currentIds,
