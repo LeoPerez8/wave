@@ -803,12 +803,14 @@ function PersonStrip({
  * reads each frame on the UI thread (#3358).
  */
 function OrbitSwipe({
+  visit,
   people,
   current,
   pick,
   selecting,
   render,
 }: {
+  visit: number;
   people: readonly Person[];
   current: string | null;
   pick: (id: string | null) => void;
@@ -833,33 +835,49 @@ function OrbitSwipe({
   const focus = useSharedValue(0.5);
   const height = useSharedValue(1);
   const dragged = useSharedValue(0);
-  const [page, setPage] = useState(0);
+  // A slot follows a mounted grid as it slides. A drag belongs to exactly one showing
+  // of one person, even when a tap or a quick swipe replaces them in that same slot.
+  const [slot, setSlot] = useState(0);
+  const [showing, setShowing] = useState({ current, visit, page: 0 });
+  if (showing.current !== current || showing.visit !== visit) {
+    setShowing({ current, visit, page: showing.page + 1 });
+  }
+  const { page } = showing;
   const index = people.findIndex((person) => person.id === current);
-  /** Whose neighbours were last mounted, and the page they were on. */
-  const [beside, setBeside] = useState<{ id: string | null; page: number } | null>(null);
-  const settled = beside !== null && beside.id === current && beside.page === page;
+  /** Whose neighbours were last mounted, and the slot they were in. */
+  const [beside, setBeside] = useState<{ id: string | null; slot: number } | null>(null);
+  const settled = beside !== null && beside.id === current && beside.slot === slot;
   const waits = !settled && !reduced && !selecting && people.length > 1;
   // Not with Home's first frames, nor in the frame a swipe or a tap lands.
   useEffect(
     () =>
-      waits ? whenFree(() => setBeside({ id: current, page }), "Orbits' neighbours") : undefined,
-    [waits, current, page],
+      waits ? whenFree(() => setBeside({ id: current, slot }), "Orbits' neighbours") : undefined,
+    [waits, current, slot],
   );
   const neighbour = (step: number): Person | undefined => {
     const person = index < 0 || reduced ? undefined : people[index + step];
     if (person === undefined || beside === null) return undefined;
     // After a swipe, the grid it came from is still there.
-    const left = beside.page === page + step && beside.id === person.id;
+    const left = beside.slot === slot + step && beside.id === person.id;
     return settled || left ? person : undefined;
   };
-  const latest = useRef({ people, current, pick, selecting, index, neighbour });
+  const latest = useRef({ people, current, pick, selecting, index, neighbour, page });
   useLayoutEffect(() => {
-    latest.current = { people, current, pick, selecting, index, neighbour };
+    latest.current = { people, current, pick, selecting, index, neighbour, page };
   });
+  // Keep the drawn surface when leaving Home. Retire the gesture instead of rebuilding
+  // every tile while the screen is hidden.
+  useLayoutEffect(() => {
+    if (page === 0) return;
+    elapsed.set(0);
+    progress.set(0);
+    target.set(0);
+    lastMove.set(0);
+  }, [page, elapsed, progress, target, lastMove]);
   const finish = useCallback(
     (step: number, origin: string | null, person: string | null, slid: boolean) => {
       const { people, current, index, pick, selecting } = latest.current;
-      if (!mounted.current) return;
+      if (!mounted.current || latest.current.page !== page) return;
       const to = people[index + step];
       const lands =
         current === origin &&
@@ -868,21 +886,21 @@ function OrbitSwipe({
         index >= 0 &&
         to?.id === person &&
         heldTouchFree.get();
-      // Only a page that turns leaves its drag behind. On one that stays, what is left of it would
-      // draw the next neighbour to mount over the grid in place (#3358).
-      if (!lands || !slid) {
+      // A cancelled drag keeps its page, so it must clear its own displacement.
+      if (!lands) {
         progress.set(0);
         target.set(0);
+        return;
       }
-      if (!lands) return;
-      if (slid) setPage((p) => p + step);
+      if (slid) setSlot((p) => p + step);
       countInteraction("swipe");
       pick(to.id);
     },
-    [progress, target],
+    [page, progress, target],
   );
   const settle = useCallback(
     (x: number, v: number, canceled: boolean) => {
+      if (latest.current.page !== page) return;
       const { people, index, selecting, neighbour, current: origin } = latest.current;
       const turn =
         canceled || selecting || !heldTouchFree.get()
@@ -915,7 +933,7 @@ function OrbitSwipe({
         ),
       );
     },
-    [available, elapsed, finish, progress, reduced, target],
+    [available, elapsed, finish, page, progress, reduced, target],
   );
   const pan = usePanGesture({
     enabled: !selecting && people.length > 1 ? heldTouchFree : false,
@@ -965,6 +983,7 @@ function OrbitSwipe({
           speed={speed}
           focus={focus}
           dragged={dragged}
+          slot={slot}
           page={page}
           before={previous && orbit(previous.id, index - 1)}
           after={next && orbit(next.id, index + 1)}
@@ -1059,7 +1078,7 @@ export function OtherOrbitsSection({
           )}
           {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
           <OrbitSwipe
-            key={visit}
+            visit={visit}
             people={people}
             current={current}
             pick={pick}

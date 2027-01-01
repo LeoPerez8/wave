@@ -38,6 +38,7 @@ export function LiquidDrag({
   before,
   after,
   page,
+  slot,
   dragged,
   elapsed,
   target,
@@ -61,13 +62,13 @@ export function LiquidDrag({
   });
   return (
     <Surface animatedProps={animatedProps} durationMs={ORBIT_DURATION} direct page={page}>
-      <Page key={page - 1} number={page - 1}>
+      <Page key={slot - 1} number={page - 1}>
         {before}
       </Page>
-      <Page key={page} number={page} inPlace>
+      <Page key={slot} number={page} inPlace>
         {children}
       </Page>
-      <Page key={page + 1} number={page + 1}>
+      <Page key={slot + 1} number={page + 1}>
         {after}
       </Page>
     </Surface>
