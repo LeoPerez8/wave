@@ -40,6 +40,32 @@ describe("selection", () => {
     assert.equal(reads, 3);
   });
 
+  test("a complete refresh checks occurrence keys once for removal, header and actions", () => {
+    for (const size of [8, 10000]) {
+      const before = Array.from({ length: size }, (_, i) => i);
+      const checked = selectionOf(before.filter((i) => i % 4 !== 1).reverse());
+      let reads = 0;
+      const rows = selectableRows(
+        before.slice(0, -1),
+        (id) => {
+          reads++;
+          return id;
+        },
+        (id) => id % 4 !== 1,
+      );
+      assert.equal(reads, 0);
+      const left = rows.retain(checked);
+      assert.deepEqual([...left.keys], [...checked.keys].slice(1));
+      assert.equal(rows.allSelected(left), true);
+      assert.deepEqual(rows.selected(left), [...left.keys].reverse());
+      for (let i = 0; i < 20; i++) assert.equal(rows.allSelected(selectionOf([i])), false);
+      assert.equal(reads, size - 1);
+    }
+    const unavailable = selectableRows(["kept"], same, () => false);
+    const checked = selectionOf(["kept"]);
+    assert.equal(unavailable.retain(checked), checked);
+  });
+
   test("keeping a playlist order alive releases its first selection and action items", async () => {
     setFlagsFromString("--expose-gc");
     const collect = runInNewContext("gc") as () => void;

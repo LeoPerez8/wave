@@ -79,9 +79,14 @@ test("a playlist keeps checked copies across a drag, a reorder and a refresh", (
   let selected: ActionItems | null;
   const gone = { ytSong: song("gone") };
   const items = [{ ytSong: songs[0]! }, gone, { ytSong: songs[1]! }];
-  function List({ order }: { order: Item[] }) {
+  function List({ order, partial }: { order: Item[]; partial?: boolean }) {
     const rows = useMemo(() => selectableRows(order, keyOf, (item) => item !== gone), [order]);
-    const current = useListSelection({ items: rows, keyOf, target });
+    const current = useListSelection({
+      items: rows,
+      keyOf,
+      target,
+      reconcile: partial ? undefined : rows.retain,
+    });
     const status = useSelectionSummary();
     const actions = useSelectedTarget();
     useLayoutEffect(() => {
@@ -104,12 +109,26 @@ test("a playlist keeps checked copies across a drag, a reorder and a refresh", (
     assert.deepEqual(selected!, target([items[0]!, items[2]!]));
     act(() => renderer!.update(createElement(List, { order: [...items].reverse() })));
     assert.deepEqual(selected!, target([items[2]!, items[0]!]));
+    act(() => renderer!.update(createElement(List, { order: [], partial: true })));
+    assert.equal(summary!.count, 2);
+    act(() => renderer!.update(createElement(List, { order: [items[2]!] })));
+    assert.deepEqual(summary!, { count: 1, all: true, selectAll: true });
+    act(() => renderer!.update(createElement(List, { order: items })));
+    assert.deepEqual(selected!, target([items[2]!]));
+    act(() => selectAllInList());
+    act(() => dragSelectBegan());
+    const drag = selection!.selection!;
     act(() => renderer!.update(createElement(List, { order: [gone, items[0]!] })));
+    act(() => selection.set(drag));
+    act(() => selection.set(drag, true));
     assert.deepEqual(selected!, target([items[0]!]));
-    assert.equal(summary!.all, false);
+    assert.deepEqual(summary!, { count: 1, all: true, selectAll: true });
     act(() => selectAllInList());
     assert.deepEqual(summary!, { count: 1, all: true, selectAll: true });
     assert.equal(selection!.isChecked(gone), false);
+    act(() => renderer!.update(createElement(List, { order: [gone] })));
+    assert.equal(summary!, null);
+    assert.equal(selected!, null);
   } finally {
     act(() => touchBegan());
     act(() => renderer?.unmount());
