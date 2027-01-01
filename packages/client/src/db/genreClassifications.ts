@@ -331,6 +331,20 @@ const keepBeside = (
   const before = stored?.own === own ? stored : null;
   // First, so the song is listed under it as the decision is kept (`genre_order`'s triggers).
   if (beside !== null) genreNamed(db, beside.genre);
+  // A retry can change the evidence without changing what the Library shows.
+  if (
+    before !== null &&
+    before.recording === row.recording &&
+    before.rules === row.rules &&
+    before.genreKey === row.genreKey &&
+    before.genre === row.genre &&
+    before.confirmed === row.confirmed &&
+    before.origin === row.origin &&
+    before.replacesTag === row.replacesTag &&
+    before.offer === row.offer &&
+    before.artist === row.artist
+  )
+    return false;
   db.insert(trackGenreDecisions)
     .values({ trackId, ...row })
     .onConflictDoUpdate({ target: trackGenreDecisions.trackId, set: row })
