@@ -4,14 +4,7 @@ import {
   type PagedRows,
   type PlaylistFindText,
 } from "@wave/core";
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { registerPerfMeta } from "@/perf/perf";
 
@@ -117,9 +110,6 @@ export const usePagedSongs = (
   ids: readonly number[] | null,
   known?: readonly SongSummary[],
 ): number => {
-  /** How many times rows have arrived: what re-renders the list. */
-  const arrived = useRef(0);
-
   useEffect(() => {
     shownPages = pages;
     return () => {
@@ -127,18 +117,9 @@ export const usePagedSongs = (
     };
   }, [pages]);
 
-  const subscribe = useCallback(
-    (onChange: () => void) =>
-      pages.subscribe(() => {
-        arrived.current += 1;
-        onChange();
-      }),
-    [pages],
-  );
-  const version = useSyncExternalStore(subscribe, () => arrived.current);
-  // Subscribe before seeding: a known first page may need no asynchronous read
-  // whose answer would otherwise trigger the first redraw. Seeded before the
-  // frame is drawn, so rows from memory are in the first one (#1352).
+  // A memory hit or known page can arrive in layout before React subscribes.
+  // React rechecks this store-owned snapshot when it installs the listener.
+  const version = useSyncExternalStore(pages.subscribe, pages.revision);
   // A change to the rows in memory (an edit the index followed) draws the rows again from them.
   const inMemory = useSightedStore(subscribeLibraryRows, libraryRows);
   useLayoutEffect(() => {

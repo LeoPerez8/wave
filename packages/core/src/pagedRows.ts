@@ -59,6 +59,8 @@ export interface PagedRows<K, R> {
   readonly row: (index: number) => R | undefined;
   /** The row of [key], or undefined while it isn't held (not read yet). */
   readonly rowOf: (key: K) => R | undefined;
+  /** Snapshot for external-store readers. Changes even when nobody is listening yet. */
+  readonly revision: () => number;
   /** Calls [listener] whenever rows arrive; returns how to stop. */
   readonly subscribe: (listener: () => void) => () => void;
   readonly stats: () => PagedRowsStats;
@@ -106,6 +108,11 @@ export const createPagedRows = <K, R>(options: {
   /** The orders about to come, each waiting for the rows it starts with. */
   let coming: readonly Waiting<K>[] = [];
   const listeners = new Set<() => void>();
+  let revision = 0;
+  const notify = () => {
+    revision++;
+    for (const listener of listeners) listener();
+  };
   const counts = { reads: 0, rowsRead: 0, staleRows: 0 };
 
   const pageOf = (index: number): number => Math.floor(index / pageSize);
@@ -136,7 +143,7 @@ export const createPagedRows = <K, R>(options: {
       }
       arrive();
       // A failed read isn't asked again from here (it would fail again at once): the list's next move asks it.
-      for (const listener of listeners) listener();
+      notify();
     };
 
   const isRead = (waiting: Waiting<K>): boolean => !waiting.keys.some((key) => reading.has(key));
@@ -202,7 +209,7 @@ export const createPagedRows = <K, R>(options: {
       for (const row of known) held.set(keyOf(row), { row, order });
       drop();
       load();
-      if (known.length > 0) for (const listener of listeners) listener();
+      if (known.length > 0) notify();
     },
     view: (start, end) => {
       view = { start, end };
@@ -225,6 +232,7 @@ export const createPagedRows = <K, R>(options: {
       return key === undefined ? undefined : held.get(key)?.row;
     },
     rowOf: (key) => held.get(key)?.row,
+    revision: () => revision,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => {
