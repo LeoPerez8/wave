@@ -86,6 +86,8 @@ export interface SongRowActions {
       }
     | undefined;
   readonly onPress: (key: string) => void;
+  /** A finger came down on it: the row may show another song by the time it lifts. */
+  readonly onTouched?: ((key: string) => void) | undefined;
   readonly onLongPress?: ((key: string) => void) | undefined;
   /** [action] is the direction's entry, as the row offered it. */
   readonly onSwipe?:
@@ -238,7 +240,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   // An unavailable row draws in the disabled tone (Core's `disabledTone`), not translucent.
   const glyph = (colour: string) => (props.dimmed ? disabledGlyph : colour);
   const { rowKey, onPress, onLongPress, onSwipe, swipeRight, swipeLeft, removes } = props;
-  const { extraActions = NO_ACTIONS, onExtraAction } = props;
+  const { extraActions = NO_ACTIONS, onExtraAction, onTouched } = props;
   const { language } = useLocalisation();
   const passed = usePassedBy(rowKey);
   const reduced = useReducedMotion();
@@ -450,6 +452,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
       }
       disabled={props.disabled}
       onPress={press}
+      onTouchStart={onTouched && (() => onTouched(rowKey))}
       onLongPress={onLongPress === undefined || props.selecting ? undefined : longPress}
       preparesMenu={preparesMenu}
       {...actions}

@@ -193,6 +193,27 @@ test("a tap during a turn reads the picture's rows until it is half gone (#3358)
   assert.deepEqual(read(), ["newer", false]);
 });
 
+test("a picture that comes once its change is over covers nothing (#3358)", async () => {
+  for (const end of ["put away", "no order"]) {
+    const { hold, draws } = queue();
+    if (end === "put away") {
+      void hold.turn.take();
+      hold.drop();
+    } else {
+      hold.ask(true);
+      hold.ask(null);
+    }
+    await settled();
+    assert.equal(hold.covers(), false, end);
+    draws("new");
+    void hold.turn.take();
+    await settled();
+    draws("newer");
+    assert.equal(hold.rowAt(0), "new", "the next change has a picture of its own");
+    hold.drop();
+  }
+});
+
 test("a Queue put away during the fade drops the picture", async () => {
   const { hold, did } = queue();
   await hold.turn.take();

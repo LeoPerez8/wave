@@ -133,6 +133,7 @@ import {
 import { magicOpeningStatus, type MagicOpeningStatus } from "@/playback/magicOpeningStatus";
 import { magicSession } from "@/playback/magicSessionStore";
 import { MagicOpeningLine, magicLineHeight } from "./MagicOpeningLine";
+import { holdNoSong } from "@/overlay/heldSong";
 import { queueState } from "@/playback/Queue";
 import type { PlaybackState } from "@/playback/Player";
 import type { QueueTrack } from "@/playback/queueTracks";
@@ -456,8 +457,13 @@ const rowActions = (strings: Catalogue) => {
 
 /** What a Queue row's keyed handlers act on: the entries on screen. */
 type QueueRowActions = {
+  /** A finger came down on the row, or on its X. */
+  readonly onTouched: (key: string) => void;
   readonly onPress: (key: string) => void;
   readonly onLongPress: (key: string) => void;
+  /** The X. */
+  readonly onRemove: (key: string) => void;
+  /** A screen reader's action. */
   readonly onAction: (key: string, name: string) => void;
 };
 
@@ -540,7 +546,8 @@ const UpNextRow = memo(function UpNextRow({
           size={grid.upNextCell}
           tone="secondary"
           label={strings.playbackText.removeValueFromUpNext(title)}
-          onPress={() => actions.onAction(key, "remove")}
+          onTouchStart={() => actions.onTouched(key)}
+          onPress={() => actions.onRemove(key)}
         />
         <GestureDetector gesture={pan}>
           <View
@@ -560,6 +567,7 @@ const UpNextRow = memo(function UpNextRow({
     <SeatedRow seat={seat} style={[{ height: drag.rowHeight, opacity: lifted ? 0 : 1 }, style]}>
       <SongRow
         {...shown}
+        onTouched={actions.onTouched}
         onPress={actions.onPress}
         onLongPress={actions.onLongPress}
         // Either list selecting: no X, no grip, no screen-reader moves.
@@ -609,6 +617,7 @@ const HistoryRow = memo(function HistoryRow({
   return (
     <SongRow
       {...shown}
+      onTouched={actions.onTouched}
       onPress={actions.onPress}
       onLongPress={actions.onLongPress}
       // Either list selecting: no screen-reader moves.
@@ -1205,7 +1214,9 @@ const UpNextRows = memo(function UpNextRows({
   useLayoutEffect(() => {
     onScreen.current = { entries, history, shown, listSelection, historySelection };
   });
-  const { actions, pressRow } = useMemo(() => {
+  /** The row the first finger down came on, null for none it could read; null with no finger down. */
+  const touched = useRef<{ readonly key: string | null } | null>(null);
+  const { actions, pressRow, openMenu } = useMemo(() => {
     const trackOf = (key: string) =>
       queueState.get().entries.find((entry) => entry.key === key)?.trackId ??
       onScreen.current.shown.entries.find((entry) => entry.key === key)?.trackId;
@@ -1242,14 +1253,28 @@ const UpNextRows = memo(function UpNextRows({
       const row = listOf(key);
       if (row?.list.selecting === true) row.list.toggle(row.entry);
     };
+    // A press is for the row the finger came down on: its view may show another song by now. With
+    // no finger down it is a screen reader's, which names its row.
+    const pressed = (key: string) => (touched.current === null ? key : touched.current.key);
     const actions: QueueRowActions = {
-      onPress: (key) => {
-        // The touch began before the picture stood: this row may have taken another song since.
-        if (!hold.covers()) pressRow(key);
+      onTouched: (key) => {
+        // Over a picture the eye reads another row there: the finger is on none.
+        touched.current ??= { key: hold.covers() ? null : key };
       },
-      onLongPress: openMenu,
+      onPress: (key) => {
+        const on = pressed(key);
+        if (on !== null) pressRow(on);
+      },
+      onLongPress: (key) => {
+        const on = pressed(key);
+        if (on !== key) holdNoSong();
+        if (on !== null) openMenu(on);
+      },
+      onRemove: (key) => {
+        const on = pressed(key);
+        if (on !== null && !anySelecting()) void removeQueueEntries([on]);
+      },
       onAction: (key, name) => {
-        if (hold.covers()) return;
         const index = onScreen.current.entries.findIndex((entry) => entry.key === key);
         if (name === "longpress") openMenu(key);
         else if (anySelecting()) return;
@@ -1260,8 +1285,11 @@ const UpNextRows = memo(function UpNextRows({
           void moveQueueEntry(upNextMove(queueState.get(), key, index + 1));
       },
     };
-    return { actions, pressRow };
+    return { actions, pressRow, openMenu };
   }, [hold]);
+  const onNoFinger = useCallback(() => {
+    touched.current = null;
+  }, []);
   // A tap while the list is held acts on the row the eye read as the finger went down (#3358).
   const heldRow = useRef<{ key: string; part: ReturnType<typeof queueRowPart> } | null>(null);
   const onHeldTouch = useCallback(
@@ -1282,8 +1310,8 @@ const UpNextRows = memo(function UpNextRows({
     else if (row?.part === "row") pressRow(row.key);
   }, [pressRow]);
   const onHeldLongPress = useCallback(() => {
-    if (heldRow.current?.part === "row") actions.onLongPress(heldRow.current.key);
-  }, [actions]);
+    if (heldRow.current?.part === "row") openMenu(heldRow.current.key);
+  }, [openMenu]);
   const [model] = useState(createSongListModel);
 
   // The sticky bar's slice of the sheet's ground, placed where the bar sits.
@@ -1738,6 +1766,7 @@ const UpNextRows = memo(function UpNextRows({
         onTouch={onHeldTouch}
         onPress={onHeldPress}
         onLongPress={onHeldLongPress}
+        onNoFinger={onNoFinger}
       >
         <BarGroundContext value={barGround}>
           <AnimatedLegendList

@@ -67,10 +67,12 @@ export const makeQueueHold = <Row>() => {
     const since = began;
     stop();
     const covered = await picture.cover();
+    // Over meanwhile, by a Queue put away or a tap that brought no order.
+    if (since !== began) return;
     // One that stood already keeps its rows: the list may have others by now.
     if (!covered || half !== undefined) uncovered();
     if (covered) pictured ??= look();
-    if (covered && stood === 0 && since === began) stood = performance.now() - since;
+    if (covered && stood === 0) stood = performance.now() - since;
   };
   const release = () => {
     uncovered();
