@@ -61,6 +61,39 @@ describe("selection", () => {
     assert.equal(rows.allSelected(left), false);
   });
 
+  const hostile = {
+    [Symbol.toPrimitive]() {
+      throw new Error("unexpected key coercion");
+    },
+  };
+
+  for (const key of [Symbol("row"), hostile]) {
+    test(`row actions and checks preserve ${typeof key} identity without coercion`, () => {
+      const list = ["1", key, "3", key].map((key, at) => ({ key, at }));
+      const rows = selectableRows(
+        list,
+        (item) => item.key,
+        () => true,
+      );
+      const lookup = rows.rowLookup();
+      assert.equal(lookup(key), list[3]);
+      assert.deepEqual(rows.selected(selectionOf([key, "1"])), [list[0], list[1], list[3]]);
+    });
+  }
+
+  test("numeric rows ignore foreign probes without coercion", () => {
+    const rows = selectableRows(
+      ["1", 2, "3"],
+      (key): unknown => key,
+      () => true,
+    );
+    const lookup = rows.rowLookup();
+    for (const probe of [hostile, Symbol("row"), "2", 1]) {
+      assert.equal(lookup(probe), undefined);
+      assert.deepEqual(rows.selected(selectionOf([probe, 2])), [2]);
+    }
+  });
+
   test("verified row actions and sparse checks agree on exact keys and eligibility", () => {
     const rows = selectableRows(["0", "01", "3", "9"], same, (key) => key !== "3", ["7"]);
     const lookup = rows.rowLookup();

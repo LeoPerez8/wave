@@ -50,7 +50,7 @@ export const selectionWithin = <K>(selection: Selection<K>, keys: Iterable<K>): 
 const indexRows = <T, K>(list: readonly T[], keys: readonly K[]) => {
   let previous = -Infinity;
   for (const key of keys) {
-    const id = Number(key);
+    const id = typeof key === "string" || typeof key === "number" ? Number(key) : NaN;
     if (!(id > previous)) {
       const positions = new Map<K, number>();
       keys.forEach((key, index) => positions.set(key, index));
@@ -65,6 +65,7 @@ const indexRows = <T, K>(list: readonly T[], keys: readonly K[]) => {
     previous = id;
   }
   const uniquePosition = (key: K) => {
+    if (typeof key !== "string" && typeof key !== "number") return undefined;
     const id = Number(key);
     let low = 0;
     let high = keys.length;
