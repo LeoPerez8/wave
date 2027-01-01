@@ -114,14 +114,43 @@ test("equal revisions on separate databases never share playlist summaries", asy
 
 test("an edit between opening and finishing cannot put old totals under the new revision", async () => {
   const { db, id, read } = await fixture(10);
+  const expected = selectPlaylist(db, id);
   const opening = await read((d) => readPlaylistOpening(d, id));
   const worked = await finishReplaySteps(playlistOpeningSteps(opening), zero);
-  db.run(sql`UPDATE playlist_items SET yt_song = ${song(50)}`);
-  await read((d) => finishPlaylistOpening(d, worked.value));
+  db.run(
+    sql`UPDATE playlist_items SET yt_song = ${song(50).replace("cover", "changed")}, added_at = 55`,
+  );
+  assert.deepEqual(await read((d) => finishPlaylistOpening(d, worked.value)), expected);
   assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
 });
 
-test("a mixed Library opening transfers each item once and only the tracks separately", async () => {
+test("overlapping edits, Library changes and deletion preserve each opening's snapshot", async () => {
+  for (const scope of ["library", "files"] as const) {
+    const { db, id, read, open } = await fixture(10);
+    const trackId = addTrack(db, { title: "Local", durationMs: 20, artworkHash: "old" });
+    db.insert(schema.playlistItems)
+      .values({ playlistId: id, trackId, orderKey: "a1", addedAt: 22, changedAt: 1 })
+      .run();
+    for (const change of [
+      sql`UPDATE tracks SET duration_ms = 77, title = 'New'`,
+      sql`UPDATE playlists SET name = 'Renamed', image_path = '/new'`,
+      sql`UPDATE playlist_items SET deleted = 1 WHERE track_id IS NOT NULL`,
+      sql`UPDATE playlists SET deleted = 1`,
+    ]) {
+      const before = selectPlaylist(db, id, scope);
+      const opening = await read((d) => readPlaylistOpening(d, id, scope));
+      db.run(change);
+      const after = selectPlaylist(db, id, scope);
+      assert.deepEqual(await open(id, scope), after);
+      const worked = await finishReplaySteps(playlistOpeningSteps(opening), zero);
+      assert.deepEqual(await read((d) => finishPlaylistOpening(d, worked.value)), before);
+      assert.deepEqual(await open(id, scope), after);
+      assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
+    }
+  }
+});
+
+test("a mixed Library opening with a known summary transfers each item once and only the tracks separately", async () => {
   const { db, id, open } = await fixture(10);
   const trackId = addTrack(db, {
     title: "Local",
@@ -137,6 +166,7 @@ test("a mixed Library opening transfers each item once and only the tracks separ
   db.insert(schema.playlistItems)
     .values({ playlistId: id, trackId, orderKey: "a1", addedAt: 2, changedAt: 3, addedBy: "user" })
     .run();
+  selectPlaylists(db);
   const { queries } = traceQueries(db, () => readPlaylistOpening(db, id));
   assert.equal(
     queries.reduce((n, q) => n + q.rows, 0),
@@ -325,7 +355,13 @@ test("4,096 mixed entries yield during track mapping and decoding, with no extra
   });
   try {
     resetPlaylistWork();
-    const { value } = await replayRead(connection, (d) => readPlaylistOpening(d, id), clock);
+    const cold = await traceQueriesAsync(db, () =>
+      replayRead(connection, (d) => readPlaylistOpening(d, id), clock),
+    );
+    const { value } = cold.result;
+    // Even a long run of identical covers needs only a bounded sample and four tiles.
+    const rows = cold.queries.reduce((n, q) => n + q.rows, 0);
+    assert.ok(rows <= 1 + 4096 + 2048 + 16 + 4, `transferred ${rows} rows`);
     assert.ok(yields >= 2047);
     yields = 0;
     const worked = await finishReplaySteps(playlistOpeningSteps(value), clock);
