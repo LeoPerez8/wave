@@ -487,8 +487,9 @@ const playEntry = (
   entry: PlaylistPageEntry,
   context: QueueContext,
 ): void => {
+  if (entry.source === "unavailable") return explainUnavailable(entry.song);
   const own = keptRows(order);
-  if (own !== undefined && entry.source !== "unavailable") {
+  if (own !== undefined) {
     const { startIndex, contextItems } = playlistQueueStart(own, entry);
     void playPlaylist(order, startIndex, context, { contextItems }).then(showPlayNotice);
     return;

@@ -214,7 +214,7 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
       "@/catalog/QuietState": stubModule("export const QuietState=()=>null"),
       "@/catalog/Skeletons": stubModule("export const TrackSkeletons=()=>null"),
       "./UnavailableEntry": stubModule(
-        "export const explainUnavailable=()=>null,openUnavailableEntryActions=()=>null",
+        "export const explainUnavailable=song=>globalThis.playlistRenderTest.explanations.push(song),openUnavailableEntryActions=()=>null",
       ),
       "./FindInPlaylist": stubModule(
         `import {createElement, Fragment} from ${JSON.stringify(import.meta.resolve("react"))}; export const FindFrame="frame",FIND_FIELD_HEIGHT=64,FindHead=props=>createElement(Fragment,null,props.lead,props.header),entryText=()=>null,useFindInList=shown=>globalThis.playlistRenderTest.filter ? {shown:shown.slice(1),found:[1]} : ({shown,found:null}),useFindInLegendList=(_,shown)=>useFindInList(shown)`,
@@ -408,6 +408,8 @@ const menus = (
   globalThis as unknown as {
     playlistRenderTest: {
       withMenus?: boolean;
+      explanations?: unknown[];
+      play?: unknown;
       menu: (key: string) => void;
       press: (key: string) => void;
       select?: () => void;
@@ -425,6 +427,37 @@ const openSelect = async (key: string) => {
     await act(async () => select());
   };
 };
+
+test("a saved tap explains the current unavailable song once without scanning the playlist", async () => {
+  menus.withMenus = true;
+  menus.explanations = [];
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    const { press } = menus;
+    const song = { title: "Missing", reason: "notFound" };
+    const rows = Array.from({ length: 10000 }, (_, i) =>
+      i === 0 ? { itemId: 1, source: "unavailable", song } : streamed({ itemId: i + 1 }),
+    ) as unknown as Entries;
+    let reads = 0;
+    const entries = new Proxy(rows, {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads++;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    await page.update({ entries });
+    reads = 0;
+    delete menus.play;
+    await act(() => press("1"));
+    assert.deepEqual(menus.explanations, [song]);
+    assert.equal(menus.play, undefined);
+    assert.equal(reads, 0);
+  } finally {
+    delete menus.explanations;
+    delete menus.withMenus;
+    await page.close();
+  }
+});
 
 test("Select from an open song menu follows the refreshed occurrence in the full playlist", async () => {
   menus.withMenus = true;
