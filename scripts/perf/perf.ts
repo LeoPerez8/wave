@@ -76,6 +76,7 @@ import {
 import { compareArms, formatComparisonTable, idleLine, notIdleSteps, type ArmStep } from "./ab.ts";
 import { restoreData, runRounds, snapshotData, type Arm } from "./abRun.ts";
 import { emulatorPid, hostLoad, readProcessTimes } from "./hostLoad.ts";
+import { requireEmulatorTurn } from "./emulatorQueue.ts";
 import { measurementKey, queued } from "./measureQueue.ts";
 import { adbDevice, installApk, listDevices } from "./adb.ts";
 import {
@@ -235,6 +236,7 @@ const pickDevice = async (): Promise<Device> => {
     return fail(
       `${serial} isn't ready (adb devices says: ${devices.find((d) => d.serial === serial)?.state ?? "absent"}).`,
     );
+  if (serial.startsWith("emulator-")) requireEmulatorTurn(serial, name === "ab");
   return adbDevice(serial);
 };
 

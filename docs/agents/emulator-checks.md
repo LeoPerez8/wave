@@ -62,14 +62,29 @@ the base first.
 
 ## Device
 
-For manual checks on the emulator, use `wave-run-903` on host `local`, through the T3 device tools:
-`device_list`, `device_open`, then the `agent-device` command it returns. Use `adb` only for
-installs, logs and pushing files. `device_list` showed one emulator while two ran (14 December),
-so the perf runner never goes through the device tools: it drives its instance by serial over adb.
+All lanes use one FIFO queue in the Windows user's home directory. Reserve only when ready
+to test. Run the following commands in the same T3 thread (outside T3 use a unique, stable
+`WAVE_SESSION` if there is no Codex thread ID). One operator per thread.
 
-When the check ends, call `device_close`, then shut down the emulator you booted:
-`adb -s <serial> emu kill`. It's done when `adb devices` no longer lists that serial. One that was
-already running when you came belongs to another session, so leave it on.
+1. Run `node scripts/perf/emulatorQueue.ts take` for normal checks, or replace `take` with
+   `scratch` for a disposable test. Wait for `ready`. Use `status` to see the line. A cancelled
+   waiter expires in 30 seconds. Run `renew` before each new batch and at least every 10 minutes
+   during long jobs. Stop on loss of ownership. An abandoned turn expires after 30 minutes.
+2. Use `device_list` on host `local`. Reuse only the handed-off `wave-marquee`. If another
+   session is active, wait for its owner. Never start a second instance or take over a session.
+   For shared checks use `device_open` and its bound `agent-device` command. Keep login and files.
+   Check the installed APK against the requested artifact by hash and only update a different
+   build with `adb -s <serial> install -r <apk>`. Stop on signature or downgrade errors.
+3. For scratch, start only with the persistent instance off and permission to use the runner.
+   Use `node scripts/perf/emulator.ts --port 5560` (read-only, no snapshot writes). For larger
+   libraries use `node scripts/perf/seed.ts --serial emulator-5560 --scale 0.1 --songs 100 --albums 20 --artists 10`
+   or size the fixture to the check. Seed replaces app data, including login, in this disposable
+   instance. Never use it for a test requiring the signed-in account. Never change synced data.
+4. Even after failure run `node scripts/perf/emulatorQueue.ts finish` while still holding the turn.
+   On `handoff`, close your T3 session with `shutdown:false` so the next shared check reuses the boot.
+   On `shutdown`, close your own emulator with `shutdown:true` and verify it stopped. Never close
+   another session. Then run `node scripts/perf/emulatorQueue.ts release`. If you never opened a
+   device, just release. If closing fails, report the blocker and keep other agents off the device.
 
 ### Player touch regression (#2228)
 
@@ -367,12 +382,8 @@ kind of its own, or on nothing: `docs/spec/app-log.md`). The allowance is
 run stays the evidence for the 50 ms goal. A `Not measured:` line means a step's target wasn't on
 screen, so the taps after it in that iteration weren't played; check the fixture names.
 
-Each agent boots its own emulator instance and measures only on it; never share one with another
-session. A second session's install on the same instance replaced the build being measured and
-lost a run's results (#1570). Boot a read-only instance of the AVD on a port no other session
-uses (`emulator -avd <name> -read-only -no-window -no-audio -port <port>`, serial
-`emulator-<port>`; for a profile, `emulator.ts [--profile weak] --port <port>`). It shares the AVD's
-installed Wave and Library and writes nothing back. Shut it down when done.
+Use the Device queue above for the whole run, including setup and teardown. A second install
+during measurement invalidates the results (#1570). A/B and seeded tests use the scratch turn.
 
 ## Orbits after a cold start (#3367)
 

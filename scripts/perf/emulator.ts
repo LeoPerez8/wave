@@ -17,6 +17,7 @@
 // instance's qemu process in the Windows mixer (mute-emulators.ps1) so the PC plays nothing. It
 // exits 1 when the mute didn't take. --no-audio boots without an audio device and mutes nothing,
 // for runs that play no song (`perf.ts ab`).
+import { queue } from "./emulatorQueue.ts";
 import { execFileSync, spawn } from "node:child_process";
 import { cpus } from "node:os";
 import { join } from "node:path";
@@ -235,6 +236,10 @@ const main = async (): Promise<void> => {
       windowsHide: true,
     }).trim();
   const audio = !values["no-audio"];
+  if (values.avd !== "wave-marquee" || queue("renew") !== "scratch")
+    throw new Error("Reserve wave-marquee with emulatorQueue.ts scratch first");
+  if (powershell("(Get-Process -Name 'qemu-system-*' -ErrorAction SilentlyContinue).Id; exit 0"))
+    throw new Error("An emulator is already running. Wait for shutdown before booting");
   powershell(hiddenStartCommand(emulator, emulatorArgs(values.avd, port, profile, { audio })));
   console.log(`Booting ${describeProfile(values.avd, profile)} as ${serial}`);
   const adb = (...args: string[]): string => {
@@ -266,6 +271,7 @@ const main = async (): Promise<void> => {
   }
   if (pinned === null) throw new Error(`No emulator process for port ${port} after 2 minutes`);
 
+  queue("boot", undefined, undefined, Date.now(), serial + "/" + pinned);
   let booted = false;
   for (let tries = 0; tries < 300 && !booted; tries += 1) {
     booted = adb("shell", "getprop", "sys.boot_completed") === "1";
