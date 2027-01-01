@@ -52,6 +52,7 @@ export function useListSelection<T>({
   keyOf,
   target,
   lookup,
+  reconcile,
   allKeepsHidden = false,
   place = "screen",
   selectAll = true,
@@ -63,6 +64,8 @@ export function useListSelection<T>({
   keyOf: (item: T) => string;
   target: (selected: readonly T[]) => ActionItems | null;
   lookup?: ((key: string) => T | undefined) | undefined;
+  /** Only a complete list can confirm that a checked occurrence went away. */
+  reconcile?: SelectionSource<T>["reconcile"];
   /** True keeps the checked items `lookup` finds when Select All is used (Search). */
   allKeepsHidden?: boolean | undefined;
   place?: SelectionPlace | undefined;
@@ -76,7 +79,7 @@ export function useListSelection<T>({
 
   const source = useMemo<SelectionSource<T>>(() => {
     const rows = typeof items === "object" && "items" in items;
-    if (rows && lookup === undefined) return { ...items, keyOf, target, selectAll };
+    if (rows && lookup === undefined) return { ...items, keyOf, target, selectAll, reconcile };
     const shown = rows ? items.items : typeof items === "function" ? items : () => items;
     return {
       items:
@@ -88,7 +91,7 @@ export function useListSelection<T>({
       target,
       selectAll,
     };
-  }, [items, keyOf, target, lookup, allKeepsHidden, selectAll]);
+  }, [items, keyOf, target, lookup, allKeepsHidden, selectAll, reconcile]);
 
   useEffect(() => () => endSelectionOf(owner), [owner]);
 

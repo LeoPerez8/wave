@@ -395,6 +395,8 @@ export interface PlaylistSongs {
   readonly head: ReactElement | null;
   /** Its songs in the order shown; undefined until read. */
   readonly entries: readonly PlaylistPageEntry[] | undefined;
+  /** A summary or incomplete read cannot confirm removal of a checked entry. */
+  readonly provisional?: boolean;
   /** They're in the playlist's own order, which a drag changes; false while a sort shows. */
   readonly customOrder: boolean;
   /** The order chosen, by a key of its own; left out where there is only one. */
@@ -515,6 +517,7 @@ export function PlaylistItems({
   context,
   head,
   entries: items,
+  provisional,
   customOrder,
   releaseDates,
   sort,
@@ -580,6 +583,14 @@ export function PlaylistItems({
   const selectable = useMemo(() => selectableRows(order, entryKey, checkable), [order]);
   const listSelection = useListSelection({
     items: selectable,
+    reconcile:
+      playlistId !== null &&
+      items !== undefined &&
+      !provisional &&
+      skeletons === null &&
+      order === items
+        ? selectable.retain
+        : undefined,
     keyOf: entryKey,
     target: tracksOf,
   });

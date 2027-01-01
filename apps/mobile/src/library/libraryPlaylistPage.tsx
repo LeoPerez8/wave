@@ -352,6 +352,7 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
       ),
     // One known to be empty says so at once.
     entries: items ?? (playlist?.trackCount === 0 ? NO_ENTRIES : undefined),
+    provisional: items === undefined || rawDetail?.incomplete === true,
     customOrder: sort.key === "custom",
     sort: `${sort.key}:${sort.descending}`,
     releaseDates,

@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { playlistItems } from "@wave/client/db/schema";
 import { sql } from "drizzle-orm";
 
 import { loadLibraryStore, loadWorktreeModule } from "../../../bench/fastAgain/store.ts";
@@ -38,6 +39,25 @@ const appLog = async () => {
   const flush = module.connectLibraryReadLog({ route: () => "/test", write: (l) => lines.push(l) });
   return { lines, flush };
 };
+
+test("a live entry with an unreadable song makes the playlist incomplete until removed", async () => {
+  const fixture = await createFastAgainFixture();
+  try {
+    const { db, playlistId } = fixture;
+    const store = await loadLibraryStore(root, db, { offThreadReads: true });
+    db.insert(playlistItems)
+      .values({ playlistId, ytSong: "{", orderKey: "z", addedAt: 0, changedAt: 0 })
+      .run();
+    const read = () => Effect.runPromise(store.getPlaylist(playlistId));
+    assert.equal((await read())?.incomplete, true);
+    db.run(
+      sql`UPDATE playlist_items SET deleted = 1 WHERE playlist_id = ${playlistId} AND yt_song = '{'`,
+    );
+    assert.equal((await read())?.incomplete, undefined);
+  } finally {
+    fixture.close();
+  }
+});
 
 test("every read gives what the synchronous store gives, without a statement on the main connection", async () => {
   const fixture = await createFastAgainFixture();

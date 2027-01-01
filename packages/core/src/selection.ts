@@ -57,12 +57,20 @@ export const selectableRows = <T, K>(
   let eligible: readonly T[] | undefined;
   // Share the first pass between header and bar only while its selection lives.
   let first: WeakMap<Selection<K>, readonly T[]> | undefined;
-  const items = (selection?: Selection<K>): readonly T[] => {
+  const items = (selection?: Selection<K>, missing?: Set<K>): readonly T[] => {
     if (eligible === undefined) {
       const checked: T[] = [];
       eligible = list.filter((item) => {
-        if (!checkable(item)) return false;
-        if (selection?.keys.has(keyOf(item))) checked.push(item);
+        if (!checkable(item)) {
+          // An unavailable occurrence still exists.
+          if (missing) missing.delete(keyOf(item));
+          return false;
+        }
+        if (selection) {
+          const key = keyOf(item);
+          missing?.delete(key);
+          if (selection.keys.has(key)) checked.push(item);
+        }
         return true;
       });
       if (selection !== undefined) first = new WeakMap([[selection, checked]]);
@@ -71,6 +79,16 @@ export const selectableRows = <T, K>(
   };
   return {
     items: () => items(),
+    /** Only for a complete replacement order. Share its first read with the header and bar. */
+    retain: (selection: Selection<K>) => {
+      if (eligible !== undefined) return selectionWithin(selection, list.map(keyOf));
+      const missing = new Set(selection.keys);
+      items(selection, missing);
+      if (missing.size === 0) return selection;
+      const left = selectionOf([...selection.keys].filter((key) => !missing.has(key)));
+      first?.set(left, first.get(selection)!);
+      return left;
+    },
     allSelected: (selection: Selection<K>) => {
       const rows = items(selection);
       const checked = first?.get(selection);

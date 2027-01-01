@@ -34,12 +34,12 @@ import {
   type ArtistRow,
   type FavoriteRow,
   type GenreRow,
-  type PlaylistDetail,
   type PlaylistEntryRow,
   type PlaylistRow,
   type ScanRootSummary,
   type SongRow,
 } from "@wave/client";
+import type { PlaylistRead as PlaylistDetail } from "./playlistStore";
 import { knownPlaylists, listPlaylistsRemembered } from "./playlists";
 import { readsAhead } from "./readAhead";
 import { appRuntime } from "./runtime";

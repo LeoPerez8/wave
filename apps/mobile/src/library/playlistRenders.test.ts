@@ -301,6 +301,27 @@ const streamed = (place: object) => ({ source: "stream", song: { videoId: "same"
 const kept = [{ itemId: 1 }, { itemId: 2 }].map(streamed) as unknown as Entries;
 const listed = [{ key: "a" }, { key: "b" }].map(streamed) as unknown as Entries;
 
+test("only a complete playlist order can retire a checked occurrence", async () => {
+  const shared = (
+    globalThis as unknown as {
+      playlistRenderTest: { source: { reconcile?: unknown } };
+    }
+  ).playlistRenderTest;
+  for (const more of [
+    { entries: undefined },
+    { entries: [], provisional: true },
+    { entries: kept, skeletons: "rest" as const },
+    { entries: listed, playlistId: null },
+  ]) {
+    await listOf(playlistAbilities("owned"), more);
+    assert.equal(shared.source.reconcile, undefined);
+  }
+  for (const entries of [kept, []]) {
+    await listOf(playlistAbilities("collaborative"), { entries });
+    assert.equal(typeof shared.source.reconcile, "function");
+  }
+});
+
 test("opening, tapping, selecting and reordering use the same entries as 581caa027", async () => {
   type Entry = Entries[number];
   const shared = (
