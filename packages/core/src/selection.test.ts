@@ -8,6 +8,8 @@ import { describe, test } from "node:test";
 import {
   allSelected,
   clearSelection,
+  dragSelectTo,
+  startDragSelect,
   selectAll,
   selectableRows,
   isSelected,
@@ -57,6 +59,48 @@ describe("selection", () => {
     assert.deepEqual([...left.keys], ["c", "hidden", "a"]);
     assert.deepEqual(rows.selected(left), ["a1", "a2", "c", "a4"]);
     assert.equal(rows.allSelected(left), false);
+  });
+
+  test("verified row actions and sparse checks agree on exact keys and eligibility", () => {
+    const rows = selectableRows(["0", "01", "3", "9"], same, (key) => key !== "3", ["7"]);
+    const lookup = rows.rowLookup();
+    assert.equal(lookup("0"), "0");
+    assert.equal(lookup("1"), undefined);
+    assert.equal(lookup("3"), "3");
+    assert.deepEqual(rows.selected(selectionOf(["9", "0"])), ["0", "9"]);
+    assert.deepEqual(rows.selected(selectionOf(["1", "3"])), []);
+    const kept = rows.retain(selectionOf(["7", "01", "3"]));
+    assert.deepEqual([...kept.keys], ["7", "01"]);
+    assert.deepEqual(rows.selected(kept), ["01"]);
+    assert.deepEqual(rows.selected(selectionOf(["7", "0"])), ["0"]);
+  });
+
+  test("a final move, numeric tie or collision keeps all copies but actions use the last", () => {
+    for (const last of ["2", "04", "1"]) {
+      const list = ["1", "3", "4", last].map((key, at) => ({ key, at }));
+      const rows = selectableRows(
+        list,
+        (item) => item.key,
+        () => true,
+      );
+      const lookup = rows.rowLookup();
+      assert.equal(lookup(last), list[3]);
+      const checks = selectionOf([last, "1"]);
+      assert.equal(rows.allSelected(checks), false);
+      assert.deepEqual(rows.selected(checks), [list[0], list[3]]);
+    }
+  });
+
+  test("reversing a drag to a single check never enumerates its lazy keys", () => {
+    const rows = selectableRows(["0", "1", "2", "3"], same, () => true);
+    rows.rowLookup();
+    const start = startDragSelect(NO_SELECTION, rows.reorderKeys(), 1)!;
+    const across = dragSelectTo(start.drag, 3);
+    const back = dragSelectTo(across.drag, 1).drag.selection;
+    Object.defineProperty(back.keys, Symbol.iterator, {
+      value: () => assert.fail("materialized drag keys"),
+    });
+    assert.deepEqual(rows.selected(back), ["1"]);
   });
 
   test("dragging almost to All reuses the header's eligibility checks on lift", () => {

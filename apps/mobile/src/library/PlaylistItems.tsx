@@ -163,37 +163,6 @@ const entryKey = (item: PlaylistPageEntry): string => {
   return itemId === undefined ? item.key : String(itemId);
 };
 const itemKey = (item: Item): string => ("kind" in item ? item.kind : entryKey(item));
-// A playlist in insertion order already has a searchable index in its drag keys.
-// Verify the whole order once. A move or a sort can put any occurrence out of order.
-const occurrenceLookup = (order: readonly PlaylistPageEntry[], keys: readonly string[]) => {
-  let previous = -Infinity;
-  for (const key of keys) {
-    const id = Number(key);
-    if (!(id > previous)) {
-      const positions = new Map<string, number>();
-      keys.forEach((key, index) => positions.set(key, index));
-      return (key: string) => {
-        const index = positions.get(key);
-        return index === undefined ? undefined : order[index];
-      };
-    }
-    previous = id;
-  }
-  return (key: string) => {
-    const id = Number(key);
-    let low = 0;
-    let high = keys.length;
-    while (low < high) {
-      const mid = Math.floor((low + high) / 2);
-      const candidate = keys[mid]!;
-      if (candidate === key) return order[mid];
-      if (Number(candidate) < id) low = mid + 1;
-      else high = mid;
-    }
-    return undefined;
-  };
-};
-
 const slotType = (item: Item): string => ("kind" in item ? item.kind : "entry");
 /** The empty note and the recommendations size themselves. */
 const slotSize = (): undefined => undefined;
@@ -974,9 +943,8 @@ export function PlaylistItems({
   }, [items, shown, noSongs, found, order.length, recommending]);
   // Keep the index when selection hides suggestions. Find has its own subset.
   const occurrence = useMemo(
-    () =>
-      draggable && shown === order && order.length > 0 ? occurrenceLookup(order, keys) : undefined,
-    [draggable, shown, order, keys],
+    () => (draggable && shown === order && order.length > 0 ? selectable.rowLookup() : undefined),
+    [draggable, shown, order, selectable],
   );
   const rowLookup = useMemo(
     () =>

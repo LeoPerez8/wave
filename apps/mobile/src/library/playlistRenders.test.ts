@@ -10,6 +10,9 @@ import {
 } from "react";
 import {
   catalogueOf,
+  startDragSelect,
+  dragSelectTo,
+  endDragSelect,
   playlistAbilities,
   releaseAnswerKey,
   type PlaylistAbilities,
@@ -188,7 +191,9 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
       ),
       "@/playback/rowSwipe": stubModule("export const runTrackSwipe=()=>null"),
       "@/overlay/back": stubModule("export const addScreenBackHandler=()=>()=>{}"),
-      "@/selection/useDragSelect": stubModule("export const useDragSelect=()=>({})"),
+      "@/selection/useDragSelect": stubModule(
+        "export const useDragSelect=({selection})=>selection",
+      ),
       "@/settings/ytMusic": stubModule(
         "export const useYtMusicEnabled=()=>globalThis.playlistRenderTest.suggest,ytMusicEnabled=()=>false",
       ),
@@ -318,7 +323,7 @@ interface ListProps {
   readonly decorateRow: (row: ReactElement, item: unknown, index: number) => ReactNode;
   readonly rowActions: (item: unknown, index: number) => readonly { readonly name: string }[];
   readonly onSongRemove?: unknown;
-  readonly dragSelect?: unknown;
+  readonly dragSelect?: Pick<import("../selection/useListSelection").ListSelection<unknown>, "set">;
   readonly lifted: { readonly key: string; readonly decorated: Record<string, unknown> } | null;
   readonly ListHeaderComponent: ReactElement<{ readonly children: ReactNode }>;
   readonly ListFooterComponent: ReactElement<{
@@ -646,6 +651,127 @@ test("a partial community playlist keeps checks until the same copy returns", as
     assert.equal(page.list.selection.isChecked(listed[1]), false);
   } finally {
     await page.close();
+  }
+});
+
+// Observe the full-order key array separately from reads of playlist entries.
+const measuredOrder = (rows: Entries) => {
+  const work = { reads: 0, visits: 0, builds: 0 };
+  const entries = new Proxy(rows, {
+    get(target, key, receiver) {
+      if (typeof key === "string" && /^\d+$/.test(key)) work.reads++;
+      if (key === "map") {
+        return (...args: Parameters<Entries["map"]>) => {
+          const mapped = Reflect.apply(target.map, receiver, args);
+          if (typeof mapped[0] !== "string") return mapped;
+          work.builds++;
+          return new Proxy(mapped, {
+            get(keys, at, self) {
+              if (typeof at === "string" && /^\d+$/.test(at)) work.visits++;
+              return Reflect.get(keys, at, self);
+            },
+          });
+        };
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  return { entries, work };
+};
+
+test("Find defers verification until the full order and reuses it across suggestions", async () => {
+  const { entries, work } = measuredOrder(kept);
+  const shared = (globalThis as unknown as { playlistRenderTest: { filter?: boolean } })
+    .playlistRenderTest;
+  shared.filter = true;
+  menus.suggest = true;
+  const page = await mountPlaylist({ entries });
+  try {
+    assert.equal(work.visits, 0);
+    await page.update({});
+    assert.equal(work.visits, entries.length);
+    await act(() => page.list.selection.start(kept[0]));
+    assert.deepEqual(page.ids, [1]);
+    const visits = work.visits;
+    await page.update({}, true);
+    assert.deepEqual(page.ids, [1]);
+    await page.update({});
+    assert.equal(work.visits, visits);
+    assert.equal(work.builds, 1);
+  } finally {
+    delete menus.suggest;
+    await page.close();
+  }
+});
+
+test("playlist work for two checks in reverse order stays logarithmic", async () => {
+  for (const size of [30, 10000]) {
+    const rows = Array.from({ length: size }, (_, itemId) =>
+      streamed({ itemId, source: itemId % 4 === 1 ? "unavailable" : "stream" }),
+    ) as unknown as Entries;
+    const { entries, work } = measuredOrder(rows);
+    const page = await mountPlaylist({ entries });
+    try {
+      const open = { ...work };
+      await act(() => page.list.selection.start(rows[size - 2]));
+      assert.deepEqual(page.ids, [size - 2]);
+      const first = { ...work };
+      await act(() => page.list.selection.toggle(rows[0]));
+      assert.deepEqual(page.ids, [0, size - 2]);
+      const second = { ...work };
+      const set = page.list.dragSelect!.set;
+      const keys = rows.map((row) => String(row.itemId));
+      let drag = startDragSelect(
+        selection.currentSelection(),
+        keys,
+        2,
+        (key) => Number(key) % 4 !== 1,
+      )!.drag;
+      await act(selection.dragSelectBegan);
+      for (const end of [size - 4, 2, size - 4]) {
+        drag = dragSelectTo(drag, end).drag;
+        await act(() => set(drag.selection));
+        assert.deepEqual(page.ids, [0, size - 2]);
+      }
+      const dense = { ...work };
+      await act(() => set(endDragSelect(drag), true));
+      const lift = { ...work };
+      const eligible = rows.filter((row) => row.source !== "unavailable").map((row) => row.itemId);
+      assert.deepEqual(
+        page.ids,
+        eligible.filter((id) => id !== size - 3 && id !== size - 1),
+      );
+      selection.touchBegan();
+      await act(() => page.list.selection.toggle(rows[size - 1]));
+      const next = { ...work };
+      assert.deepEqual(
+        page.ids,
+        eligible.filter((id) => id !== size - 3),
+      );
+      await act(selection.selectAllInList);
+      assert.deepEqual(page.ids, eligible);
+      assert.equal(page.summary?.all, true);
+      const all = { ...work };
+      const refresh = measuredOrder([...rows]);
+      await page.update({ entries: refresh.entries });
+      assert.deepEqual(page.ids, eligible);
+      assert.equal(all.visits, next.visits);
+      assert.ok(all.reads - next.reads <= 2);
+      assert.ok(first.reads - open.reads <= 5);
+      assert.ok(second.reads - first.reads <= 4);
+      assert.deepEqual(open, { reads: size + 1, visits: size, builds: 1 });
+      assert.equal(dense.visits, second.visits);
+      assert.ok(dense.reads - second.reads <= size);
+      assert.ok(lift.visits - dense.visits <= 1);
+      assert.equal(next.visits, lift.visits);
+      assert.equal(refresh.work.builds, 1);
+      const probes = Math.ceil(Math.log2(size + 1));
+      assert.ok(first.visits - open.visits <= probes);
+      assert.ok(second.visits - first.visits <= 2 * probes);
+      assert.equal(work.builds, 1);
+    } finally {
+      await page.close();
+    }
   }
 });
 
