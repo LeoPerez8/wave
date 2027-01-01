@@ -117,7 +117,7 @@ test("selection's chrome leaves with what was last checked, and comes back from 
     assert.equal(timedAnimations(), 0, "what the screen first draws is simply there");
     act(start);
     assert.deepEqual(shown(tree), ["bar", "player"]);
-    act(() => store.toggleInSelection("b"));
+    act(() => store.toggleInSelection(songs, "b"));
     act(travelEnds);
     assert.deepEqual(shown(tree), ["bar"]);
 
