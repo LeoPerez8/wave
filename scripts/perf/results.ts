@@ -77,7 +77,7 @@ export type MeasuredStep = StepRecord & {
   /** Only for --perfetto. A frame token without a display clock needs the trace's surface match. */
   readonly pendingFrames?: readonly {
     token: string;
-    window: string;
+    window: string | null;
     completedMs: number;
     deadlineMs: number | null;
   }[];

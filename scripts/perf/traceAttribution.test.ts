@@ -39,6 +39,29 @@ describe("SurfaceFlinger presentation clocks (#2246)", () => {
     const rows = correlateFrames([frame], presented, 1_000_000);
     assert.deepEqual(rows, [{ token: "123", completedMs: 55, deadlineMs: 50, atMs: 59 }]);
   });
+  it("requires an identified launcher window even with an exact token and a single layer", () => {
+    const alias = "dev.leoperez.wave/dev.leoperez.wave.LauncherIcon_teal_ember";
+    const csv = '123,"TX - ' + alias + '#413",60000000';
+    const pending = { ...frame, window: alias };
+    const popup = { ...frame, window: "dev.leoperez.wave/PopupWindow:1a2b" };
+    assert.deepEqual(correlateFrames([pending], csv, 5_000_000), [
+      { token: "123", completedMs: 55, deadlineMs: 50, atMs: 55 },
+    ]);
+    assert.deepEqual(correlateFrames([pending], csv, 5_000_001), []);
+    assert.deepEqual(correlateFrames([popup], csv, 0), []);
+    assert.deepEqual(correlateFrames([pending, popup], csv, 0), []);
+    assert.deepEqual(
+      correlateFrames([pending], csv + "\n" + csv.replace(alias, popup.window), 0),
+      [],
+    );
+    assert.deepEqual(correlateFrames([{ ...frame, window: null }], csv, 0), []);
+    const stale = "GPU HISTOGRAM: 0ms=0";
+    assert.deepEqual(
+      correlateFrames([{ ...frame, window: stale }], csv.replace(alias, stale), 0),
+      [],
+    );
+  });
+
   it("rejects ambiguous frames, other windows, missing tokens and displays before completion", () => {
     for (const csv of [
       presented + "\n" + presented,

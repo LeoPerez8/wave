@@ -11,6 +11,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { surfaceTitle } from "./device.ts";
 import type { MeasuredStep, Results } from "./results.ts";
 import { handlerPhases, KIND_OF } from "./armReport.ts";
 import { resolveAttempts, windowFromSteps } from "./interactionRuns.ts";
@@ -240,7 +241,7 @@ export const correlateFrames = (
       !match ||
       counts.get(token) !== 1 ||
       match.atMs < completedMs ||
-      match.layer !== window.replace(/\/android\.view\.ViewRootImpl@[^/]+$/, "")
+      match.layer !== surfaceTitle(window)
     )
       return [];
     return [{ token, completedMs, deadlineMs, atMs: match.atMs }];

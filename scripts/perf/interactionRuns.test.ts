@@ -206,15 +206,17 @@ test("a late content callback cannot take credit for an earlier draw", () => {
     displayFrames: frames,
     interactionMarks: [JSON.stringify(stamp)],
   };
-  const resolve = (contentMs: number) =>
+  const resolve = (contentMs: number, drawMs = stamp.drawMs) =>
     resolveAttempts(
       windowFromSteps("one", "tab", [
-        { ...step, interactionMarks: [JSON.stringify({ ...stamp, contentMs })] },
+        { ...step, interactionMarks: [JSON.stringify({ ...stamp, contentMs, drawMs })] },
       ]),
     );
   assert.deepEqual(resolve(21), [
     { id: "0:2", inputMs: 5, readyMs: 21, outcome: "presented", clock: "native", presentedMs: 30 },
   ]);
   assert.equal(assessInteractionsForTest(resolve(23)).measured, 0);
+  // Back in #3417 had ready content but no exact completion for its draw.
+  assert.equal(assessInteractionsForTest(resolve(21, 21.999999)).measured, 0);
   assert.equal(resolveAttempts(windowFromSteps("one", "tab", [{}]))[0]?.outcome, "missing");
 });
