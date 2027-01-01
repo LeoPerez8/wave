@@ -87,7 +87,7 @@ export const surfaceTitle = (window: string | null): string | null => {
 
 // Android 15 repeats the ViewRoot title in a Window: line before the per-window
 // statistics. Android 14 can put just the ViewRoot directly before PROFILEDATA.
-const profileWindow = (before: string): string | null => {
+export const profileWindow = (before: string): string | null => {
   let title: string | undefined;
   let root: string | undefined;
   const lines = before.trimEnd().split(/\r?\n/);

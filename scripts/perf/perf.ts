@@ -3,7 +3,7 @@
 //   node scripts/perf/perf.ts doctor [--serial <s>] [--dry-run]
 //   node scripts/perf/perf.ts run [--scenario all|<a,b>] [--variant idle|import|idle,import]
 //        [--label <l>] [--iterations <n>] [--commit <sha>] [--apk <file>] [--import-link <url>]
-//        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--compile <filter>] [--glass <probe>] [--perfetto] [--meta key=value]...
+//        [--artist <name>] [--playlist <name>] [--album <name>] [--yt-artist <name>] [--compile <filter>] [--glass <probe>] [--perfetto] [--frame-diagnostics] [--meta key=value]...
 //        [--launch-settle <ms>] [--playing] [--out <file>] [--serial <s>] [--dry-run]
 //        (--playing: each scenario starts by playing the saved queue, e.g. the seed's, #1559)
 //        [--wait-idle] [--read-only] [--locale en|pt-BR] [--song <name>] [--home-card <label>] [--library-row <label>]
@@ -159,6 +159,8 @@ const { values, positionals } = parseArgs({
     "yt-artist": { type: "string" },
     compile: { type: "string" },
     glass: { type: "string" },
+    // Isolated diagnostic runs only. Writes <out>.frames.jsonl alongside the normal results.
+    "frame-diagnostics": { type: "boolean", default: false },
     perfetto: { type: "boolean", default: false },
     meta: { type: "string", multiple: true, default: [] },
     out: { type: "string" },
@@ -649,6 +651,7 @@ const commands: Record<string, () => Promise<{ out: string; report: string } | v
         variants,
         apkFile,
         glass,
+        frameDiagnostics: values["frame-diagnostics"],
         perfetto: values.perfetto
           ? {
               dir: join(root, "perf-results", "traces"),
