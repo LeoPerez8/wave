@@ -12,6 +12,7 @@ import {
   finishReplaySteps,
   readConnections,
   replayRead,
+  sharedReplays,
   yieldReplaysWith,
 } from "./offThreadReads.ts";
 import {
@@ -38,8 +39,9 @@ import * as schema from "./schema.ts";
 const zero = () => 0;
 const reader = (db: TestDatabase) => {
   const connection = readConnections(async () => asyncReadClient(db));
+  const replay = sharedReplays(connection, zero);
   const read = async <A>(run: (d: Parameters<typeof selectPlaylist>[0]) => A) =>
-    (await replayRead(connection, run, zero)).value;
+    (await replay(run)).value;
   return {
     read,
     async open(id: number, scope: "library" | "files" = "library") {
@@ -74,6 +76,25 @@ const fixture = async (ms: number) => {
     .run();
   return { db, id, ...reader(db) };
 };
+
+test("shared replays reuse detail decodes and summaries across opens in each pool", async () => {
+  const a = await fixture(10);
+  const b = await fixture(20);
+  resetPlaylistWork();
+  for (const [reader, ms] of [
+    [a, 10],
+    [b, 20],
+    [a, 10],
+    [b, 20],
+  ] as const) {
+    const { open, read, id } = reader;
+    assert.equal((await open(id))?.playlist.durationMs, ms);
+    assert.equal((await read(selectPlaylists))[0]?.durationMs, ms);
+    assert.equal((await read((d) => selectPlaylistsById(d, [id]))).get(id)?.durationMs, ms);
+  }
+  assert.equal(playlistWork().decoded.get(a.id), 2);
+  assert.equal(playlistWork().summarized.get(a.id), 2);
+});
 
 test("equal revisions on separate databases never share playlist summaries", async () => {
   const a = await fixture(10);
@@ -177,6 +198,16 @@ const pending = writePlaylistEntrySong({ source: "unsearched", song: listed });
 const unavailable = writePlaylistEntrySong({
   source: "unavailable",
   song: { ...listed, reason: "localFile" },
+});
+
+test("a cold opening leaves non-text stored songs to SQL for stream totals", async () => {
+  const { db, id, open, read } = await fixture(21);
+  db.run(sql`UPDATE playlist_items SET yt_song = x'ff'`);
+  assert.deepEqual(await open(id), selectPlaylist(db, id));
+  assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
+  db.run(sql`UPDATE playlist_items SET yt_song = CAST(${song(42)} AS BLOB)`);
+  assert.deepEqual(await open(id), selectPlaylist(db, id));
+  assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
 });
 
 test("both scopes follow the reference for conflicting, missing, malformed and removed entries", async () => {
