@@ -44,6 +44,49 @@ export const selectionWithin = <K>(selection: Selection<K>, keys: Iterable<K>): 
   return left.length === selection.keys.size ? selection : selectionOf(left);
 };
 
+// Only an order verified all the way to its last key can use each row
+// position as the sole target of a check. Moved or tied keys keep the
+// last occurrence for row actions, but selection must visit every copy.
+const indexRows = <T, K>(list: readonly T[], keys: readonly K[]) => {
+  let previous = -Infinity;
+  for (const key of keys) {
+    const id = typeof key === "string" || typeof key === "number" ? Number(key) : NaN;
+    if (!(id > previous)) {
+      const positions = new Map<K, number>();
+      keys.forEach((key, index) => positions.set(key, index));
+      return {
+        lookup: (key: K) => {
+          const index = positions.get(key);
+          return index === undefined ? undefined : list[index];
+        },
+        uniquePosition: undefined,
+      };
+    }
+    previous = id;
+  }
+  const uniquePosition = (key: K) => {
+    if (typeof key !== "string" && typeof key !== "number") return undefined;
+    const id = Number(key);
+    let low = 0;
+    let high = keys.length;
+    while (low < high) {
+      const mid = Math.floor((low + high) / 2);
+      const candidate = keys[mid]!;
+      if (candidate === key) return mid;
+      if (Number(candidate) < id) low = mid + 1;
+      else high = mid;
+    }
+    return undefined;
+  };
+  return {
+    lookup: (key: K) => {
+      const index = uniquePosition(key);
+      return index === undefined ? undefined : list[index];
+    },
+    uniquePosition,
+  };
+};
+
 /**
  * One immutable order, including rows that cannot be checked. Without reorder
  * keys the first header or bar read gathers eligible rows and targets together.
@@ -58,6 +101,8 @@ export const selectableRows = <T, K>(
   omitted?: readonly K[],
 ) => {
   let order: readonly K[] | undefined;
+  const reorderKeys = () => (order ??= list.map(keyOf));
+  let index: ReturnType<typeof indexRows<T, K>> | undefined;
   const eligible: T[] = [];
   let cursor = 0;
   // One more eligible row than checks proves All false, even with foreign
@@ -88,7 +133,9 @@ export const selectableRows = <T, K>(
     return eligible;
   };
   return {
-    reorderKeys: (): readonly K[] => (order ??= list.map(keyOf)),
+    reorderKeys,
+    /** Requested only by a list that needs row actions on its full order. */
+    rowLookup: () => (index ??= indexRows(list, reorderKeys())).lookup,
     items: () => items(),
     /** Only for a complete replacement order. Share its first read with the header and bar. */
     retain: (selection: Selection<K>) => {
@@ -114,14 +161,21 @@ export const selectableRows = <T, K>(
         : rows.length > 0 && rows.length === selection.keys.size && checked.length === rows.length;
     },
     selected: (selection: Selection<K>) => {
-      if (order && cursor < list.length) {
-        const checked = selectedInOrder(selection, eligible, keyOf);
-        // A key can occur more than once. Read every match in playlist order,
-        // including when Find only shows a subset or a saved menu is stale.
+      if (order) {
+        const shared = first?.get(selection);
+        if (shared) return shared;
         const keys = selection.keys;
-        // Compare a single check or pair directly. Iterating a drag's lazy
-        // set would materialize every flip, so only unpack ordinary sets.
+        // Iterating a drag's lazy set would materialize every flip.
         const few = keys.size <= 2 && keys instanceof Set ? [...keys] : undefined;
+        if (few && index?.uniquePosition) {
+          const positions = few.map(index.uniquePosition).filter((at) => at !== undefined);
+          return positions
+            .sort((a, b) => a - b)
+            .map((at) => list[at]!)
+            .filter(checkable);
+        }
+        const checked = selectedInOrder(selection, eligible, keyOf);
+        // A key can occur more than once, including across the eligibility cursor.
         for (let i = cursor; i < order.length; i++) {
           const key = order[i]!;
           if (!(few ? few.includes(key) : keys.has(key))) continue;
