@@ -124,12 +124,21 @@ let queueCoverSet: Spot | undefined;
  * party's code: each page then keeps its own parts, words too, and slides with them.
  */
 const turning = makeMutable(false);
+// CoverSwap keeps the outgoing artwork alive until its successor has settled. Only the latest
+// artwork can give up the turn when it leaves.
+let turningOwner: object | null = null;
 
 /** Tells the pages' turn whether the player draws its [cover]. */
 export function useTurnsToQueue(cover: boolean): void {
   useLayoutEffect(() => {
+    const artwork = {};
+    turningOwner = artwork;
     turning.set(cover);
-    return () => turning.set(false);
+    return () => {
+      if (turningOwner !== artwork) return;
+      turningOwner = null;
+      turning.set(false);
+    };
   }, [cover]);
 }
 
@@ -408,6 +417,8 @@ export const PLAYER_SKIP = 32;
 /** The view the player's parts are measured in: the content, as large as the window. */
 export const playerContent = (view: ElementRef<typeof View> | null): void => {
   playerRoot = view;
+  // A part laid out before its root was attached won't get another layout event for that.
+  if (view !== null && playerViews.size > 0) measurePlayer();
 };
 
 /** Tells the motion which shared parts the open screen draws: Lyrics has only the controls. */
