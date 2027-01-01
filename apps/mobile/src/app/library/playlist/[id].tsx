@@ -12,5 +12,11 @@ export default function PlaylistScreen() {
   // Its songs arriving render it from its read, not its route: named apart from "untimed" (#2399).
   useRenderCost("PlaylistScreen");
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <PlaylistPage model={useLibraryPlaylistPage(parseId(id))} />;
+  const { model, visit } = useLibraryPlaylistPage(parseId(id));
+  return (
+    <>
+      <PlaylistPage model={model} />
+      {visit}
+    </>
+  );
 }

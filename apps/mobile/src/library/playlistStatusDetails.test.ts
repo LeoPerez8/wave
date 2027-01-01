@@ -103,7 +103,7 @@ const text = (tree: ReactTestRenderer): string => JSON.stringify(tree.toJSON());
 
 test("the open card's download and release-date progress move with the page's", async () => {
   now.set({ download: "Downloading · 3 of 10", release: { done: 1, total: 8, offline: false } });
-  const Screen = () => useLibraryPlaylistPage(4).head;
+  const Screen = () => useLibraryPlaylistPage(4).model.head;
   let page!: ReactTestRenderer;
   let card!: ReactTestRenderer;
   await act(() => {

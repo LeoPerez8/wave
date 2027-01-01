@@ -74,7 +74,7 @@ const row = (trackCount: number) => ({ id: 4, name: "Road", trackCount, artworkP
 /** The model of the page's first frame, from what the list [known] and memory ([detail]) hold. */
 const firstFrame = async (known: unknown, detail: unknown): Promise<PlaylistPageModel> => {
   Object.assign(read, { known, detail });
-  const Screen = () => createElement("page", { model: useLibraryPlaylistPage(4) } as object);
+  const Screen = () => createElement("page", { model: useLibraryPlaylistPage(4).model } as object);
   let tree!: ReactTestRenderer;
   await act(() => {
     tree = create(createElement(Screen));

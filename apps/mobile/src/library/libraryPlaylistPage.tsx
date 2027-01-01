@@ -4,7 +4,7 @@ import { playlistSongSetting, usePlaylistSongSort } from "@/library/playlistSong
 import { orderPlaylistEntries } from "@/library/playlistSongSort";
 import { usePlaylistDates } from "@/library/usePlaylistDates";
 import { releaseStatus } from "@/library/releaseDates";
-import { useScreenContent } from "@/lib/screenTiming";
+import { useScreenContent, useScreenSettled } from "@/lib/screenTiming";
 import { useLocalisation } from "@/localisation/localisation";
 import {
   keepSame,
@@ -17,7 +17,7 @@ import {
   type PlaylistAbilities,
   type QueueContext,
 } from "@wave/core";
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useWindowDimensions, View } from "react-native";
 
 import { Text } from "@/components/Text";
@@ -28,7 +28,6 @@ import { PlaylistHead } from "@/catalog/PlaylistHead";
 import type { PlaylistPageModel } from "@/catalog/PlaylistPage";
 import { PERF_ENABLED, perfMark } from "@/perf/perf";
 import { openPlaylistActions } from "@/playback/ActionsMenu";
-import { useScreenSettled } from "@/lib/screenTiming";
 import { playlistOpened } from "@/library/backgroundFill";
 import {
   CollaborativeMembers,
@@ -276,12 +275,25 @@ function PlaylistStatusDetails({
   );
 }
 
+// A settlement change alone belongs to this child. On a shared commit React runs child
+// effects first, so leave the notification for the reader, after its query and content
+// effects and before collaboration. Only committed renders take part.
+type ReaderCommit = { settled?: boolean };
+
+function PlaylistVisit({ onChange }: { onChange: (settled: boolean) => void }) {
+  const settled = useScreenSettled();
+  useEffect(() => {
+    onChange(settled);
+  }, [onChange, settled]);
+  return null;
+}
+
 /**
  * The Library's reader of the Playlist page: the playlist [playlistId], which Wave owns (alone or
  * with its members), in the order its song sort shows. Opened from a list that knows the
  * playlist, its head is there on the first frame and the songs follow once read.
  */
-export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel => {
+export const useLibraryPlaylistPage = (playlistId: number) => {
   const rawDetail = usePlaylist(playlistId);
   const sort = usePlaylistSongSort(rawDetail?.playlist.syncId ?? String(playlistId));
   const releaseDates = usePlaylistDates(sort.key === "releaseDate" ? rawDetail?.items : undefined);
@@ -308,11 +320,26 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
       perfMark("playlist.releaseAll");
   }, [releaseDates, detail]);
   const known = useKnownRow("playlist", playlistId);
-  const settled = useScreenSettled();
-  // The background fill goes on with the playlist opened last, after its content settles.
+  const reader = useRef<ReaderCommit | null>({});
+  const onSettlement = useCallback(
+    (settled: boolean) => {
+      if (playlistId >= 0) {
+        if (reader.current) reader.current.settled = settled;
+        else playlistOpened(playlistId, settled);
+      }
+    },
+    [playlistId],
+  );
   useEffect(() => {
-    if (playlistId >= 0) playlistOpened(playlistId, settled);
-  }, [playlistId, settled]);
+    const settled = reader.current?.settled;
+    reader.current = null;
+    if (settled !== undefined) playlistOpened(playlistId, settled);
+    // Passive cleanups precede all passive setups. Suspense can replay layout effects
+    // alone on thaw, so only prepare for the next reader effect in its own cleanup.
+    return () => {
+      reader.current = {};
+    };
+  });
   const readRow = detail?.playlist;
   // The list's own row while the read says the same, so the head isn't drawn again for its songs.
   const row = useMemo(
@@ -330,7 +357,7 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
   const abilities = playlistAbilities(collaboration === undefined ? "owned" : "collaborative");
   const playlist = shown?.playlist;
   const items = shown?.items;
-  return {
+  const model: PlaylistPageModel = {
     id: String(playlistId),
     gone: shown === null,
     title: playlist?.name,
@@ -365,4 +392,5 @@ export const useLibraryPlaylistPage = (playlistId: number): PlaylistPageModel =>
     restLine: null,
     quiet: null,
   };
+  return { model, visit: <PlaylistVisit onChange={onSettlement} /> };
 };
