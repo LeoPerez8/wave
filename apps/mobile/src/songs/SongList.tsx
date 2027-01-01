@@ -64,6 +64,8 @@ export type SongListProps<T> = Omit<
     readonly spine?: Spine | undefined;
     /** Only for lists of two-line summaries and loading rows. Read the live page when pooling. */
     readonly hasSummary?: (item: T) => boolean;
+    /** Candidate in the exact, unique summary order. Validate against the live motion key. */
+    readonly cellIndex?: ((key: string) => number | undefined) | undefined;
     readonly renderSlot?: ((props: LegendListRenderItemProps<T>) => ReactNode) | undefined;
     readonly slotType?: ((item: T) => string) | undefined;
     /** A slot's fixed height (default one row); undefined lets it size itself. */
@@ -173,6 +175,7 @@ export function SongList<T>({
   ref,
   data: ordered,
   hasSummary,
+  cellIndex,
   rowLookup,
   keyExtractor,
   song,
@@ -375,6 +378,28 @@ export function SongList<T>({
     [alwaysRender, turned],
   );
   const rowHeight = twoLineRowHeight(fontScale);
+  // Private contract with the pinned LegendList patch. An unpatched list calls the same key.
+  const viewportKey = useMemo(() => {
+    if (!hasSummary) return listKey;
+    // useOrderFade keeps this callback stable until parity or the held key changes.
+    const keyOf = Object.assign((item: T, index: number) => listKey(item, index), {
+      waveEpoch: turned,
+      waveHeight: rowHeight,
+    });
+    if (!cellIndex || given !== ordered || data !== ordered) return keyOf;
+    return Object.assign(keyOf, {
+      waveViewport: {
+        data: given,
+        height: rowHeight,
+        epoch: turned,
+        get(key: string) {
+          const index = cellIndex(key);
+          if (index === undefined || index < 0 || index >= given.length) return undefined;
+          return listKey(given[index]!, index) === key ? index : undefined;
+        },
+      },
+    });
+  }, [cellIndex, data, given, hasSummary, listKey, ordered, rowHeight, turned]);
   const listView = (
     <List
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).
@@ -402,7 +427,7 @@ export function SongList<T>({
         )
       }
       ListFooterComponent={given === data ? ListFooterComponent : null}
-      keyExtractor={listKey}
+      keyExtractor={viewportKey}
       renderItem={row}
       extraData={state}
       recycleItems

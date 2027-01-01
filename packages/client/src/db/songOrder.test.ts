@@ -64,6 +64,11 @@ describe("selectSongOrder", () => {
       const label = `${sort.key} ${sort.descending ? "descending" : "ascending"}`;
       const sorted = sortSongs(songs, sort);
       const order = selectSongOrder(db, sort);
+      assert.equal(order.index?.ids, order.ids);
+      for (const [position, id] of order.ids.entries()) {
+        assert.equal(order.index?.positions.get(id), position);
+        assert.equal(order.index?.missing.has(id), order.missing.includes(id));
+      }
       assert.deepEqual(
         order.ids,
         sorted.map((song) => song.id),

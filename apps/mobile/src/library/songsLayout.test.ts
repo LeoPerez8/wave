@@ -18,7 +18,20 @@ interface List {
   onLoad: () => void;
 }
 type Summary = { id: number; hasFile: boolean };
-const order = { ids: [7, 9], missing: [9], spine: [] };
+const ids = [7, 9];
+const order = {
+  ids,
+  missing: [9],
+  spine: [],
+  index: {
+    ids,
+    positions: new Map(ids.map((id, index) => [id, index] as const)),
+    missing: new Set([9]),
+  },
+};
+let play!: (id: number) => void;
+let played: unknown[] = [];
+let lookup: ((key: string) => number | undefined) | undefined;
 let settle!: (rows: readonly Summary[] | null) => void;
 const makePages = () =>
   createPagedRows<number, Summary>({
@@ -36,6 +49,9 @@ let opening!: () => boolean;
 let entries = 0;
 const turned = (key: string) => (key === "7" ? key : key + "-turned");
 const fixture = {
+  playTrackIds(...args: unknown[]) {
+    played = args;
+  },
   capture(props: List) {
     list = props;
     return null;
@@ -67,9 +83,15 @@ const fixture = {
   motion: (rows: readonly number[]) => ({ rows, turned }),
   rows({
     decorateRow,
+    rowLookup,
+    onPlay,
   }: {
+    onPlay: (id: number) => void;
+    rowLookup?: (key: string) => number | undefined;
     decorateRow?: (row: null, id: number) => { props: { opening: boolean } };
   }) {
+    play = onPlay;
+    lookup = rowLookup;
     if (decorateRow) opening = () => decorateRow(null, 7).props.opening;
     return { model: { shape: songRowShape } };
   },
@@ -98,6 +120,7 @@ const [{ SongsList }, { SongList }] = await loadWithStubs<
     urls,
     /^(react|@wave\/core|@\/songs\/SongList|@\/catalog\/grid|\.\/(findableSongList|pagedSongRows|rowChecks|rowInset))$/,
     {
+      "@/playback/actions": { playTrackIds: "globalThis.songsLayout.playTrackIds" },
       "./pagedSongs": {
         useSongOrder: "globalThis.songsLayout.useSongOrder",
         useSongPages: "globalThis.songsLayout.useSongPages",
@@ -145,6 +168,24 @@ test("Songs keeps its keys and sizes while live summaries change pools without b
     act(() => open(order));
     const { keyExtractor, getItemType } = list;
     assert.equal(list.data, order.ids);
+    play(9);
+    assert.equal(played[0], order.ids);
+    assert.equal(played[1], order.index.missing);
+    assert.equal(played[2], 1);
+    const { waveViewport, waveEpoch } = keyExtractor as typeof keyExtractor & {
+      waveEpoch: typeof turned;
+      waveViewport: { get: (key: string) => number | undefined };
+    };
+    assert.equal(waveEpoch, turned);
+    assert.equal(waveViewport.get("7"), 0);
+    assert.equal(waveViewport.get("9-turned"), 1);
+    assert.equal(waveViewport.get("9"), undefined);
+    assert.equal(waveViewport.get("07"), undefined);
+    assert.equal(lookup?.("7"), 7);
+    assert.equal(lookup?.("9"), 9);
+    for (const key of ["07", "7 ", "7-turned", "9-turned", "11"]) {
+      assert.equal(lookup?.(key), undefined);
+    }
     assert.equal("hasSummary" in list, false);
     const check = (type: string, revision: number) => {
       assert.equal(list.extraData.extraData, revision);
@@ -182,6 +223,12 @@ test("Songs keeps its keys and sizes while live summaries change pools without b
     act(() => settle(rows));
     check("librarySong", 3);
     act(() => resize(1.75));
+    const resized = list.keyExtractor as typeof keyExtractor & {
+      waveHeight: number;
+      waveEpoch: typeof turned;
+    };
+    assert.equal(resized.waveHeight, twoLineRowHeight(1.75));
+    assert.equal(resized.waveEpoch, waveEpoch);
     assert.equal(list.getFixedItemSize(9, 1), twoLineRowHeight(1.75));
     act(() => replacePages(makePages()));
     assert.equal(list.getItemType(7, 0), "loadingRow");

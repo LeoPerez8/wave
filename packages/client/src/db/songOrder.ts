@@ -27,6 +27,12 @@ import { trackAlbumless, trackGenre, trackQuery, type TrackRow } from "./tracks.
 
 /** The Songs list in one sort: every Track's place, its spine and its missing songs. */
 export interface SongOrder {
+  /** Present only on decoded, unique orders. A copied or filtered array cannot reuse it. */
+  readonly index?: {
+    readonly ids: readonly number[];
+    readonly positions: Pick<ReadonlyMap<number, number>, "get">;
+    readonly missing: Pick<ReadonlySet<number>, "has">;
+  };
   /** Every Track id, in the sort's order. */
   readonly ids: readonly number[];
   /** The spine's letters, or a date sort's years or months, each with its first row (Core's `spineEntries`). */
@@ -84,6 +90,20 @@ const orderBy = (sort: LibrarySongSort): SQL[] =>
     return descending ? desc(value) : asc(value);
   });
 
+// Negative one-based positions encode missing files, including the very first row.
+// Keep only the map in these closures, never the concatenated rows or split fields.
+const songMembership = (places: ReadonlyMap<number, number>) => ({
+  positions: {
+    get(id: number) {
+      const place = places.get(id);
+      return place !== undefined && place < 0 ? -place - 1 : place;
+    },
+  },
+  missing: {
+    has: (id: number) => (places.get(id) ?? 0) < 0,
+  },
+});
+
 /**
  * The whole Songs list in [sort]'s order (the order `sortSongs` gives, ending
  * on the id), each row reduced to its id, whether it has a file and what the
@@ -112,17 +132,20 @@ export const selectSongOrder = (db: LibraryDatabase, sort: LibrarySongSort): Son
   const ids: number[] = Array.from({ length: parts.length });
   const places: string[] = filed === undefined ? [] : Array.from({ length: parts.length });
   const missing: number[] = [];
+  const positions = new Map<number, number>();
   parts.forEach((part, index) => {
     const colon = filed === undefined ? part.length : part.indexOf(":");
     const id = Number(part.slice(0, colon));
     ids[index] = Math.abs(id);
+    positions.set(ids[index]!, id < 0 ? -index - 1 : index);
     if (id < 0) missing.push(-id);
     if (filed !== undefined) places[index] = part.slice(colon + 1);
   });
   const spine = dated
     ? dateSpineEntries(places.map((minutes) => Number(minutes) * MINUTE))
     : spineEntries(places);
-  return { ids, spine, missing };
+  if (!ids.length || positions.size !== ids.length) return { ids, spine, missing };
+  return { ids, spine, missing, index: { ids, ...songMembership(positions) } };
 };
 
 /** Each of [ids] that is in the Library, keyed by id, as [read] reads a statement's worth. */

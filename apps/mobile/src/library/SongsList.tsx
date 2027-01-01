@@ -170,9 +170,25 @@ function PagedSongList({
   const { listProps, scroll, scrollRef } = useListScroll(find.initialOffset, true);
   if (!findWanted && find.wanted) setFindWanted(true);
   const { found, shown: shownIds } = find;
+  const positions = order.index?.ids === order.ids ? order.index.positions : undefined;
+  const indexed = useMemo(() => {
+    if (!positions || shownIds !== order.ids) return undefined;
+    const lookup = (key: string) => {
+      const id = Number(key);
+      if (!Number.isSafeInteger(id) || songIdKey(id) !== key) return undefined;
+      const index = positions.get(id);
+      return index !== undefined && shownIds[index] === id ? id : undefined;
+    };
+    // The list verifies the complete cell key, including any held order's suffix.
+    const cellIndex = (key: string) => positions.get(Number.parseInt(key, 10));
+    return { lookup, cellIndex };
+  }, [order.ids, positions, shownIds]);
   const version = usePagedSongs(pages, shownIds);
   useScreenContent(shownIds.length === 0 || firstSongLoaded(pages, shownIds[0], version));
-  const missing = useMemo(() => new Set(order.missing), [order]);
+  const missing = useMemo(
+    () => (order.index?.ids === order.ids ? order.index.missing : new Set(order.missing)),
+    [order],
+  );
   const spine = useSpineEntries(order.spine, list, { prepare: pages.prepare });
 
   // Selecting: the checked songs' full rows (what the actions need), and those
@@ -300,6 +316,8 @@ function PagedSongList({
         className="flex-1"
         song={source}
         hasSummary={hasSummary}
+        rowLookup={indexed?.lookup}
+        cellIndex={indexed?.cellIndex}
         onLoad={() => setOpening(false)}
         decorateRow={(row, id) => (
           <ReadSong id={id} opening={opening} ready={pages.rowOf(id) !== undefined}>
@@ -310,7 +328,10 @@ function PagedSongList({
         context={SONGS_CONTEXT}
         selection={listSelection}
         dragSelect={dragSelect}
-        onPlay={(id) => void playTrackIds(order.ids, missing, order.ids.indexOf(id), SONGS_CONTEXT)}
+        onPlay={(id) => {
+          const start = positions ? (positions.get(id) ?? -1) : order.ids.indexOf(id);
+          void playTrackIds(order.ids, missing, start, SONGS_CONTEXT);
+        }}
         onViewableItemsChanged={onViewableItemsChanged}
         ListHeaderComponent={
           <SpineHead spine={spine}>

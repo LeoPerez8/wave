@@ -241,7 +241,7 @@ export const playSongs = async (
  */
 export const playTrackIds = async (
   ids: readonly number[],
-  missing: ReadonlySet<number>,
+  missing: Pick<ReadonlySet<number>, "has">,
   startIndex: number | undefined,
   context: QueueContext,
   options: PlayOptions = {},
