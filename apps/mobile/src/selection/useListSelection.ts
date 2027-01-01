@@ -145,7 +145,24 @@ export function useListSelection<T>({
     },
     [owner, keyOf, place, rows],
   );
-  const toggle = useCallback((item: T) => toggleInSelection(owner, keyOf(item)), [owner, keyOf]);
+  // Only a saved toggle from another selectable order needs to recheck the
+  // occurrence. Keep the callback stable outside selection and for lazy lists.
+  const order = selecting ? source.selected : undefined;
+  const toggle = useCallback(
+    (item: T) => {
+      const current = committed.current?.source;
+      if (!current) return;
+      const key = keyOf(item);
+      if (
+        current.selected &&
+        current.selected !== order &&
+        !current.items().some((row) => current.keyOf(row) === key)
+      )
+        return;
+      toggleInSelection(owner, key);
+    },
+    [owner, keyOf, order],
+  );
   const end = useCallback(() => endSelectionOf(owner), [owner]);
   const set = useCallback(
     (next: Selection<string>, ending?: boolean) => setSelectionOf(owner, next, ending),

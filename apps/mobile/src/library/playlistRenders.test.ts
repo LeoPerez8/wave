@@ -197,8 +197,8 @@ const [{ PlaylistItems }, { PlaylistsList }, { usePlaylistDates }, dates, select
         import {createElement, useLayoutEffect} from ${JSON.stringify(import.meta.resolve("react"))};
         const h=globalThis.playlistRenderTest;
         function Rows(props) {
-          const {menu}=useSongRows(props);
-          useLayoutEffect(()=>{h.menu=menu});
+          const {menu,press}=useSongRows(props);
+          useLayoutEffect(()=>{h.menu=menu;h.press=press});
           return null;
         }
         export const SongList=props=>{
@@ -409,6 +409,7 @@ const menus = (
     playlistRenderTest: {
       withMenus?: boolean;
       menu: (key: string) => void;
+      press: (key: string) => void;
       select?: () => void;
     };
   }
@@ -509,6 +510,28 @@ test("Select from an unmounted playlist cannot take another list's selection", a
     assert.deepEqual(page.ids, [1]);
     assert.equal(page.list.selection.selecting, true);
   } finally {
+    await page.close();
+  }
+});
+
+test("a delayed toggle cannot restore a removed playlist copy", async () => {
+  menus.withMenus = true;
+  const page = await mountPlaylist({ entries: kept });
+  try {
+    await act(() => page.list.selection.start(kept[1]));
+    const { press } = menus;
+    const { toggle } = page.list.selection;
+    await page.update({ entries: kept.slice(1) });
+    await act(() => press("1"));
+    assert.equal(page.summary?.count, 1);
+    await act(() => toggle(kept[0]));
+    assert.equal(page.summary?.count, 1);
+    assert.deepEqual(page.ids, [2]);
+    await act(() => press("2"));
+    assert.equal(page.summary, null);
+    assert.equal(page.ids, null);
+  } finally {
+    delete menus.withMenus;
     await page.close();
   }
 });
