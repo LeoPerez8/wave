@@ -77,7 +77,7 @@ export function OrderRow({
     inSight?.turning.subscribe ?? never,
     () => inSight?.turning.get() === true,
   );
-  // Keep the native boundary Reanimated's nativeID normally gives the exiting subtree.
+  // Match Reanimated's native default (collapsable=false) so the exit subtree stays intact.
   const opacity = unseen ? styles.unseen : styles.seen;
   return (
     <Animated.View

@@ -25,11 +25,26 @@ Object.assign(globalThis, {
   __ui: ui,
   requestAnimationFrame: (run: () => void) => frames.push(run),
 });
+const reanimated = JSON.stringify(countingReanimated);
+const measured = stubModule(`
+  export * from ${reanimated};
+  import Animated from ${reanimated};
+  import { createElement, useLayoutEffect } from ${JSON.stringify(import.meta.resolve("react"))};
+  let mounts = 0;
+  export const mountCount = () => mounts;
+  function View(props) {
+    useLayoutEffect(() => { mounts++; }, []);
+    return createElement(Animated.View, props);
+  }
+  export default { ...Animated, View };
+`);
+const { mountCount }: { mountCount: () => number } = await import(measured);
 const scrubUrl = import.meta.resolve("../catalog/spineScrub.ts");
 const [{ useRowMotion }, { listPassing }] = await loadWithStubs<
   [typeof import("./useRowMotion.tsx"), typeof import("../catalog/spineScrub.ts")]
 >([url, scrubUrl], {
   ...nativeStubs(),
+  "react-native-reanimated": measured,
   "react-native-worklets": stubModule(`
     export const scheduleOnUI = run => void globalThis.__ui.push(run);
     export const scheduleOnRN = (run, ...args) => run(...args);
@@ -118,6 +133,27 @@ const listOf = (still: boolean, motion: RowMotion | undefined, recycle = false) 
     leave: () => act(() => view!.unmount()),
   };
 };
+
+test("cumulative animated mounts through recycling and arrival", (t) => {
+  const start = mountCount();
+  const list = listOf(false, { sort: "title" }, true);
+  const totals: number[] = [];
+  try {
+    for (const rows of [
+      ["a", "b"],
+      ["c", "d"],
+      ["b", "c", "d"],
+      ["e", "f", "g"],
+    ]) {
+      list.show(rows);
+      totals.push(mountCount() - start);
+    }
+    t.diagnostic(`Cumulative Animated.View mounts: ${totals.join(", ")}`);
+    assert.deepEqual(totals, [2, 2, 4, 4]);
+  } finally {
+    list.leave();
+  }
+});
 
 test("ordinary songs mount only the animated exit wrapper", () => {
   const list = listOf(false, { sort: "title" });
