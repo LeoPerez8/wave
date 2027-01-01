@@ -495,6 +495,20 @@ export interface ReplayedRead<A> {
 type ReplayRunner = <B>(run: () => B, name?: string) => B;
 let replayPass: ReplayRunner = (run) => run();
 
+/** One final JS pass on a completed snapshot, with no connection to acquire. */
+export const finishReplaySnapshot = async <A>(
+  run: () => A,
+  now: () => number,
+  name: string,
+  wait?: ReplayWait,
+): Promise<ReplayedRead<A>> => {
+  const waiting = waitedFor(wait);
+  if (waiting !== null) await waiting;
+  const start = now();
+  const value = replayPass(run, name);
+  return { value, heldMs: now() - start, statements: 0 };
+};
+
 /**
  * Runs each replay step (a pass, a step of mapping rows, or a slice of a read's working out)
  * through [runner], which the app uses to name the JS thread's block after the read's last

@@ -1,5 +1,6 @@
 import type { LibraryDatabase, SqliteDriver } from "@wave/client";
 import {
+  finishReplaySnapshot,
   finishReplaySteps,
   NotReplayable,
   sharedReplays,
@@ -67,15 +68,14 @@ export const libraryStoreAccess = (
   ): A => timeLibraryRead(operation, () => run(db), rows);
 
   const readOffThread = async <A>(
-    replay: NonNullable<typeof replays>,
     operation: string,
     run: (db: LibraryDatabase) => A,
     rows: ((result: A) => number) | undefined,
-    wait: ReplayWait | undefined,
+    replay: (name: string) => Promise<ReplayedRead<A>>,
   ): Promise<A> => {
     let replayed: ReplayedRead<A>;
     try {
-      replayed = await replay(run, wait, readReplayOf(operation));
+      replayed = await replay(readReplayOf(operation));
     } catch (cause) {
       // The synchronous read is the reference: it gives the result, or the error, it
       // always did. A read that can't replay is named once in the app log.
@@ -145,7 +145,21 @@ export const libraryStoreAccess = (
     readBoundary(
       operation,
       () => readHere(operation, run, rows),
-      (replay, wait) => readOffThread(replay, operation, run, rows, wait),
+      (replay, wait) => readOffThread(operation, run, rows, (name) => replay(run, wait, name)),
+    );
+  // A completed snapshot still observes the menu wait, error boundary and read timing.
+  const finishSnapshot = <A>(
+    operation: string,
+    finish: () => A,
+    rows: (result: A) => number,
+  ): Effect.Effect<A, LibraryStoreError> =>
+    readBoundary(
+      operation,
+      () => readHere(operation, finish, rows),
+      (_, wait) =>
+        readOffThread(operation, finish, rows, (name) =>
+          finishReplaySnapshot(finish, now, name, wait),
+        ),
     );
   // `attempt` for a read whose working out runs in steps (`readSteppedOffThread`).
   const attemptStepped = <R, A>(
@@ -196,6 +210,7 @@ export const libraryStoreAccess = (
     db,
     attempt,
     attemptStepped,
+    finishSnapshot,
     keptReads,
     readBoundary,
     readHere,

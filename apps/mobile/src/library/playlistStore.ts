@@ -82,6 +82,7 @@ import {
   type PlaylistReplacement,
   selectInPlaylists,
   finishPlaylistOpening,
+  playlistDetailFromSummary,
   playlistOpeningSteps,
   readPlaylistOpening,
   selectPlaylistEntries,
@@ -552,6 +553,7 @@ export const playlistStore = ({
   db,
   attempt,
   attemptStepped,
+  finishSnapshot,
   keptReads,
   writeAttempt,
 }: LibraryStoreAccess): PlaylistStore => {
@@ -562,14 +564,26 @@ export const playlistStore = ({
       (db) =>
         readPlaylistOpening(db, id, scope),
   );
-  const playlistOpeningSummaryRead =
-    (opened: Opening | null): ((db: LibraryDatabase) => PlaylistRead | null) =>
-    (db) => {
-      const detail = finishPlaylistOpening(db, opened);
+  const finishOpening = (opened: Opening | null) => {
+    const operation = "open the playlist";
+    const rows = (result: PlaylistRead | null) => (result === null ? 0 : 1 + result.items.length);
+    const covered = (detail: PlaylistDetail | null): PlaylistRead | null => {
       if (!detail || !opened) return detail;
       if (opened.incomplete) return { ...detail, incomplete: true };
       return opened.omittedKeys ? { ...detail, omittedKeys: opened.omittedKeys } : detail;
     };
+    // Only newly counted totals need a revision check and possible SQL reconciliation.
+    if (opened?.totals !== undefined)
+      return attempt(operation, (db) => covered(finishPlaylistOpening(db, opened)), rows);
+    return finishSnapshot(
+      operation,
+      () =>
+        opened === null
+          ? null
+          : covered(playlistDetailFromSummary(opened.row, opened.items, opened.snapshot)),
+      rows,
+    );
+  };
 
   return {
     playlistTimeline: (id) =>
@@ -846,10 +860,7 @@ export const playlistStore = ({
           playlistOpeningRead({ id, scope }),
           openEntries,
         ),
-        (opened) =>
-          attempt("open the playlist", playlistOpeningSummaryRead(opened), (result) =>
-            result === null ? 0 : 1 + result.items.length,
-          ),
+        finishOpening,
       ),
 
     createPlaylist: (name, songs) =>

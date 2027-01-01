@@ -2401,11 +2401,11 @@ export function* playlistOpeningSteps(
         const track = tracks.get(itemId);
         if (!track) continue;
         body = { source: "library", track };
-        lastAdded = Math.max(lastAdded, addedAt);
+        if (!opening.summary) lastAdded = Math.max(lastAdded, addedAt);
       } else {
         const known = decodeEntry(itemId, stored);
         // SQL gives a track reference precedence even when Core maps the stored song.
-        if (trackId !== null) {
+        if (!opening.summary && trackId !== null) {
           safe = false;
           if (tracks.has(itemId)) lastAdded = Math.max(lastAdded, addedAt);
         } else if (opening.needsStreams) {
@@ -2420,6 +2420,7 @@ export function* playlistOpeningSteps(
       const entry =
         addedBy === null ? { itemId, addedAt, ...body } : { itemId, addedAt, addedBy, ...body };
       items.push(entry);
+      if (opening.summary) continue;
       const ms = playlistEntryDurationMs(entry);
       if (safe && stored !== null) {
         streamCount++;
@@ -2432,6 +2433,7 @@ export function* playlistOpeningSteps(
       if (entry.source === "unavailable") unavailableCount++;
     }
     remember();
+    if (opening.summary) return { row, items, totals: undefined, snapshot: opening.summary };
     const streams =
       !safe || !Number.isSafeInteger(streamMs)
         ? undefined
@@ -2450,8 +2452,8 @@ export function* playlistOpeningSteps(
       row,
       items,
       streams,
-      totals: opening.summary ? undefined : totals,
-      snapshot: opening.summary ?? {
+      totals,
+      snapshot: {
         covers: opening.covers,
         totals,
         lastEntryAddedAt: lastAdded === -Infinity ? null : lastAdded,
@@ -2495,11 +2497,20 @@ const playlistDetail = (
   streams?: PartSums | null,
   snapshot?: OpeningSummary,
 ): PlaylistDetail => {
-  const { imagePath, imageThumbPath, own, library, ...playlist } = row;
-  const id = playlist.id;
+  const { own, library, id } = row;
   const counted =
     totals === undefined ? undefined : { at: `${own}:${library}`, totals, streams, snapshot };
   const summary = !counted && snapshot ? snapshot : playlistSummaries(db, [id], counted).get(id);
+  return playlistDetailFromSummary(row, items, summary);
+};
+
+/** Assemble only the original rows and their resolved summary, without a database read. */
+export const playlistDetailFromSummary = (
+  row: OpenedPlaylist["row"],
+  items: PlaylistEntry[],
+  summary: PlaylistSummary | undefined,
+): PlaylistDetail => {
+  const { imagePath, imageThumbPath, own: _own, library: _library, ...playlist } = row;
   const covers = summary?.covers ?? NO_COVERS;
   const { trackCount, durationMs, unavailableCount, unknownLengthCount } =
     summary?.totals ?? NO_SONGS;
