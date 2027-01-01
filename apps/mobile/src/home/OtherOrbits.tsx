@@ -835,6 +835,11 @@ function OrbitSwipe({
   const focus = useSharedValue(0.5);
   const height = useSharedValue(1);
   const dragged = useSharedValue(0);
+  // A second pan can finish before the first has even reached JS. Let the first
+  // timing land and remember the direction to take from its destination (#3367).
+  const released = useSharedValue(-1);
+  const follow = useRef<{ page: number; step: number } | null>(null);
+  const landed = useRef<{ page: number; visit: number; person: string | null } | null>(null);
   // A slot follows a mounted grid as it slides. A drag belongs to exactly one showing
   // of one person, even when a tap or a quick swipe replaces them in that same slot.
   const [slot, setSlot] = useState(0);
@@ -861,9 +866,9 @@ function OrbitSwipe({
     const left = beside.slot === slot + step && beside.id === person.id;
     return settled || left ? person : undefined;
   };
-  const latest = useRef({ people, current, pick, selecting, index, neighbour, page });
+  const latest = useRef({ people, current, pick, selecting, index, neighbour, page, visit });
   useLayoutEffect(() => {
-    latest.current = { people, current, pick, selecting, index, neighbour, page };
+    latest.current = { people, current, pick, selecting, index, neighbour, page, visit };
   });
   // Keep the drawn surface when leaving Home. Retire the gesture instead of rebuilding
   // every tile while the screen is hidden.
@@ -874,6 +879,32 @@ function OrbitSwipe({
     target.set(0);
     lastMove.set(0);
   }, [page, elapsed, progress, target, lastMove]);
+  // The second release can reach JS on either side of the first React commit.
+  // Only a successful swipe can pass it on, never a tap or a return to Home.
+  const followLanding = useCallback(() => {
+    const next = follow.current;
+    const first = landed.current;
+    const { page, current, index, people, selecting, pick, visit } = latest.current;
+    if (!next || next.page === page) return;
+    follow.current = null;
+    if (
+      !first ||
+      first.page !== next.page ||
+      first.visit !== visit ||
+      next.page + 1 !== page ||
+      first.person !== current ||
+      selecting ||
+      !heldTouchFree.get() ||
+      index < 0
+    )
+      return;
+    const to = people[index + next.step];
+    if (to) {
+      countInteraction("swipe");
+      pick(to.id);
+    }
+  }, []);
+  useLayoutEffect(followLanding, [followLanding, page]);
   const finish = useCallback(
     (step: number, origin: string | null, person: string | null, slid: boolean) => {
       const { people, current, index, pick, selecting } = latest.current;
@@ -888,25 +919,35 @@ function OrbitSwipe({
         heldTouchFree.get();
       // A cancelled drag keeps its page, so it must clear its own displacement.
       if (!lands) {
+        follow.current = null;
+        released.set(-1);
         progress.set(0);
         target.set(0);
         return;
       }
+      landed.current = { page, visit, person };
       if (slid) setSlot((p) => p + step);
       countInteraction("swipe");
       pick(to.id);
     },
-    [page, progress, target],
+    [page, progress, target, released, visit],
   );
   const settle = useCallback(
-    (x: number, v: number, canceled: boolean) => {
-      if (latest.current.page !== page) return;
+    (x: number, v: number, canceled: boolean, again: boolean) => {
+      if (!mounted.current || (!again && latest.current.page !== page)) return;
       const { people, index, selecting, neighbour, current: origin } = latest.current;
       const turn =
         canceled || selecting || !heldTouchFree.get()
           ? null
           : resolveSkipSwipe({ translationX: x, velocityX: v, width: available });
       const step = turn === "next" ? 1 : turn ? -1 : 0;
+      if (again) {
+        if (step) {
+          follow.current = { page, step };
+          followLanding();
+        }
+        return;
+      }
       const person = people[index + step]?.id ?? null;
       const side = Math.sign(progress.get());
       if (reduced || side === 0 || neighbour(side) === undefined) {
@@ -916,6 +957,7 @@ function OrbitSwipe({
       const to = step === side ? step : 0;
       const remaining = Math.abs(to - progress.get());
       target.set(to);
+      if (to === 0) released.set(-1);
       elapsed.set(
         withTiming(
           1,
@@ -933,7 +975,7 @@ function OrbitSwipe({
         ),
       );
     },
-    [available, elapsed, finish, page, progress, reduced, target],
+    [available, elapsed, finish, followLanding, page, progress, reduced, target, released],
   );
   // A second swipe may start before the idle turn that prepares the next grid.
   // That turn cannot run with a finger down. Once the horizontal pan wins, the
@@ -953,7 +995,7 @@ function OrbitSwipe({
     },
     onUpdate: (event) => {
       "worklet";
-      if (reduced || !heldTouchFree.get() || available <= 0) return;
+      if (reduced || !heldTouchFree.get() || available <= 0 || released.get() === page) return;
       const step = -Math.sign(event.translationX);
       dragged.set(page);
       lastMove.set(Date.now());
@@ -967,7 +1009,9 @@ function OrbitSwipe({
       const paused = lastMove.get() > 0 && Date.now() - lastMove.get() > 90;
       if (paused) speed.set(0);
       lastMove.set(0);
-      scheduleOnRN(settle, event.translationX, paused ? 0 : event.velocityX, event.canceled);
+      const again = released.get() === page;
+      released.set(page);
+      scheduleOnRN(settle, event.translationX, paused ? 0 : event.velocityX, event.canceled, again);
     },
   });
   const orbit = (person: string | null, order: number) => (
@@ -1089,26 +1133,30 @@ export function OtherOrbitsSection({
             />
           )}
           {(selected || hasOwn) && <ListeningSlot selected={selected} activity={activity} />}
-          <OrbitSwipe
-            visit={visit}
-            people={people}
-            current={current}
-            pick={pick}
-            selecting={selection.selecting}
-            render={(id) => {
-              const person = others.find(({ orbit }) => orbit.accountId === id);
-              return person ? (
-                <OrbitSongs
-                  key={person.orbit.accountId}
-                  orbit={person.orbit}
-                  covers={covers}
-                  selection={selection}
-                />
-              ) : (
-                (ownGrid ?? <Invitation edit={shown.edit} />)
-              );
-            }}
-          />
+          {hasOwn && others.length === 0 ? (
+            ownGrid
+          ) : (
+            <OrbitSwipe
+              visit={visit}
+              people={people}
+              current={current}
+              pick={pick}
+              selecting={selection.selecting}
+              render={(id) => {
+                const person = others.find(({ orbit }) => orbit.accountId === id);
+                return person ? (
+                  <OrbitSongs
+                    key={person.orbit.accountId}
+                    orbit={person.orbit}
+                    covers={covers}
+                    selection={selection}
+                  />
+                ) : (
+                  (ownGrid ?? <Invitation edit={shown.edit} />)
+                );
+              }}
+            />
+          )}
         </View>
       </TitledSection>
     </LateShelf>
