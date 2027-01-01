@@ -1,12 +1,7 @@
 /// <reference types="node" />
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  finishSteps,
-  playlistQueueItems,
-  writePlaylistEntrySong,
-  writePlaylistYtSong,
-} from "@wave/core";
+import { playlistQueueItems, writePlaylistEntrySong, writePlaylistYtSong } from "@wave/core";
 import { sql } from "drizzle-orm";
 import {
   finishReplaySteps,
@@ -32,6 +27,7 @@ import {
   asyncReadClient,
   openTestDatabase,
   traceQueries,
+  traceQueriesAsync,
   type TestDatabase,
 } from "./testDatabase.ts";
 import * as schema from "./schema.ts";
@@ -74,7 +70,17 @@ const fixture = async (ms: number) => {
   db.insert(schema.playlistItems)
     .values({ playlistId: id, orderKey: "a0", addedAt: 1, changedAt: 1, ytSong: song(ms) })
     .run();
-  return { db, id, ...reader(db) };
+  const { open, read } = reader(db);
+  const check = async () => {
+    for (const scope of ["library", "files"] as const)
+      assert.deepEqual(await open(id, scope), selectPlaylist(db, id, scope));
+    assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
+    assert.deepEqual(
+      await read((d) => selectPlaylistsById(d, [id])),
+      selectPlaylistsById(db, [id]),
+    );
+  };
+  return { db, id, open, read, check };
 };
 
 test("shared replays reuse detail decodes and summaries across opens in each pool", async () => {
@@ -145,14 +151,15 @@ test("a cold detail supplies stream totals even after only Library tracks change
   db.insert(schema.playlistItems)
     .values({ playlistId: id, trackId, orderKey: "a1", addedAt: 0, changedAt: 3 })
     .run();
-  const first = traceQueries(db, () => {
-    return finishPlaylistOpening(
-      db,
-      finishSteps(playlistOpeningSteps(readPlaylistOpening(db, id))),
-    );
-  });
-  assert.equal(first.queries.filter((q) => /sum\(.*json/i.test(q.sql)).length, 0);
-  assert.deepEqual(await open(id), first.result);
+  const first = await traceQueriesAsync(db, () => open(id));
+  // Playlist, two items, one track, one revision, two covers and one local total.
+  // A separate stream aggregate would add a seventh statement and a ninth row.
+  const rows = first.queries.reduce((count, query) => count + query.rows, 0);
+  assert.ok(
+    first.queries.length <= 6 && rows <= 8,
+    `read ${rows} rows in ${first.queries.length} statements`,
+  );
+  assert.deepEqual(first.result, selectPlaylist(db, id));
   db.run(sql`UPDATE tracks SET duration_ms=100`);
   const changed = await read(selectPlaylists);
   assert.equal(changed[0]?.durationMs, 110);
@@ -211,7 +218,7 @@ test("a cold opening leaves non-text stored songs to SQL for stream totals", asy
 });
 
 test("both scopes follow the reference for conflicting, missing, malformed and removed entries", async () => {
-  const { db, id, open, read } = await fixture(21);
+  const { db, id, open, read, check } = await fixture(21);
   const trackId = addTrack(db, { title: "Local", artist: "Band", artworkHash: "local" });
   const missing = addTrack(db, { title: "Gone" });
   db.run(sql`UPDATE tracks SET path=null WHERE id=${missing}`);
@@ -247,15 +254,6 @@ test("both scopes follow the reference for conflicting, missing, malformed and r
     .run();
   db.run(sql`PRAGMA ignore_check_constraints=OFF`);
   db.run(sql`PRAGMA foreign_keys=ON`);
-  const check = async () => {
-    for (const scope of ["library", "files"] as const)
-      assert.deepEqual(await open(id, scope), selectPlaylist(db, id, scope));
-    assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
-    assert.deepEqual(
-      await read((d) => selectPlaylistsById(d, [id])),
-      selectPlaylistsById(db, [id]),
-    );
-  };
   await check();
   db.run(sql`UPDATE tracks SET duration_ms=300`);
   assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
@@ -268,21 +266,13 @@ test("both scopes follow the reference for conflicting, missing, malformed and r
 });
 
 test("summary first, reorder, removal, restoration and simultaneous revisions agree with the reference", async () => {
-  const { db, id, open, read } = await fixture(10);
+  const { db, id, read, check } = await fixture(10);
   const trackId = addTrack(db, { title: "Local", artworkHash: "local" });
   const item = db
     .insert(schema.playlistItems)
     .values({ playlistId: id, trackId, orderKey: "a1", addedAt: 2, changedAt: 2 })
     .returning()
     .get();
-  const check = async () => {
-    assert.deepEqual(await open(id), selectPlaylist(db, id));
-    assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
-    assert.deepEqual(
-      await read((d) => selectPlaylistsById(d, [id])),
-      selectPlaylistsById(db, [id]),
-    );
-  };
   assert.deepEqual(await read(selectPlaylists), selectPlaylists(db));
   await check();
   movePlaylistItem(db, id, item.id, 0, 5);
