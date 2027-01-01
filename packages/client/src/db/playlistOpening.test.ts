@@ -229,6 +229,31 @@ test("a mixed Library opening with a known summary transfers each item once and 
   assert.deepEqual(await open(id), selectPlaylist(db, id));
 });
 
+test("a current summary needs no entry durations while mapping its rows", async () => {
+  const { db, id, read, open } = await fixture(10);
+  const trackId = addTrack(db, { title: "Local", durationMs: 30 });
+  db.insert(schema.playlistItems)
+    .values({ playlistId: id, trackId, orderKey: "a1", addedAt: 2, changedAt: 3 })
+    .run();
+  const expected = await open(id);
+  const opening = await read((d) => readPlaylistOpening(d, id));
+  assert.ok(opening?.scope === "library" && opening.summary);
+  let durations = 0;
+  const tracks = opening.tracks.map(({ itemId, track }) => ({
+    itemId,
+    track: {
+      ...track,
+      get durationMs() {
+        durations++;
+        return track.durationMs;
+      },
+    },
+  }));
+  const { value } = await finishReplaySteps(playlistOpeningSteps({ ...opening, tracks }), zero);
+  assert.equal(durations, 0);
+  assert.deepEqual(finishPlaylistOpening(db, value), expected);
+});
+
 test("a cold detail supplies stream totals even after only Library tracks change", async () => {
   const { db, id, open, read } = await fixture(10);
   const trackId = addTrack(db, { title: "Local", artist: "Band", album: "Disc", durationMs: 30 });
