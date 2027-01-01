@@ -966,8 +966,14 @@ test("a grid swipe follows the photo order, includes Mine and keeps a single gri
   assert.equal(tree.root.findAllByType("own-grid" as never).length, 1, "the one it left stays");
   assert.equal(shown().findAllByType("own-grid" as never).length, 0);
   assert.equal(songCards(tree).length, 9, "the one after mounts later");
-  await quiet();
-  assert.equal(songCards(tree).length, 10);
+  // #3375: the next finger is already down, so no background turn can run.
+  // The video moves 526 px left over a ~960 px grid before reversing.
+  const across = { translationX: -192, velocityX: -300, y: 70 };
+  act(() => pan().onActivate?.(across));
+  pan().onUpdate(across);
+  assert.ok(surface().progress.get() > 0.5);
+  assert.equal(songCards(tree).length, 10, "the next grid follows the finger before idle");
+  assert.deepEqual(selected(), ["Eva"], "the drag can still reverse");
 
   pan().onUpdate({ translationX: 145, velocityX: 210, y: 70 });
   assert.ok(surface().progress.get() < 0);
