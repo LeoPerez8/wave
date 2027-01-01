@@ -75,6 +75,14 @@ class WaveLiquidView(context: Context, appContext: AppContext) : ExpoView(contex
   var dragFocus = .5f
     set(value) { if (field != value) { field = value; invalidate() } }
   private val inPlace get() = if (direct) childByNativeId(this, liquidPageId(page)) else null
+
+  // React Native lays the three drag pages over one another. ExpoView inherits
+  // LinearLayout, whose later layout pass can give the empty previous page the
+  // whole width and move the current page outside the host with zero width.
+  override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+    if (!direct) super.onLayout(changed, left, top, right, bottom)
+  }
+
   /**
    * The page a finger is bringing. One with nothing in it is never shown: the page in place stays
    * whole, and takes the touches.

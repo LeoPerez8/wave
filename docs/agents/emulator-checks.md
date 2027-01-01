@@ -374,6 +374,22 @@ uses (`emulator -avd <name> -read-only -no-window -no-audio -port <port>`, seria
 `emulator-<port>`; for a profile, `emulator.ts [--profile weak] --port <port>`). It shares the AVD's
 installed Wave and Library and writes nothing back. Shut it down when done.
 
+## Orbits after a cold start (#3367)
+
+Use a test profile with nine songs in its own Orbit and at least two other people. From a
+cold start scroll vertically to Orbits. Before touching the grid, check that all nine tiles
+appear and stay visible for ten seconds. Switch to Library and back and check again. Repeat
+three times. A horizontal swipe can hide the fault by triggering a new layout.
+
+With the grid in view, inspect `adb -s <serial> shell dumpsys activity top -a` on an unminified
+build. Find the square `WaveLiquidView` with three direct children. Their bounds are relative
+to the host. All three start at (0, 0), and the middle child fills the host. The empty
+previous page can have zero height. A middle child at the right edge with zero width means
+Android laid the pages out side by side, even if React reported the right grid size.
+
+Finally swipe forward twice in quick succession. Check that the lens follows each swipe,
+the third person stays selected after ten seconds and a tap plays the tile in sight.
+
 ## Limits
 
 - `wave-run-903` needs about 7.4 GB free on `/` to create its data partition.
