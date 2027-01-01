@@ -506,6 +506,26 @@ export const observeSqlTasks = (
   };
 };
 
+/** Count playlist entries checked for deletion while preserving the playlist order index. */
+export const tracePlaylistVisits = <A>(db: TestDatabase, read: () => A) => {
+  const client = clients.get(db);
+  if (client === undefined) throw new Error("not a test database");
+  let visits = 0;
+  client.create_function("wave_deleted", (deleted: number) => {
+    visits++;
+    return deleted;
+  });
+  client.exec(`
+    CREATE TEMP VIEW playlist_items AS
+      SELECT wave_deleted(deleted) AS deleted, * FROM main.playlist_items;
+  `);
+  try {
+    return { result: read(), visits };
+  } finally {
+    client.exec("DROP VIEW temp.playlist_items");
+  }
+};
+
 /**
  * Count credit-key evaluations in a read, separately from timing/EXPLAIN.
  * Temporary views preserve the indexed artist_id columns and wrap only their

@@ -35,6 +35,7 @@ import {
   addTrack,
   migrateTestDatabase,
   openTestDatabase,
+  tracePlaylistVisits,
   traceQueries,
   type TestDatabase,
 } from "./testDatabase.ts";
@@ -438,6 +439,70 @@ describe("the filling playlist's page", () => {
 });
 
 describe("selectPlaylistCovers", () => {
+  test("finding the fourth cover stops the read even after a long run of repeats", () => {
+    const id = newPlaylist("Repeats");
+    db.run(sql`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<1024)
+      INSERT INTO playlist_items (playlist_id, sync_id, order_key, added_at, changed_at, phone_id, yt_song)
+      SELECT ${id}, printf('item%04d', i), 'tied', 0, 0, 'phone',
+        json_object('artworkUrl', CASE i WHEN 17 THEN 'b' WHEN 18 THEN 'c' WHEN 81 THEN 'd' ELSE 'a' END)
+      FROM n ORDER BY i DESC`);
+    const read = () => selectPlaylistCovers(db, id).get(id);
+    const { result, visits } = tracePlaylistVisits(db, read);
+    assert.deepEqual(result?.thumbPaths, ["a", "b", "c", "d"]);
+    assert.ok(visits <= 100, `checked ${visits} entries`);
+    const traced = traceQueries(db, read);
+    assert.deepEqual(traced.result, result);
+    assert.ok(traced.queries.reduce((sum, q) => sum + q.rows, 0) <= 8);
+  });
+
+  test("a URL matching a local hash keeps the first tile and leaves room for later covers", () => {
+    const id = newPlaylist("Collisions");
+    ids.Two = addTrack(db, { title: "Two", album: "Two", artworkHash: "two" });
+    ids.Three = addTrack(db, { title: "Three", album: "Three", artworkHash: "three" });
+    addToPlaylist(
+      db,
+      id,
+      [
+        stream(yt("first", { artworkUrl: "ok" })),
+        library("Airbag"),
+        library("Two"),
+        stream(yt("second", { artworkUrl: "two" })),
+        library("Three"),
+        stream(yt("third", { artworkUrl: "three" })),
+        stream(yt("last")),
+      ],
+      0,
+    );
+    assert.deepEqual(selectPlaylistCovers(db, id).get(id), {
+      thumbPaths: ["ok", "/covers/two.thumb.jpg", "/covers/three.thumb.jpg", "https://yt/last"],
+      artworkPaths: ["ok", "/covers/two.jpg", "/covers/three.jpg", "https://yt/last"],
+    });
+  });
+
+  test("stored URLs that read back as the same text use one tile and bounded transfers", () => {
+    const id = newPlaylist("Damaged URLs");
+    const stored = [
+      "not JSON",
+      '{"artworkUrl":42}',
+      ...Array.from({ length: 32 }, (_, i) => JSON.stringify({ artworkUrl: `a\0${i}` })),
+      ...["b", "c", "d"].map((artworkUrl) => JSON.stringify({ artworkUrl })),
+    ];
+    db.insert(schema.playlistItems)
+      .values(
+        stored.map((ytSong, i) => ({
+          playlistId: id,
+          ytSong,
+          orderKey: String(i).padStart(2, "0"),
+          addedAt: i,
+          changedAt: i,
+        })),
+      )
+      .run();
+    const { result, queries } = traceQueries(db, () => selectPlaylistCovers(db, id));
+    assert.deepEqual(result.get(id)?.thumbPaths, ["a", "b", "c", "d"]);
+    assert.ok(queries.reduce((sum, q) => sum + q.rows, 0) <= 8);
+  });
+
   test("a mosaic's later tiles can come from far down a long playlist", () => {
     const long = newPlaylist("Long");
     const same = Array.from({ length: 300 }, (_, i) =>

@@ -1530,51 +1530,44 @@ const entriesOf = (playlists: number | readonly number[] | undefined) =>
 /** Up to this many playlists' mosaics are found by walking each from its top (`walkCovers`). */
 const WALKED_MOSAICS = 4;
 
-/** Entries `walkCovers` samples before SQLite picks the tiles. */
-const FIRST_WALK = 16;
-
 /**
- * [playlistId]'s mosaic, from its first entries when four different covers
- * turn up there, otherwise from SQLite. Null when it has no cover.
+ * The playlist order index lets SQLite stop as soon as the mosaic fills.
+ * Only local art has separate paths. Keep the URL in one column so SQLite
+ * extracts it just once per entry, even for thousands of repeats.
  */
 const walkCovers = (db: LibraryDatabase, playlistId: number): PlaylistCovers | null => {
-  const thumbs: string[] = [];
-  const paths: string[] = [];
-  const seen = new Set<string>();
-
-  const rows = db.all<{ cover: string | null; thumbPath: string; path: string }>(sql`
-      SELECT coalesce(aw.hash, items.url) AS cover,
-        coalesce(aw.thumb_path, items.url) AS thumbPath,
-        coalesce(aw.path, items.url) AS path
-      FROM (
-        SELECT pi.order_key, pi.sync_id, al.artwork_hash,
-          CASE WHEN json_valid(pi.yt_song) THEN
-            CASE json_type(pi.yt_song, '$.artworkUrl')
-              WHEN 'text' THEN json_extract(pi.yt_song, '$.artworkUrl')
-            END
-          END AS url
-        FROM playlist_items pi
-        LEFT JOIN tracks t ON t.id = pi.track_id
-        LEFT JOIN albums al ON al.id = t.album_id
-        WHERE pi.playlist_id = ${playlistId} AND NOT pi.deleted
-        ORDER BY pi.order_key, pi.sync_id
-        LIMIT ${FIRST_WALK}
-      ) AS items
-      LEFT JOIN artwork aw ON aw.hash = items.artwork_hash
-      ORDER BY items.order_key, items.sync_id`);
-  for (const row of rows) {
-    if (row.cover === null || seen.has(row.cover)) continue;
-    seen.add(row.cover);
-    thumbs.push(row.thumbPath);
-    paths.push(row.path);
-    if (thumbs.length === MOSAIC_TILES) break;
+  type Tile = { cover: string; thumbPath: string | null; path: string | null };
+  const tiles = new Map<string, Tile>();
+  // DISTINCT can return both a local file and a URL with the same key.
+  // Keep the first. Each key has at most two forms, so even three collisions
+  // need at most seven rows to find four tiles.
+  for (let offset = 0; tiles.size < MOSAIC_TILES;) {
+    const limit = MOSAIC_TILES - tiles.size;
+    // substr matches the text reader, which stops at an embedded NUL, before DISTINCT.
+    const rows = db.all<Tile>(sql`
+      SELECT DISTINCT coalesce(aw.hash, substr(json_extract(pi.yt_song, '$.artworkUrl'), 1)) AS cover,
+        aw.thumb_path AS thumbPath, aw.path
+      FROM playlist_items pi
+      LEFT JOIN tracks t ON t.id = pi.track_id
+      LEFT JOIN albums al ON al.id = t.album_id
+      LEFT JOIN artwork aw ON aw.hash = al.artwork_hash
+      WHERE pi.playlist_id = ${playlistId} AND NOT pi.deleted
+        AND (aw.hash IS NOT NULL OR CASE WHEN json_valid(pi.yt_song)
+          THEN json_type(pi.yt_song, '$.artworkUrl') = 'text' END)
+      ORDER BY pi.order_key, pi.sync_id
+      LIMIT ${limit} OFFSET ${offset}`);
+    for (const row of rows) {
+      if (!tiles.has(row.cover)) tiles.set(row.cover, row);
+    }
+    if (rows.length < limit) break;
+    offset += rows.length;
   }
-  // A playlist may repeat the same cover thousands of times. Keep that
-  // scan in SQLite instead of handing all those rows to the JS thread.
-  if (rows.length === FIRST_WALK && thumbs.length < MOSAIC_TILES)
-    return groupedCovers(db, [playlistId]).get(playlistId) ?? null;
-  if (thumbs.length === 0) return null;
-  return { thumbPaths: playlistMosaic(thumbs), artworkPaths: playlistMosaic(paths) };
+  if (tiles.size === 0) return null;
+  const covers = [...tiles.values()];
+  return {
+    thumbPaths: playlistMosaic(covers.map((row) => row.thumbPath ?? row.cover)),
+    artworkPaths: playlistMosaic(covers.map((row) => row.path ?? row.cover)),
+  };
 };
 
 /**
@@ -1836,6 +1829,7 @@ const summaryCache = new WeakMap<
 
 /** Every playlist's top entries in one statement; those with too few covers there are read whole. */
 const firstCovers = (db: LibraryDatabase, ids: readonly number[]): Map<number, PlaylistCovers> => {
+  const FIRST_WALK = 16;
   const found = new Map<number, PlaylistCovers>();
   const short: number[] = [];
   for (const { id, tops } of db.all<{ id: number; tops: string }>(sql`
