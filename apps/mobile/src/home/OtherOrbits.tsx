@@ -799,8 +799,8 @@ function PersonStrip({
 }
 
 /**
- * The grids on each side wait mounted, so a swipe commits nothing until it has landed: the lens
- * reads each frame on the UI thread (#3358).
+ * Prepare both neighbours when idle, or as soon as a swipe needs them. The lens reads each
+ * frame on the UI thread, and the person changes only at landing (#3358, #3375).
  */
 function OrbitSwipe({
   visit,
@@ -935,10 +935,22 @@ function OrbitSwipe({
     },
     [available, elapsed, finish, page, progress, reduced, target],
   );
+  // A second swipe may start before the idle turn that prepares the next grid.
+  // That turn cannot run with a finger down. Once the horizontal pan wins, the
+  // neighbour is visible work. Ignore a request delivered after a page change.
+  const prepareDrag = useCallback(() => {
+    if (mounted.current && latest.current.page === page && !latest.current.selecting) {
+      setBeside({ id: current, slot });
+    }
+  }, [current, page, slot]);
   const pan = usePanGesture({
     enabled: !selecting && people.length > 1 ? heldTouchFree : false,
     activeOffsetX: [-24, 24],
     failOffsetY: [-12, 12],
+    onActivate: () => {
+      "worklet";
+      if (waits && heldTouchFree.get()) scheduleOnRN(prepareDrag);
+    },
     onUpdate: (event) => {
       "worklet";
       if (reduced || !heldTouchFree.get() || available <= 0) return;
