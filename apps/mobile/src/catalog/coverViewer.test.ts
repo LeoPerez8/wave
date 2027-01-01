@@ -18,6 +18,7 @@ const phone: {
   fontScale: number;
   reader: boolean;
   focused: unknown[];
+  lookups: number;
   pan: Handlers;
   pinch: Handlers;
   tap?: { enabled: boolean; onActivate: () => void };
@@ -26,6 +27,7 @@ const phone: {
   fontScale: 1,
   reader: false,
   focused: [],
+  lookups: 0,
   pan: {},
   pinch: {},
 };
@@ -60,7 +62,7 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
       export const View = "view";
       export const StyleSheet = { absoluteFill: {}, create: styles => styles };
       export const useWindowDimensions = () => ({
-        width: globalThis.__coverViewer.width, height: 800, fontScale: globalThis.__coverViewer.fontScale,
+        width: globalThis.__coverViewer.width, height: 800, scale: 3, fontScale: globalThis.__coverViewer.fontScale,
       });
       export const AccessibilityInfo = {
         sendAccessibilityEvent: (view, event) => globalThis.__coverViewer.focused.push([view, event]),
@@ -121,6 +123,14 @@ const [{ AlbumBackCover }, overlay, { OverlayFill }, { openCoverViewer }] = awai
       "export const ArtworkOpeningView = ({ children }) => children;",
     ),
     "@/catalog/Artwork": stubModule("export const Artwork = 'artwork';"),
+    "@/catalog/songArtwork": stubModule(`
+      import { coverKeys } from ${core};
+      const saved = JSON.stringify(["album", "transa", "caetano veloso"]);
+      export const useSongArtwork = (uri, identity) => {
+        globalThis.__coverViewer.lookups++;
+        return identity && coverKeys(identity, uri).has(saved) ? "file:///transa.jpg" : uri;
+      };
+    `),
     "@/motion/Press": stubModule("export const Press = 'press';"),
     "@/components/IconButton": stubModule("export const IconButton = 'icon-button';"),
     "@/components/Text": stubModule("export const Text = 'text';"),
@@ -149,11 +159,13 @@ const COVER = "https://lh3.googleusercontent.com/transa=w544-h544";
 function Page({
   cover,
   title = "Transa",
+  artist,
   download = null,
   furniture = null,
 }: {
   cover: string | undefined;
   title?: string;
+  artist?: string;
   download?: HeadAction | null;
   furniture?: string | null;
 }) {
@@ -163,7 +175,7 @@ function Page({
       key: "page",
       title,
       artworkUri: cover,
-      artist: null,
+      artist: artist ? { name: artist, accessibilityLabel: artist, onPress: null } : null,
       furniture,
       download,
       progress: { progress: null, group: null },
@@ -188,7 +200,7 @@ const mount = async (cover: string | null = COVER, title?: string): Promise<Reac
 afterEach(async () => {
   await act(() => tree?.unmount());
   for (const entry of overlay.hostCards().entries) overlay.removeOverlay(entry.id);
-  Object.assign(phone, { width: 400, fontScale: 1, reader: false, focused: [] });
+  Object.assign(phone, { width: 400, fontScale: 1, reader: false, focused: [], lookups: 0 });
 });
 
 const all = (root: ReactTestInstance, type: string) =>
@@ -336,6 +348,32 @@ test("an album without a cover isn't tappable", async () => {
   const root = await mount(null);
   assert.equal(all(root, "press").length, 0);
   assert.equal(all(root, "artwork").length, 1);
+});
+
+test("a cover saved for the album and artist shows on the page and opens full size", async () => {
+  const root = await mount(null);
+  await act(() =>
+    tree!.update(createElement(Page, { cover: undefined, artist: "Caetano Veloso" })),
+  );
+  assert.equal(all(root, "artwork")[0]?.props.uri, "file:///transa.jpg");
+  await tapCover(root);
+  const [, larger] = viewer(root).flatMap((node) => all(node, "artwork"));
+  assert.equal(larger?.props.uri, "file:///transa.jpg");
+});
+
+test("a matching title alone cannot supply a different artist's cover", async () => {
+  const root = await mount(null);
+  assert.equal(phone.lookups, 0);
+  await act(() => tree!.update(createElement(Page, { cover: undefined, artist: "Another" })));
+  assert.equal(all(root, "artwork")[0]?.props.uri, undefined);
+  assert.equal(all(root, "press").length, 0);
+});
+
+test("an explicit cover needs no album lookup even when another edition was saved", async () => {
+  const root = await mount();
+  await act(() => tree!.update(createElement(Page, { cover: COVER, artist: "Caetano Veloso" })));
+  assert.equal(all(root, "artwork")[0]?.props.uri, COVER);
+  assert.equal(phone.lookups, 0);
 });
 
 test("the page's cover shows first, and the larger one over it only once it has loaded", async () => {
