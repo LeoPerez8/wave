@@ -96,81 +96,107 @@ const [{ useLegendListRef }] = await loadWithStubs<[typeof import("./legendListR
   },
 );
 
-for (const indexed of [false, true]) {
-  for (const [from, to, offset] of [
-    [56, 89, 5607],
-    [89, 56, 8930],
-  ] as const) {
-    test(`text resize from ${from} to ${to} aligns the first visible song once (${indexed ? "indexed" : "filtered"})`, async () => {
-      const ref = createRef<LegendListRef>();
-      const data = Array.from({ length: 512 }, (_, i) => i + 1);
-      const Parent = ({ height }: { height: number }) => {
-        const list = useLegendListRef(ref);
-        const keyExtractor = Object.assign((id: number) => String(id), {
-          waveHeight: height,
-          waveEpoch: String,
-          waveViewport: indexed
-            ? { height, epoch: String, data, get: (key: string) => Number(key) - 1 }
-            : undefined,
+for (const change of ["stable", "append", "reorder", "remove", "toggle", "epoch"]) {
+  for (const indexed of [false, true]) {
+    for (const [from, to, offset] of [
+      [56, 89, 5607],
+      [89, 56, 8930],
+    ] as const) {
+      test(`${change} during text resize from ${from} to ${to} aligns the first visible song once (${indexed ? "indexed" : "filtered"})`, async () => {
+        const ref = createRef<LegendListRef>();
+        const original = Array.from({ length: 512 }, (_, i) => i + 1);
+        const updated =
+          change === "append"
+            ? [...original, 513]
+            : change === "reorder"
+              ? original.toReversed()
+              : change === "remove"
+                ? original.slice(1)
+                : original;
+        const turned = (key: string) => key + "~";
+        const Parent = ({ height }: { height: number }) => {
+          const list = useLegendListRef(ref);
+          const data = height === from ? original : updated;
+          const epoch = height === to && change === "epoch" ? turned : String;
+          const eligible = height === to && change === "toggle" ? !indexed : indexed;
+          const keyExtractor = Object.assign((id: number) => epoch(String(id)), {
+            waveHeight: height,
+            waveEpoch: epoch,
+            waveViewport: eligible
+              ? {
+                  height,
+                  epoch,
+                  data,
+                  get: (key: string) => {
+                    const i = data.indexOf(Number.parseInt(key, 10));
+                    return i >= 0 && epoch(String(data[i])) === key ? i : undefined;
+                  },
+                }
+              : undefined,
+          });
+          return createElement(AnimatedLegendList<number>, {
+            ref: list,
+            data,
+            keyExtractor,
+            recycleItems: true,
+            estimatedItemSize: height,
+            getFixedItemSize: () => height,
+            renderItem: () => null,
+          });
+        };
+        let tree!: ReactTestRenderer;
+        const previous = laidOut.row;
+        const requests: number[] = [];
+        const scrollTo = native.scrollTo;
+        native.scrollTo = ({ y }) => requests.push(y);
+        const marker = (): number =>
+          tree.root.find(
+            ({ type, props }) => String(type) === "view" && props["style"]?.height === 10_000_000,
+          ).props["style"].top;
+        screen.fontScale = from / 56;
+        laidOut.row = from;
+        act(() => {
+          tree = create(createElement(Parent, { height: from }));
         });
-        return createElement(AnimatedLegendList<number>, {
-          ref: list,
-          data,
-          keyExtractor,
-          recycleItems: true,
-          estimatedItemSize: height,
-          getFixedItemSize: () => height,
-          renderItem: () => null,
-        });
-      };
-      let tree!: ReactTestRenderer;
-      const previous = laidOut.row;
-      const requests: number[] = [];
-      const scrollTo = native.scrollTo;
-      native.scrollTo = ({ y }) => requests.push(y);
-      const marker = (): number =>
-        tree.root.find(
-          ({ type, props }) => String(type) === "view" && props["style"]?.height === 10_000_000,
-        ).props["style"].top;
-      screen.fontScale = from / 56;
-      laidOut.row = from;
-      act(() => {
-        tree = create(createElement(Parent, { height: from }));
+        try {
+          await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+          act(() =>
+            tree.root
+              .find(({ type }) => String(type) === "scroll")
+              .props["onScroll"]({
+                nativeEvent: {
+                  contentOffset: { x: 0, y: offset },
+                  contentSize: { width: 400, height: original.length * from },
+                  layoutMeasurement: { width: 400, height: 800 },
+                },
+              }),
+          );
+          assert.equal(ref.current!.getState().start, 100);
+          const before = marker();
+          requests.length = 0;
+          screen.fontScale = to / 56;
+          laidOut.row = to;
+          act(() => tree.update(createElement(Parent, { height: to })));
+          assert.equal(ref.current!.getState().start, 100);
+          await act(() => new Promise<void>((done) => setTimeout(done, 60)));
+          assert.equal(ref.current!.getState().start, 100);
+          assert.equal(ref.current!.getState().positionAtIndex(100), 100 * to);
+          assert.equal(
+            ref.current!.getState().indexByKey(change === "epoch" ? "101~" : "101"),
+            updated.indexOf(101),
+          );
+          // Android also offsets the scroll by the movement of the maintained child.
+          const delta = marker() - before;
+          assert.equal(delta, 0);
+          assert.deepEqual(requests, [100 * to]);
+          assert.equal((requests.at(-1) ?? offset) + delta, 100 * to);
+        } finally {
+          act(() => tree.unmount());
+          native.scrollTo = scrollTo;
+          laidOut.row = previous;
+          screen.fontScale = 1;
+        }
       });
-      try {
-        await act(() => new Promise<void>((done) => setTimeout(done, 50)));
-        act(() =>
-          tree.root
-            .find(({ type }) => String(type) === "scroll")
-            .props["onScroll"]({
-              nativeEvent: {
-                contentOffset: { x: 0, y: offset },
-                contentSize: { width: 400, height: data.length * from },
-                layoutMeasurement: { width: 400, height: 800 },
-              },
-            }),
-        );
-        assert.equal(ref.current!.getState().start, 100);
-        const before = marker();
-        requests.length = 0;
-        screen.fontScale = to / 56;
-        laidOut.row = to;
-        act(() => tree.update(createElement(Parent, { height: to })));
-        assert.equal(ref.current!.getState().start, 100);
-        await act(() => new Promise<void>((done) => setTimeout(done, 60)));
-        assert.equal(ref.current!.getState().start, 100);
-        assert.equal(ref.current!.getState().positionAtIndex(100), 100 * to);
-        // Android also offsets the scroll by the movement of the maintained child.
-        const delta = marker() - before;
-        assert.equal(delta, 0);
-        assert.deepEqual(requests, [100 * to]);
-        assert.equal((requests.at(-1) ?? offset) + delta, 100 * to);
-      } finally {
-        act(() => tree.unmount());
-        native.scrollTo = scrollTo;
-        laidOut.row = previous;
-        screen.fontScale = 1;
-      }
-    });
+    }
   }
 }
