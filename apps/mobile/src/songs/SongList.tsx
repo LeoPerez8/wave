@@ -170,6 +170,32 @@ function DiscHead({
 /** Search's lead song (#2372): larger text grows past its cover, so the row sizes itself. */
 const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind === "lead";
 
+// Create the extractor and its metadata together, outside the compiled component.
+// A callback already held by LegendList must keep the descriptor it was given.
+function summaryKey<T>(
+  listKey: (item: T, index: number) => string,
+  epoch: (key: string) => string,
+  height: number,
+  data: readonly T[],
+  cellIndex: SongListProps<T>["cellIndex"],
+) {
+  const waveViewport = cellIndex && {
+    data,
+    height,
+    epoch,
+    get(key: string) {
+      const index = cellIndex(key);
+      if (index === undefined || index < 0 || index >= data.length) return undefined;
+      return listKey(data[index]!, index) === key ? index : undefined;
+    },
+  };
+  return Object.assign((item: T, index: number) => listKey(item, index), {
+    waveEpoch: epoch,
+    waveHeight: height,
+    waveViewport,
+  });
+}
+
 /** The list owns subscriptions. Recycled leaves receive primitive display props and stable actions. */
 export function SongList<T>({
   ref,
@@ -378,28 +404,11 @@ export function SongList<T>({
     [alwaysRender, turned],
   );
   const rowHeight = twoLineRowHeight(fontScale);
-  // Private contract with the pinned LegendList patch. An unpatched list calls the same key.
-  const viewportKey = useMemo(() => {
-    if (!hasSummary) return listKey;
-    // useOrderFade keeps this callback stable until parity or the held key changes.
-    const keyOf = Object.assign((item: T, index: number) => listKey(item, index), {
-      waveEpoch: turned,
-      waveHeight: rowHeight,
-    });
-    if (!cellIndex || given !== ordered || data !== ordered) return keyOf;
-    return Object.assign(keyOf, {
-      waveViewport: {
-        data: given,
-        height: rowHeight,
-        epoch: turned,
-        get(key: string) {
-          const index = cellIndex(key);
-          if (index === undefined || index < 0 || index >= given.length) return undefined;
-          return listKey(given[index]!, index) === key ? index : undefined;
-        },
-      },
-    });
-  }, [cellIndex, data, given, hasSummary, listKey, ordered, rowHeight, turned]);
+  const visibleCellIndex = given === ordered && data === ordered ? cellIndex : undefined;
+  const viewportKey = useMemo(
+    () => (hasSummary ? summaryKey(listKey, turned, rowHeight, given, visibleCellIndex) : listKey),
+    [given, hasSummary, listKey, rowHeight, turned, visibleCellIndex],
+  );
   const listView = (
     <List
       // It stops scrolling while a long-pressed finger is held, in its scroll view (#1560).

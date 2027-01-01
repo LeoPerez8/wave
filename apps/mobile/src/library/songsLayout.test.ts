@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createPagedRows, songRowShape } from "@wave/core";
-import { createElement, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import type { LegendListRef } from "@legendapp/list/react-native";
+import { createElement, createRef, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
 import { twoLineRowHeight } from "../catalog/grid.ts";
+import { AnimatedLegendList } from "../perf/phoneLegendList.ts";
 import { loadWithStubs, stubImports } from "../perf/renderHarness.ts";
 import { songsListEntry } from "../songs/songListSources.ts";
 
@@ -42,7 +44,8 @@ const makePages = () =>
   });
 const pages = makePages();
 let list!: List;
-let open!: (value: typeof order) => void;
+type TestOrder = Omit<typeof order, "index"> & { index?: typeof order.index };
+let open!: (value: TestOrder) => void;
 let replacePages!: (value: typeof pages) => void;
 let resize!: (scale: number) => void;
 let opening!: () => boolean;
@@ -61,7 +64,7 @@ const fixture = {
     return songsListEntry(...args);
   },
   useSongOrder() {
-    const [value, set] = useState<typeof order | null>(null);
+    const [value, set] = useState<TestOrder | null>(null);
     open = set;
     return value;
   },
@@ -238,6 +241,74 @@ test("Songs keeps its keys and sizes while live summaries change pools without b
     assert.equal(list.getFixedItemSize(7, 0), twoLineRowHeight(1.75));
   } finally {
     act(() => tree.unmount());
+  }
+});
+
+test("compiled Songs drops and restores both viewport lookups on the same IDs", () => {
+  let owner = 0;
+  const indexed = (revision: number) => {
+    class Positions extends Map<number, number> {
+      override get(id: number) {
+        owner = revision;
+        return super.get(id);
+      }
+    }
+    return { ...order, index: { ...order.index, positions: new Positions(order.index.positions) } };
+  };
+  const ref = createRef<LegendListRef>();
+  const drawn = () =>
+    createElement(AnimatedLegendList<number>, {
+      ref,
+      data: ids,
+      keyExtractor: list.keyExtractor,
+      getFixedItemSize: () => 56,
+      estimatedItemSize: 56,
+      recycleItems: true,
+      renderItem: () => null,
+    });
+  let screen!: ReactTestRenderer;
+  let engine!: ReactTestRenderer;
+  act(() => {
+    screen = create(createElement(SongsList));
+  });
+  act(() => open(indexed(1)));
+  act(() => {
+    engine = create(drawn());
+  });
+  const check = (revision: number) => {
+    const state = ref.current!.getState();
+    owner = 0;
+    assert.equal(state.positionByKey("9-turned"), 56);
+    assert.equal(owner, revision);
+    owner = 0;
+    assert.equal(state.indexByKey("9-turned"), 1);
+    assert.equal(owner, revision);
+  };
+  const published = () =>
+    list.keyExtractor as List["keyExtractor"] & {
+      waveViewport?: { get(key: string): number | undefined };
+    };
+  try {
+    check(1);
+    const first = published();
+    const original = first.waveViewport;
+    act(() => open({ ids, missing: order.missing, spine: order.spine }));
+    act(() => engine.update(drawn()));
+    check(0);
+    const fallback = published();
+    assert.notEqual(fallback, first);
+    assert.equal(fallback.waveViewport, undefined);
+    act(() => open(indexed(2)));
+    act(() => engine.update(drawn()));
+    check(2);
+    assert.notEqual(published(), fallback);
+    assert.equal(fallback.waveViewport, undefined);
+    assert.equal(first.waveViewport, original);
+    assert.equal(first.waveViewport?.get("9-turned"), 1);
+    assert.equal(owner, 1);
+  } finally {
+    act(() => engine.unmount());
+    act(() => screen.unmount());
   }
 });
 

@@ -4,20 +4,25 @@ import { createElement, createRef } from "react";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { LegendListRef } from "@legendapp/list/react-native";
 import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
-import { AnimatedLegendList, laidOut } from "../perf/phoneLegendList.ts";
+import { AnimatedLegendList, laidOut, native } from "../perf/phoneLegendList.ts";
 
 test("an equal order releases its old cell index without materializing every row", () => {
   const ref = createRef<LegendListRef>();
   const ids = Array.from({ length: 1024 }, (_, i) => i + 1);
   let calls = 0;
   let owner = 0;
-  const drawn = (data: number[], revision: number, epoch: (key: string) => string = String) =>
+  const drawn = (
+    data: number[],
+    revision: number,
+    epoch: (key: string) => string = String,
+    height = 56,
+  ) =>
     createElement(AnimatedLegendList<number>, {
       ref,
       data,
       recycleItems: true,
-      estimatedItemSize: 56,
-      getFixedItemSize: () => 56,
+      estimatedItemSize: height,
+      getFixedItemSize: () => height,
       renderItem: () => null,
       keyExtractor: Object.assign(
         (item: number) => {
@@ -25,14 +30,14 @@ test("an equal order releases its old cell index without materializing every row
           return epoch(String(item));
         },
         {
-          waveHeight: 56,
+          waveHeight: height,
           waveEpoch: epoch,
           waveViewport:
             revision === 0
               ? undefined
               : {
                   epoch,
-                  height: 56,
+                  height,
                   data,
                   get(key: string) {
                     owner = revision;
@@ -71,6 +76,10 @@ test("an equal order releases its old cell index without materializing every row
     act(() => tree.update(drawn(ids, 6)));
     assert.equal(ref.current!.getState().indexByKey("1024~"), undefined);
     assert.equal(ref.current!.getState().indexByKey("1024"), 1023);
+    // No parent resize hook here. The engine must still replace the old geometry.
+    act(() => tree.update(drawn(ids, 7, String, 89)));
+    assert.equal(ref.current!.getState().positionByKey("1024"), 1023 * 89);
+    assert.equal(owner, 7);
   } finally {
     act(() => tree.unmount());
   }
@@ -88,57 +97,80 @@ const [{ useLegendListRef }] = await loadWithStubs<[typeof import("./legendListR
 );
 
 for (const indexed of [false, true]) {
-  test(`text resize keeps the first visible song with the default scroll policy (${indexed ? "indexed" : "filtered"})`, async () => {
-    const ref = createRef<LegendListRef>();
-    const data = Array.from({ length: 512 }, (_, i) => i + 1);
-    const Parent = ({ height }: { height: number }) => {
-      const list = useLegendListRef(ref);
-      const keyExtractor = Object.assign((id: number) => String(id), {
-        waveHeight: height,
-        waveEpoch: String,
-        waveViewport: indexed
-          ? { height, epoch: String, data, get: (key: string) => Number(key) - 1 }
-          : undefined,
+  for (const [from, to, offset] of [
+    [56, 89, 5607],
+    [89, 56, 8930],
+  ] as const) {
+    test(`text resize from ${from} to ${to} aligns the first visible song once (${indexed ? "indexed" : "filtered"})`, async () => {
+      const ref = createRef<LegendListRef>();
+      const data = Array.from({ length: 512 }, (_, i) => i + 1);
+      const Parent = ({ height }: { height: number }) => {
+        const list = useLegendListRef(ref);
+        const keyExtractor = Object.assign((id: number) => String(id), {
+          waveHeight: height,
+          waveEpoch: String,
+          waveViewport: indexed
+            ? { height, epoch: String, data, get: (key: string) => Number(key) - 1 }
+            : undefined,
+        });
+        return createElement(AnimatedLegendList<number>, {
+          ref: list,
+          data,
+          keyExtractor,
+          recycleItems: true,
+          estimatedItemSize: height,
+          getFixedItemSize: () => height,
+          renderItem: () => null,
+        });
+      };
+      let tree!: ReactTestRenderer;
+      const previous = laidOut.row;
+      const requests: number[] = [];
+      const scrollTo = native.scrollTo;
+      native.scrollTo = ({ y }) => requests.push(y);
+      const marker = (): number =>
+        tree.root.find(
+          ({ type, props }) => String(type) === "view" && props["style"]?.height === 10_000_000,
+        ).props["style"].top;
+      screen.fontScale = from / 56;
+      laidOut.row = from;
+      act(() => {
+        tree = create(createElement(Parent, { height: from }));
       });
-      return createElement(AnimatedLegendList<number>, {
-        ref: list,
-        data,
-        keyExtractor,
-        recycleItems: true,
-        estimatedItemSize: height,
-        getFixedItemSize: () => height,
-        renderItem: () => null,
-      });
-    };
-    let tree!: ReactTestRenderer;
-    const previous = laidOut.row;
-    laidOut.row = 56;
-    act(() => {
-      tree = create(createElement(Parent, { height: 56 }));
+      try {
+        await act(() => new Promise<void>((done) => setTimeout(done, 50)));
+        act(() =>
+          tree.root
+            .find(({ type }) => String(type) === "scroll")
+            .props["onScroll"]({
+              nativeEvent: {
+                contentOffset: { x: 0, y: offset },
+                contentSize: { width: 400, height: data.length * from },
+                layoutMeasurement: { width: 400, height: 800 },
+              },
+            }),
+        );
+        assert.equal(ref.current!.getState().start, 100);
+        const before = marker();
+        requests.length = 0;
+        screen.fontScale = to / 56;
+        laidOut.row = to;
+        act(() => tree.update(createElement(Parent, { height: to })));
+        assert.equal(ref.current!.getState().start, 100);
+        await act(() => new Promise<void>((done) => setTimeout(done, 60)));
+        assert.equal(ref.current!.getState().start, 100);
+        assert.equal(ref.current!.getState().positionAtIndex(100), 100 * to);
+        // Android also offsets the scroll by the movement of the maintained child.
+        const delta = marker() - before;
+        assert.equal(delta, 0);
+        assert.deepEqual(requests, [100 * to]);
+        assert.equal((requests.at(-1) ?? offset) + delta, 100 * to);
+      } finally {
+        act(() => tree.unmount());
+        native.scrollTo = scrollTo;
+        laidOut.row = previous;
+        screen.fontScale = 1;
+      }
     });
-    try {
-      await act(() => new Promise<void>((done) => setTimeout(done, 50)));
-      act(() =>
-        tree.root
-          .find(({ type }) => String(type) === "scroll")
-          .props["onScroll"]({
-            nativeEvent: {
-              contentOffset: { x: 0, y: 5607 },
-              contentSize: { width: 400, height: data.length * 56 },
-              layoutMeasurement: { width: 400, height: 800 },
-            },
-          }),
-      );
-      assert.equal(ref.current!.getState().start, 100);
-      screen.fontScale = 89 / 56;
-      laidOut.row = 89;
-      act(() => tree.update(createElement(Parent, { height: 89 })));
-      assert.equal(ref.current!.getState().start, 100);
-      assert.equal(ref.current!.getState().positionAtIndex(100), 8900);
-    } finally {
-      act(() => tree.unmount());
-      laidOut.row = previous;
-      screen.fontScale = 1;
-    }
-  });
+  }
 }
