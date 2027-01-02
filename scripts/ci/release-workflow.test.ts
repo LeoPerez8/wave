@@ -12,6 +12,9 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fixtureShell } from "./test-shell.ts";
 
+const clean = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
+);
 const FILES = ["ci.yml", "android.yml", "mobile.yml", "desktop.yml"] as const;
 type File = (typeof FILES)[number];
 
@@ -261,7 +264,7 @@ describe("PR admission", () => {
       fixtureShell(),
       ["-ec", 'gh() { echo "$CURRENT"; }\nsleep() { CURRENT=${AFTER_SLEEP:-$CURRENT}; }\n' + body],
       {
-        env: { ...process.env, ...env },
+        env: { ...clean, ...env },
         encoding: "utf8",
         windowsHide: true,
       },
@@ -387,7 +390,7 @@ describe("Canvas", () => {
       return spawnSync(fixtureShell(), ["-ec", body], {
         cwd,
         env: {
-          ...process.env,
+          ...clean,
           IS_BUMP: "true",
           BEFORE: git("rev-parse", "HEAD"),
           OWNER: "LeoPerez8",
@@ -440,7 +443,7 @@ describe("fast mode", () => {
       ],
       {
         env: {
-          ...process.env,
+          ...clean,
           SOURCE_SHA: "src",
           STATIC_SOURCE: "",
           CANVAS_CHECKS: "true",
@@ -483,7 +486,7 @@ describe("fast mode", () => {
         .replace(/^ {10}/gm, "");
       return spawnSync(fixtureShell(), ["-ec", body], {
         env: {
-          ...process.env,
+          ...clean,
           EVENT: "pull_request refs/pull/1/merge",
           PR_BRANCH: "",
           GATE_FIRST: "false",
@@ -888,7 +891,7 @@ describe("the weekly promotion", () => {
     assert.ok(last.text.includes(`UPDATE: ${outcome("Publish the over-the-air update")}`));
     const status = (APK: string, UPDATE: string) =>
       spawnSync(fixtureShell(), ["-ec", last.text.split("run: |\n")[1]!.replace(/^ {10}/gm, "")], {
-        env: { ...process.env, APK, UPDATE },
+        env: { ...clean, APK, UPDATE },
         windowsHide: true,
       }).status;
     assert.equal(status("success", "success"), 0);

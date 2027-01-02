@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { exec, fixture, git, gitEnv, pathSeparator } from "./test-repo.ts";
+import { cleanGitEnv, exec, fixture, git, gitEnv, pathSeparator } from "./test-repo.ts";
 
 const script = fileURLToPath(new URL("../lane.sh", import.meta.url));
 
@@ -104,7 +104,7 @@ const setup = async ({ lanes = 8, ceiling = 20, readings = NO_ROOM } = {}) => {
     exec("bash", [script, ...args], {
       cwd: main,
       env: {
-        ...process.env,
+        ...cleanGitEnv(),
         ...gitEnv,
         PATH: `${dir}/bin${pathSeparator}${process.env.PATH}`,
         WAVE_LANE_ROOT: root,
@@ -178,7 +178,7 @@ describe("lane.sh", { concurrency: true }, () => {
       const commit = () =>
         exec("git", ["commit", "-qm", "source"], {
           cwd: lane,
-          env: { ...process.env, ...gitEnv, GIT_CONFIG_COUNT: "0" },
+          env: { ...cleanGitEnv(), ...gitEnv, GIT_CONFIG_COUNT: "0" },
         });
       writeFileSync(`${lane}/a.ts`, 'import { unused } from "./other";\nexport const a=1');
       writeFileSync(`${lane}/b.ts`, "export const b =");

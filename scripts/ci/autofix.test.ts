@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { exec, git, gitEnv, slash } from "./test-repo.ts";
+import { cleanGitEnv, exec, git, gitEnv, slash } from "./test-repo.ts";
 
 const fmtScript = "prettier --write .";
 
@@ -58,7 +58,7 @@ async function runAutofix(
     {
       cwd,
       env: {
-        ...process.env,
+        ...cleanGitEnv(),
         ...gitEnv,
         BASE_SHA: base,
         GITHUB_OUTPUT: ".git/output",

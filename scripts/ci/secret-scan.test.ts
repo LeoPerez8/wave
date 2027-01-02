@@ -9,12 +9,19 @@ import { fileURLToPath } from "node:url";
 import { fixtureShell } from "./test-shell.ts";
 
 const script = fileURLToPath(new URL("./secret-scan.sh", import.meta.url));
+const clean = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
+);
 
 /** A scratch repo with scripts/ci (previous-tag.sh reads its tags) and a commit per name. */
 const repo = () => {
   const dir = mkdtempSync(join(tmpdir(), "wave-scan-"));
   const git = (...args: string[]) =>
-    execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", windowsHide: true }).trim();
+    execFileSync("git", ["-C", dir, ...args], {
+      encoding: "utf8",
+      env: clean,
+      windowsHide: true,
+    }).trim();
   git("init", "-q", "-b", "main");
   const commit = (name: string) => {
     writeFileSync(join(dir, `${name}.txt`), name);

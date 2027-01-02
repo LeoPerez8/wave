@@ -40,6 +40,10 @@ export const gitEnv: Record<string, string> = {
   GIT_CONFIG_VALUE_3: "none",
 };
 
+/** Process environment without inherited git variables, which a git hook sets to the real repo. */
+export const cleanGitEnv = (env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv =>
+  Object.fromEntries(Object.entries(env).filter(([name]) => !/^GIT_/i.test(name)));
+
 type Result = { status: number | null; stdout: string; stderr: string };
 
 /** Runs a program to its end, hidden, and gives back its exit code and output. */
@@ -54,7 +58,7 @@ export const exec = (
       args,
       {
         cwd: options.cwd,
-        env: options.env ?? { ...process.env, ...gitEnv },
+        env: options.env ?? { ...cleanGitEnv(), ...gitEnv },
         windowsHide: true,
         stdio: ["ignore", "pipe", "pipe"],
       },

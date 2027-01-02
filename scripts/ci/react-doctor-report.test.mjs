@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+
+const cleanEnv = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
+);
+const gitEnv = {
+  ...cleanEnv,
+  GIT_AUTHOR_NAME: "CI",
+  GIT_AUTHOR_EMAIL: "ci@example.com",
+  GIT_COMMITTER_NAME: "CI",
+  GIT_COMMITTER_EMAIL: "ci@example.com",
+};
 
 const emptyComparison = {
   schemaVersion: 3,
@@ -23,6 +34,7 @@ function check(report, mode = "baseline") {
     writeFileSync(path, JSON.stringify(report));
     return spawnSync(process.execPath, ["scripts/ci/react-doctor-report.mjs", path, mode], {
       encoding: "utf8",
+      env: cleanEnv,
       windowsHide: true,
     });
   } finally {
@@ -39,7 +51,11 @@ test("a comparison with no changed React source passes without scanning a projec
 function repository(changed) {
   const root = mkdtempSync(join(tmpdir(), "wave-doctor-repo-"));
   const git = (...args) => {
-    const result = spawnSync("git", ["-C", root, ...args], { encoding: "utf8", windowsHide: true });
+    const result = spawnSync("git", ["-C", root, "-c", "core.autocrlf=false", ...args], {
+      encoding: "utf8",
+      env: gitEnv,
+      windowsHide: true,
+    });
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };
@@ -48,8 +64,6 @@ function repository(changed) {
     writeFileSync(join(root, file), text);
   };
   git("init", "-q");
-  git("config", "user.email", "ci@example.com");
-  git("config", "user.name", "CI");
   write("apps/mobile/src/App.tsx", "export {};\n");
   git("add", "-A");
   git("commit", "-q", "-m", "base");
@@ -75,6 +89,46 @@ test("a comparison whose changes hold no React source passes without scanning a 
     assert.equal(result.status, 0, result.stderr);
   } finally {
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("leaves another repo alone when GIT_DIR points at it", () => {
+  const other = mkdtempSync(join(tmpdir(), "wave-doctor-other-"));
+  const otherGit = (...args) =>
+    spawnSync("git", ["-C", other, ...args], { encoding: "utf8", env: gitEnv, windowsHide: true });
+  try {
+    assert.equal(otherGit("init", "-q").status, 0);
+    assert.equal(otherGit("config", "core.autocrlf", "false").status, 0);
+    assert.equal(
+      otherGit(
+        "-c",
+        "user.name=Other",
+        "-c",
+        "user.email=other@example.com",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "start",
+      ).status,
+      0,
+    );
+    const beforeConfig = readFileSync(join(other, ".git", "config"), "utf8");
+    const beforeHead = otherGit("rev-parse", "HEAD").stdout.trim();
+    const savedGitDir = process.env.GIT_DIR;
+    process.env.GIT_DIR = join(other, ".git");
+    let created;
+    try {
+      created = repository(["src/Screen.tsx"]);
+      assert.equal(readFileSync(join(other, ".git", "config"), "utf8"), beforeConfig);
+      assert.equal(otherGit("rev-parse", "HEAD").stdout.trim(), beforeHead);
+    } finally {
+      if (savedGitDir === undefined) delete process.env.GIT_DIR;
+      else process.env.GIT_DIR = savedGitDir;
+      if (created) rmSync(created.root, { recursive: true, force: true });
+    }
+  } finally {
+    rmSync(other, { recursive: true, force: true });
   }
 });
 

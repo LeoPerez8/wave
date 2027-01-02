@@ -19,7 +19,7 @@ import { fixtureArguments, fixtureShell } from "./test-shell.ts";
 const MANIFEST = "apps/mobile/package.json";
 // A git hook sets GIT_DIR and others, which would lead these commands to the real repository.
 const clean = Object.fromEntries(
-  Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
 );
 
 /** Releases a change to the phone, at v1.2.3-ti before it. GitHub first fails to mark it [failures] times. */
@@ -38,15 +38,31 @@ const release = (t: TestContext, { failures = 0 } = {}) => {
   mkdirSync(join(checkout, "apps/mobile/src"), { recursive: true });
   writeFileSync(join(checkout, MANIFEST), '{\n  "name": "wave",\n  "version": "1.2.3-ti"\n}\n');
   git(checkout, "config", "core.autocrlf", "false");
-  git(checkout, "config", "user.name", "Somebody");
-  git(checkout, "config", "user.email", "somebody@example.com");
   git(checkout, "remote", "add", "origin", github);
   git(checkout, "add", "-A");
-  git(checkout, "commit", "-qm", "Start");
+  git(
+    checkout,
+    "-c",
+    "user.name=Somebody",
+    "-c",
+    "user.email=somebody@example.com",
+    "commit",
+    "-qm",
+    "Start",
+  );
   git(checkout, "tag", "v1.2.3-ti");
   writeFileSync(join(checkout, "apps/mobile/src/app.ts"), "export const app = 1;\n");
   git(checkout, "add", "-A");
-  git(checkout, "commit", "-qm", "Change the phone");
+  git(
+    checkout,
+    "-c",
+    "user.name=Somebody",
+    "-c",
+    "user.email=somebody@example.com",
+    "commit",
+    "-qm",
+    "Change the phone",
+  );
   git(checkout, "push", "-q", "origin", "main", "--tags");
   const before = git(github, "rev-parse", "main");
 

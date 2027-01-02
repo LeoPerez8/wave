@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { exec } from "./test-repo.ts";
+import { cleanGitEnv, exec } from "./test-repo.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const script = join(root, "scripts/ci/check.sh");
@@ -72,7 +72,7 @@ const runCheck = async (args: string[], env: Record<string, string | undefined> 
   const result = await exec("bash", [script, ...args], {
     cwd: root,
     env: {
-      ...process.env,
+      ...cleanGitEnv(),
       GITHUB_ACTIONS: "",
       SHARD: "",
       BASE_REF: "",

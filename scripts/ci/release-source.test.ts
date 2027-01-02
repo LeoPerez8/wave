@@ -8,6 +8,9 @@ import { fileURLToPath } from "node:url";
 import { appVersionAt, releaseSource, sourceDirections, verifySource } from "./release-source.ts";
 import type { SourceManifest } from "./release-source.ts";
 
+const clean = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)),
+);
 const REPO = "LeoPerez8/wave";
 const SOURCE = "b".repeat(40);
 const BASE = "a".repeat(40);
@@ -271,7 +274,7 @@ const repository = () => {
     const result = spawnSync("git", ["-C", dir, ...args], {
       encoding: "utf8",
       env: {
-        ...process.env,
+        ...clean,
         GIT_AUTHOR_NAME: "t",
         GIT_AUTHOR_EMAIL: "t@example.invalid",
         GIT_COMMITTER_NAME: "t",
@@ -382,7 +385,7 @@ describe("release-source.ts manifest", () => {
       {
         cwd: root,
         encoding: "utf8",
-        env: { ...process.env, GITHUB_REPOSITORY: REPO },
+        env: { ...clean, GITHUB_REPOSITORY: REPO },
         windowsHide: true,
       },
     );
