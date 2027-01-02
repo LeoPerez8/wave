@@ -7,7 +7,8 @@ import {
   recordArtistPhoto,
   selectArtistPhotoLookups,
   selectArtistPhotos,
-  type ArtistPhotoLookup,
+  selectNewestArtist,
+  type ArtistPhotoLookups,
   type ArtistPhotoRecord,
   type ArtistPhotoRow,
 } from "@wave/client/db/artistPhotos";
@@ -16,8 +17,10 @@ import type { LibraryStoreAccess, LibraryStoreError } from "./libraryStoreAccess
 
 /** The Library store's artist photos and saved YT Music sections. */
 export interface ArtistPageStore {
-  /** The artists whose photo is due for a lookup now (Core's `artistPhotoLookups`). */
-  readonly artistPhotoLookups: Effect.Effect<readonly ArtistPhotoLookup[], LibraryStoreError>;
+  /** The artists whose photo is due for a lookup now (Core's `artistPhotoLookups`), and when others are. */
+  readonly artistPhotoLookups: Effect.Effect<ArtistPhotoLookups, LibraryStoreError>;
+  /** The artist added last: higher than before only when one was added (`selectNewestArtist`). */
+  readonly newestArtist: Effect.Effect<number, LibraryStoreError>;
   /** Records how an artist's photo lookup went, by artist key. */
   readonly recordArtistPhoto: (
     artistKey: string,
@@ -50,6 +53,8 @@ export const artistPageStore = ({
       const at = Date.now();
       return attempt("list artist photo lookups", (db) => selectArtistPhotoLookups(db, at));
     }),
+
+    newestArtist: attempt("read the newest artist", (db) => selectNewestArtist(db)),
 
     recordArtistPhoto: (artistKey, record) =>
       writeAttempt("record an artist photo", () => recordArtistPhoto(db, artistKey, record)),
