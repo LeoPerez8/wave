@@ -7,6 +7,7 @@ import {
   type ReplayedRead,
   type ReplayWait,
 } from "@wave/client/db/offThreadReads";
+import { markShuffleWrites, type ShuffleMark } from "@wave/client/db/shuffleSongs";
 import { databaseWrites } from "@wave/client/db/libraryQueries";
 import { SyncLibraryReads } from "./syncLibraryReads.ts";
 import { BackgroundReads, backgroundReadWait } from "./backgroundReads.ts";
@@ -19,6 +20,7 @@ import {
   timeLibraryRead,
 } from "@/log/slowLibraryReads";
 import { runLibraryWrite } from "./libraryWrites";
+import { markLibraryRows } from "./libraryRows.ts";
 
 export class LibraryStoreError extends Data.TaggedError("LibraryStoreError")<{
   readonly operation: string;
@@ -206,12 +208,27 @@ export const libraryStoreAccess = (
       return null;
     }
   };
+  // A whole list Even Shuffle takes its songs from, with the mark taken before it was asked for
+  // (`markLibraryRows`): an off-thread read sees every write made before that.
+  const markedList = <Row extends object>(
+    read: Effect.Effect<readonly Row[], LibraryStoreError>,
+  ): Effect.Effect<readonly Row[], LibraryStoreError> =>
+    Effect.suspend(() => {
+      let mark: ShuffleMark | null = null;
+      try {
+        mark = markShuffleWrites(db);
+      } catch {
+        // Without a mark the list isn't trusted, and Even Shuffle reads its songs.
+      }
+      return Effect.tap(read, (rows) => Effect.sync(() => markLibraryRows(rows, mark)));
+    });
   return {
     db,
     attempt,
     attemptStepped,
     finishSnapshot,
     keptReads,
+    markedList,
     readBoundary,
     readHere,
     readSteppedOffThread,
