@@ -1,6 +1,6 @@
 type Read = (id: number) => void;
 
-const reads: { artist?: Read; genre?: Read; playlist?: Read } = {};
+const reads: { artist?: Read; playlist?: Read } = {};
 
 /** Says how the read of a page is started (`hooks.ts`, which the routes can't import). */
 export const readsAhead = (page: keyof typeof reads, read: Read): void => {

@@ -159,16 +159,13 @@ test("a link over Now Playing to the YouTube Music page underneath uncovers it; 
   ]);
 });
 
-test("an artist's, a playlist's and a genre's read starts before their page is pushed", () => {
+test("an artist's and a playlist's read starts before their page is pushed", () => {
   library.openArtist(4);
   library.openPlaylist(5);
-  library.openGenre(6);
   assert.deepEqual(app.events, [
     "reads artist 4",
     "push /library/artist/4",
     "reads playlist 5",
     "push /library/playlist/5",
-    "reads genre 6",
-    "push /library/genre/6",
   ]);
 });
