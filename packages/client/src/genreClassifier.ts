@@ -105,6 +105,9 @@ import { streamedSongsOf } from "./db/streamedSongs.ts";
 /** Cancelled while waiting for a host. This is not a host failure. */
 class GenreLookupStopped extends Error {}
 
+/** What a background classification gives way to began: nothing of it is kept, and it isn't a failure. */
+class GenreClassificationPaused extends Error {}
+
 /** A host that failed three times in a row is left alone for a while. */
 export class GenreHostPaused extends Error {
   constructor(host: string) {
@@ -641,6 +644,11 @@ export interface GenreBatch {
   readonly reopened: Set<string>;
   /** The lookups that failed in this round of the pass: none is made twice in one. */
   readonly failed: Set<string>;
+  /**
+   * The classification gives way now: looked at before each request and each database step. The
+   * song is left as it was (`GenreClassificationPaused`), with the answers it already got.
+   */
+  readonly paused?: () => boolean;
 }
 
 /**
@@ -816,7 +824,12 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
   };
   return oneAtATimeByArtist(db, {
     classify: async ({ copy, recording, year = null }, batch = genreBatch(db)) => {
+      const goOn = () => {
+        if (batch.paused?.() === true) throw new GenreClassificationPaused();
+      };
+      const beforeRequest = () => batch.paused?.() !== true && (options.beforeRequest?.() ?? true);
       await turn();
+      goOn();
       const key = genreRecordingKey(recording) ?? `copy:${copy}`;
       // A copy kept under an older key keeps its answers and the genres a classification wrote.
       moveGenreCopy(db, copy, key);
@@ -824,6 +837,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       const trackId = parsed !== null && "trackId" in parsed ? parsed.trackId : null;
       const fileTag = trackId === null ? [] : trackGenreTag(db, trackId, key);
       const lastFm = await lastFmOf(recording, year);
+      goOn();
       const artistKey = genreArtistKey(recording);
       const versionOf = (incomplete: boolean) =>
         incomplete ? INCOMPLETE : genreClassificationVersion(versions);
@@ -895,7 +909,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
             source.host,
             (request) => source.ask(recording, request, now(), artist),
             name,
-            options.beforeRequest,
+            beforeRequest,
           );
           await turn();
           const learned =
@@ -913,6 +927,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
           }
           await turn();
         }
+        goOn();
       }
       if (incomplete && options.beforeRequest && options.enabled?.() === false)
         return step.decision;
@@ -956,6 +971,8 @@ export interface GenrePassOptions {
   readonly enabled: () => boolean;
   /** The app is idle: the Library's backlog waits for it. */
   readonly idle: () => boolean;
+  /** The backlog gives way at once, even midway through a song; not only between songs (`idle`). */
+  readonly paused?: () => boolean;
   /** When a paused host may be asked again (`GenreHostQueues.reopensAt`): the pass wakes then. */
   readonly reopensAt?: () => number | null;
   readonly now?: () => number;
@@ -1173,7 +1190,13 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         }
         tried.add(next.copy);
         // A copy that fails waits for the next wake (`tried`); the ones after it go on.
-        await classifier.classify(next, work).catch((cause) => options.failed?.(cause));
+        // What the listener just played isn't the backlog's: it gives way to nothing.
+        const song =
+          idle && options.paused !== undefined ? { ...work, paused: options.paused } : work;
+        await classifier.classify(next, song).catch((cause) => {
+          if (cause instanceof GenreClassificationPaused) tried.delete(next.copy);
+          else options.failed?.(cause);
+        });
         for (const copy of work.reopened) tried.delete(copy);
         reopened ||= work.reopened.size > 0;
         work.reopened.clear();
@@ -1214,6 +1237,8 @@ export interface DeviceGenresOptions {
   readonly enabled: () => boolean;
   /** The app is idle: the Library's backlog waits for it. */
   readonly idle: () => boolean;
+  /** As `GenrePassOptions.paused`. */
+  readonly paused?: () => boolean;
   readonly fetch?: typeof globalThis.fetch;
   /** The least time between two requests to a host, by host (`GenreHostQueuesOptions.gapMs`). */
   readonly gapMs?: Readonly<Record<string, number>>;
@@ -1314,6 +1339,7 @@ export const startDeviceGenres = (options: DeviceGenresOptions): GenrePass => {
     streamedSongs: (videoIds) => streamedSongsOf(db, videoIds),
     enabled: options.enabled,
     idle: options.idle,
+    ...(options.paused === undefined ? {} : { paused: options.paused }),
     reopensAt: queues.reopensAt,
     ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
     ...(options.edited === undefined ? {} : { edited: options.edited }),

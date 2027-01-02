@@ -138,6 +138,30 @@ export const scanTimingsLogLine = (t: ScanTimings): string =>
   `(longest ${Math.round(t.longestAnnounceMs)} ms), ` +
   `waiting ${seconds(Math.max(0, t.ms - t.savingMs - t.announcingMs))}`;
 
+/** What a scan's waiting came to, for its second app log line. */
+export interface ScanWaits extends Pick<ScanTimings, "ms" | "savingMs" | "announcingMs"> {
+  /** With nothing to do but wait for the native scanner to find and read files. */
+  readonly readingMs: number;
+  /** The turns of the JavaScript thread it took, and how long it waited for them. */
+  readonly turns: number;
+  readonly turnWaitMs: number;
+}
+
+/**
+ * The app log's line on what the "waiting" of `scanTimingsLogLine` was: reading files, waiting for
+ * turns and the rest (reconciling, other reads). A line of its own, so the other reads as it always
+ * did.
+ */
+// not UI text: the app log's line
+export const scanWaitsLogLine = (t: ScanWaits): string => {
+  const waiting = Math.max(0, t.ms - t.savingMs - t.announcingMs);
+  return (
+    `Scan waiting ${seconds(waiting)}: reading files ${seconds(t.readingMs)}, ` +
+    `${t.turns} turns ${seconds(t.turnWaitMs)}, ` +
+    `other ${seconds(Math.max(0, waiting - t.readingMs - t.turnWaitMs))}`
+  );
+};
+
 /**
  * Files a scan batch's slice saves per transaction: the scanner hands over
  * up to 500 at once, and saving them in one go holds the JavaScript thread

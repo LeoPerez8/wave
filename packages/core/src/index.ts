@@ -272,6 +272,7 @@ export {
   scanSaveSliceSteps,
   scanSaveSlices,
   scanTimingsLogLine,
+  scanWaitsLogLine,
 } from "./scanReconcile.ts";
 export type {
   IndexedFile,

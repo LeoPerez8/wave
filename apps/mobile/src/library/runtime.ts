@@ -31,6 +31,7 @@ import {
   type ExclusionChoice,
   type FolderChoice,
 } from "./LibraryScan";
+import { publishScanEnded } from "./libraryChanges";
 import { clearArtistPhotos, downloadArtistPhotos, loadArtistPhotos } from "./artistPhotos";
 import * as LibraryStore from "./LibraryStore";
 import * as NativeScanner from "./NativeScanner";
@@ -123,7 +124,10 @@ export type AppServices =
 let currentScan: Promise<void> | null = null;
 let lastScanStartedAt = 0;
 
-/** The scan running now, or null: an import waits for it before reading the Library (`libraryOnceScanned`). */
+/**
+ * The scan running now, or null: an import waits for it before reading the Library (`libraryOnceScanned`),
+ * and background genre classification for its end (`genreClassification.ts`).
+ */
 export const runningScan = (): Promise<void> | null => currentScan;
 
 const startScan = (scan: Effect.Effect<unknown, never, AppServices>): Promise<void> => {
@@ -141,6 +145,7 @@ const startScan = (scan: Effect.Effect<unknown, never, AppServices>): Promise<vo
         message: error instanceof Error ? error.message : String(error),
       });
     }
+    publishScanEnded();
   });
   return currentScan;
 };

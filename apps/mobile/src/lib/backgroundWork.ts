@@ -276,6 +276,7 @@ const startupWork = createStartupWork({
     }
   },
   isSettled: isScreenSettled,
+  interacting: () => !work.quiet(),
   backgrounded,
   subscribe: settledOrAway.subscribe,
   request: (run) => requestAnimationFrame(run),
@@ -349,14 +350,19 @@ export const screenTurnEffect: Effect.Effect<void> = Effect.callback<void>((resu
 /** Startup jobs recheck global settlement/quietness at every resumable boundary. */
 export const startupTurn = (name: string): Promise<void> =>
   new Promise((resolve) => startupWork.whenFree(named(name, resolve)));
-export const startupTurnEffect: Effect.Effect<void, never, BackgroundWorkName> = Effect.flatMap(
-  Effect.service(BackgroundWorkName),
-  (name) =>
+const startupTurnFrom = (
+  take: (run: () => void) => () => void,
+): Effect.Effect<void, never, BackgroundWorkName> =>
+  Effect.flatMap(Effect.service(BackgroundWorkName), (name) =>
     Effect.callback<void>((resume) => {
-      const cancel = startupWork.whenFree(named(name, () => resume(Effect.void)));
+      const cancel = take(named(name, () => resume(Effect.void)));
       return Effect.sync(cancel);
     }),
-);
+  );
+export const startupTurnEffect = startupTurnFrom(startupWork.whenFree);
+
+/** A startup turn for a scan's batches: several share one quiet window (`whenFreeInWindow`). */
+export const scanTurnEffect = startupTurnFrom(startupWork.whenFreeInWindow);
 
 /** The gate frame-paced work (recommendations) shares: a tap's transition holds it. */
 export const backgroundTransition = {

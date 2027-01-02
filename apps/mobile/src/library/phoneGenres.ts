@@ -21,6 +21,11 @@ export interface PhoneGenresOptions {
   readonly db: LibraryDatabase;
   /** Settings › Fix songs online is on and Wave is in front. */
   readonly enabled: () => boolean;
+  /**
+   * No scan is running. While one is, the backlog waits and nothing of it is read; only the stream
+   * of a counted play is classified. Radios and Fix Songs classify apart, and never wait for it.
+   */
+  readonly idle: () => boolean;
   /** The next free turn of the phone's background work. */
   readonly turn: () => Promise<void>;
   readonly fetch?: typeof globalThis.fetch;
@@ -42,8 +47,10 @@ export const startPhoneGenres = async (options: PhoneGenresOptions): Promise<Gen
   return startDeviceGenres({
     db: options.db,
     enabled: options.enabled,
-    // Free turns are the phone's idle: every step waits for one.
-    idle: () => true,
+    // Free turns are the phone's idle, which every step waits for, except during a scan.
+    idle: options.idle,
+    // A scan also stops a song midway, at its next step.
+    paused: () => !options.idle(),
     turn,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.appleGapMs === undefined
@@ -60,15 +67,19 @@ export const startPhoneGenres = async (options: PhoneGenresOptions): Promise<Gen
 export interface PhoneGenreTriggers {
   /** The play history changed: a counted stream may need a classification. */
   readonly plays: (listener: () => void) => () => void;
-  /** A scan, a download or Fix Song saved songs, or Wave came back to the front. */
+  /** A scan ended, a download or Fix Song saved songs, or Wave came back to the front. */
   readonly library: (listener: () => void) => () => void;
 }
 
-/** Wakes [pass], on a free turn, on each trigger. Gives the way to stop listening. */
+/**
+ * Wakes [pass], on a free turn, on each trigger. While not [idle] the library ones are left out: a
+ * scan's every save is one, and its end wakes the pass for all of them. Gives the way to stop.
+ */
 export const wakePhoneGenres = (
   pass: Pick<GenrePass, "wake">,
   triggers: PhoneGenreTriggers,
   turn: () => Promise<void>,
+  idle: () => boolean,
 ): (() => void) => {
   let stopped = false;
   const wake = (played?: boolean) => () => {
@@ -77,7 +88,10 @@ export const wakePhoneGenres = (
     });
   };
   const stopPlays = triggers.plays(wake(true));
-  const stopLibrary = triggers.library(wake());
+  const wakeLibrary = wake();
+  const stopLibrary = triggers.library(() => {
+    if (idle()) wakeLibrary();
+  });
   return () => {
     stopped = true;
     stopPlays();
@@ -108,7 +122,7 @@ export const phoneGenres = (
 ): PhoneGenres["Service"] => ({
   start: ({ triggers, ...options }) =>
     Effect.map(startPass(options), (pass) => {
-      const stopWakes = wakePhoneGenres(pass, triggers, options.turn);
+      const stopWakes = wakePhoneGenres(pass, triggers, options.turn, options.idle);
       return () => {
         stopWakes();
         void pass.stop();
