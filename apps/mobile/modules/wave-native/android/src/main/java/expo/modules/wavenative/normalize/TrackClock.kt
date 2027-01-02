@@ -8,7 +8,7 @@ import kotlin.math.roundToLong
 /**
  * Where a file's decoded PCM is in player time. [firstUs] is its first sample's time.
  *
- * AAC starts with a packet of encoder priming (about 22 ms) the player never plays when the file
+ * AAC starts with encoder priming (36 ms in a YouTube download) the player never plays when the file
  * has an edit list: the extractor gives it a negative time. A plain M4A also names the priming to
  * the decoder ([delay]), which drops it. A download, fragmented, doesn't, so its PCM starts early
  * (#3455). [durationUs] may count the priming or not, by phone, so no AAC beat is placed by it.

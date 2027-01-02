@@ -20,7 +20,9 @@ The click tracks span 96, 120 and 150 BPM. Checks allow 3 ms for the period and 
 beat and trim in player time, including the #2439 MP3 correction. A continuous tone must have
 low confidence. `fragmented.m4a` seeks only to a fragment, seconds before the window (#3455).
 `download-*.m4a` are fragmented with an edit list, as Wave's downloads are: the extractor gives the
-encoder's first packet a negative time, the decoder keeps it and the player drops it.
+encoder's first samples a negative time, the decoder keeps them and the player drops them. Their headers
+are a real download's: an edit as long as the song that leaves out 1,600 samples, which meets the
+condition Media3 has for following it (`isEdtsListDurationForEntireMediaTimeline`).
 The tail of `vbr.mp3` may be "not placed", never misplaced.
 
 ## Open: slow MP3 reads
