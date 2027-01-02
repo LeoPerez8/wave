@@ -4,10 +4,14 @@ import subprocess
 
 out = Path(__file__).parent / "fixtures"
 out.mkdir(exist_ok=True)
-for name, gap, codec in [
+for name, gap, codec, *options in [
     ("pulse.mp3", 500, "libmp3lame"),
     ("pulse.flac", 400, "flac"),
     ("pulse.m4a", 625, "aac"),
+    # As YouTube serves it: about 10 s to a fragment, which is all a seek can reach.
+    ("fragmented.m4a", 625, "aac", "-movflags", "+empty_moov+default_base_moof+global_sidx",
+     "-frag_duration", "10000000"),
+    ("vbr.mp3", 500, "libmp3lame", "-q:a", "4"),
     ("pulse.ogg", 500, "libvorbis"),
     ("tone.flac", 0, "flac"),
 ]:
@@ -20,5 +24,5 @@ for name, gap, codec in [
         )
     subprocess.run([
         "ffmpeg", "-nostdin", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
-        f"aevalsrc='{signal}':s=48000:d=37", "-c:a", codec, str(out / name),
+        f"aevalsrc='{signal}':s=48000:d=37", "-c:a", codec, *options, str(out / name),
     ], check=True)

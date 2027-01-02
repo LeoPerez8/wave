@@ -22,19 +22,30 @@ class WindowTest : Instrumentation() {
     val result = Bundle()
     val failures = mutableListOf<String>()
     for ((name, gap) in mapOf("pulse.mp3" to 500, "pulse.flac" to 400, "pulse.m4a" to 625,
-      "pulse.ogg" to 500, "tone.flac" to 0)) {
+      "fragmented.m4a" to 625, "vbr.mp3" to 500, "pulse.ogg" to 500, "tone.flac" to 0)) {
       val file = File(context.cacheDir, name)
       context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
       for (tail in listOf(false, true)) {
         val key = "$name-${if (tail) "tail" else "head"}"
         try {
           val started = SystemClock.elapsedRealtime()
-          val edge = checkNotNull(FileBeat.measure(file.path, tail) { false })
+          val measured = FileBeat.measure(file.path, tail) { false }
+          if (measured == null && tail && name == "vbr.mp3") {
+            // Its seek table is coarse: no edge, so a plain fade, is right. A misplaced one isn't.
+            result.putString(key, "not placed")
+            continue
+          }
+          val edge = checkNotNull(measured)
           result.putString(key, "${SystemClock.elapsedRealtime()-started}ms $edge")
           if (gap == 0) {
             check(edge.confidence < .6)
           } else {
-            val origin = if (name == "pulse.mp3") 250 - 529.0 / 48 else 250.0
+            val origin = when (name) {
+              "pulse.mp3", "vbr.mp3" -> 250 - 529.0 / 48
+              // No edit list, so the player plays the encoder's first packet too.
+              "fragmented.m4a" -> 250 + 1024.0 / 48
+              else -> 250.0
+            }
             val expected = origin + if (tail) 35000 / gap * gap else 0
             check(edge.confidence >= .75)
             check(abs(edge.periodMs!! - gap) <= 3)

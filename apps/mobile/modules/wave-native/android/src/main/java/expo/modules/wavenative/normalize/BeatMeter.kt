@@ -3,6 +3,7 @@ package expo.modules.wavenative.normalize
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.ln
@@ -29,7 +30,7 @@ internal data class BeatEdge(
      * [FileBeat] learns to read more files: each failure gets one new try, and [METHOD], which
      * would measure every good edge again, stays.
      */
-    const val FAILED = """{"failed":1}"""
+    const val FAILED = """{"failed":2}"""
   }
 }
 
@@ -40,9 +41,11 @@ internal fun beatCorrectionMs(mime: String, rate: Int, delay: Int): Double =
 
 /** After a seek the decoder can remove a packet of preroll. Count back from
  * the known, unpadded end instead of treating the seek timestamp as PCM zero.
- * An unindexed MP3 may have only a bitrate-based duration estimate. */
+ * An unindexed MP3 may have only a bitrate-based duration estimate. [fragmented]: the seek
+ * landed on an M4A's fragment, which may have no edit list and so no delay. */
 internal fun tailOriginMs(
   mime: String, rate: Int, durationMs: Double, delay: Int, padding: Int, frames: Long, seekMs: Double,
+  fragmented: Boolean = false,
 ): Double? {
   if (mime != "audio/vorbis" && mime != "audio/mp4a-latm" && !(mime == "audio/mpeg" && delay > 0))
     return seekMs
@@ -51,6 +54,9 @@ internal fun tailOriginMs(
   val end = if (mime == "audio/mp4a-latm" && delay == 1024 && padding == 0) {
     val samples = (durationMs * rate / 1000).roundToLong()
     ((samples + 1023) / 1024) * 1024000.0 / rate
+  } else if (mime == "audio/mp4a-latm" && fragmented && delay == 0 && padding == 0) {
+    // Whole packets here too. A header in milliseconds may round the last one up by less than 1 ms.
+    ceil((durationMs - 1) * rate / 1024000) * 1024000.0 / rate
   } else durationMs
   val origin = end - (frames + delay + padding) * 1000.0 / rate
   return origin.takeIf { abs(it - seekMs) <= 150 }

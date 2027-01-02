@@ -13,4 +13,5 @@ device profile. This fixture measures decoding in isolation. It cannot establish
 
 The click tracks span 96, 120 and 150 BPM. Checks allow 3 ms for the period and 4 ms for the
 beat and trim in player time, including the #2439 MP3 correction. A continuous tone must have
-low confidence.
+low confidence. `fragmented.m4a` seeks only to a fragment, seconds before the window (#3455).
+The tail of `vbr.mp3` may be "not placed", never misplaced.
