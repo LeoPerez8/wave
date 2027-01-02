@@ -47,6 +47,7 @@ import {
   desc,
   eq,
   gt,
+  gte,
   inArray,
   isNotNull,
   isNull,
@@ -69,7 +70,7 @@ import {
 } from "./playlistWork.ts";
 import { keptPlaylistPlays } from "./keptPlayTotals.ts";
 import { songsOfItems, songsTakeVideo } from "./playlistItemSongs.ts";
-import { storedMatchTitle } from "./playlistMatchTitles.ts";
+import { playlistEntriesKeyed, storedMatchTitle } from "./playlistMatchTitles.ts";
 import { removedPlayIds } from "./playRemovals.ts";
 import { playlistAllDownloaded, selectAllDownloadedPlaylists } from "./removeDownloads.ts";
 import * as schema from "./schema.ts";
@@ -873,6 +874,31 @@ const LIBRARY_REVISION = 0;
 const LINKED_REVISION = -1;
 
 /**
+ * The row that keeps the matching rule ([LINK_RULE]) the last link went by, once every playlist
+ * has a mark of its own ([LINKED_PLAYLIST]). Without it, a link reads everything.
+ */
+const LINK_RULE_ROW = -2;
+
+/**
+ * The rule entries are matched by (Core's `libraryFinder`, `recordingMatchTitle`). Raise it when
+ * the rule changes: an entry a link left alone may be a Library song by the new one.
+ */
+const LINK_RULE = 1;
+
+/** Row `LINKED_PLAYLIST - id`: the revision the last link left playlist `id` at. */
+const LINKED_PLAYLIST = -10;
+
+/**
+ * Row `UNLINKED_SONG - id`: a song saved without linking entries to it (a scan's, a tag edit's, a
+ * download's before its link), raised by each such save and gone once a link has seen it. So a
+ * scan cut short leaves its songs to the next link. Below any playlist's row.
+ */
+const UNLINKED_SONG = -(2 ** 40);
+
+/** Past this many unlinked songs a link reads everything: a folder's first scan, a big copy. */
+const MOST_UNLINKED = 500;
+
+/**
  * A number that rises whenever any playlist's entries are written (here,
  * by a sync, by an import, by a link), from `playlist_revisions`: a scan
  * reads it to tell whether entries came that a link hasn't seen.
@@ -930,16 +956,106 @@ export const selectPlaylistLinkRevisions = (
       .get()?.revision ?? null,
 });
 
+/** A song saved without linking entries to it, and how many such saves it had ([UNLINKED_SONG]). */
+interface UnlinkedSong {
+  readonly id: number;
+  readonly saves: number;
+}
+
+/** The songs saved without linking entries to them that no link has seen; only [trackIds] if given. */
+export const selectUnlinkedSongs = (
+  db: LibraryDatabase,
+  trackIds?: readonly number[],
+): readonly UnlinkedSong[] =>
+  db.all<UnlinkedSong>(sql`
+    SELECT ${sql.raw(String(UNLINKED_SONG))} - playlist_id AS id, revision AS saves
+    FROM playlist_revisions
+    WHERE ${
+      trackIds === undefined
+        ? sql`playlist_id < ${sql.raw(String(UNLINKED_SONG))}`
+        : sql`playlist_id IN (SELECT ${sql.raw(String(UNLINKED_SONG))} - value
+            FROM json_each(${JSON.stringify(trackIds)}))`
+    }`);
+
 /**
- * Keeps the entries' revision as the one a whole-Library link left. Run it
- * in the link's transaction, after its writes.
+ * Notes that [trackIds] were saved without linking entries to them, in the save's transaction.
+ * Nothing to note until a link has run: the first one reads everything.
  */
-export const markPlaylistsLinked = (db: LibraryDatabase): void => {
-  const revision = selectPlaylistEntriesRevision(db);
-  db.insert(schema.playlistRevisions)
-    .values({ playlistId: LINKED_REVISION, revision })
-    .onConflictDoUpdate({ target: schema.playlistRevisions.playlistId, set: { revision } })
-    .run();
+export const noteUnlinkedSongs = (db: LibraryDatabase, trackIds: readonly number[]): void => {
+  db.run(sql`
+    INSERT INTO playlist_revisions (playlist_id, revision)
+    SELECT ${sql.raw(String(UNLINKED_SONG))} - value, 1 FROM json_each(${JSON.stringify(trackIds)})
+    WHERE EXISTS (SELECT 1 FROM playlist_revisions WHERE playlist_id = ${LINK_RULE_ROW})
+    ON CONFLICT (playlist_id) DO UPDATE SET revision = revision + 1`);
+};
+
+/** Forgets the songs a link has seen ([songs]), but for those saved again since it read them. */
+export const forgetUnlinkedSongs = (db: LibraryDatabase, songs: readonly UnlinkedSong[]): void => {
+  if (songs.length === 0) return;
+  db.run(sql`
+    DELETE FROM playlist_revisions WHERE (playlist_id, revision) IN (
+      SELECT ${sql.raw(String(UNLINKED_SONG))} - json_extract(value, '$[0]'), json_extract(value, '$[1]')
+      FROM json_each(${JSON.stringify(songs.map(({ id, saves }) => [id, saves]))}))`);
+};
+
+/** What a link has to look at, and what it marks once done (`selectPlaylistLinkScope`). */
+export interface PlaylistLinkScope {
+  /** The songs no link has seen yet. */
+  readonly unlinked: readonly UnlinkedSong[];
+  /** The playlists whose entries changed since the last link; null to link everything. */
+  readonly playlistIds: readonly number[] | null;
+}
+
+/**
+ * What changed since the last link: an entry in no changed playlist and with no newly saved song's
+ * title was left alone by it, and would be again. Everything when no link has marked this Library,
+ * when one went by another rule, when titles aren't all kept yet, or when many songs are new.
+ */
+export const selectPlaylistLinkScope = (db: LibraryDatabase): PlaylistLinkScope => {
+  const { tracks } = schema;
+  const unlinked = selectUnlinkedSongs(db);
+  const rule = db.get<{ revision: number }>(
+    sql`SELECT revision FROM playlist_revisions WHERE playlist_id = ${LINK_RULE_ROW}`,
+  )?.revision;
+  if (
+    rule !== LINK_RULE ||
+    unlinked.length > MOST_UNLINKED ||
+    !playlistEntriesKeyed(db) ||
+    db.select({ id: tracks.id }).from(tracks).where(isNull(tracks.matchTitle)).limit(1).get() !==
+      undefined
+  )
+    return { unlinked, playlistIds: null };
+  const moved = db.all<{ id: number }>(sql`
+    SELECT now.playlist_id AS id FROM playlist_revisions AS now
+    LEFT JOIN playlist_revisions AS linked
+      ON linked.playlist_id = ${sql.raw(String(LINKED_PLAYLIST))} - now.playlist_id
+    WHERE now.playlist_id > ${LIBRARY_REVISION} AND linked.revision IS NOT now.revision`);
+  return { unlinked, playlistIds: moved.map(({ id }) => id) };
+};
+
+/**
+ * Keeps what a link left: each playlist's revision, their sum, and no more of the songs it saw
+ * ([seen]). Run it in the link's transaction, after its writes.
+ */
+export const markPlaylistsLinked = (
+  db: LibraryDatabase,
+  seen: readonly UnlinkedSong[] = [],
+): void => {
+  forgetUnlinkedSongs(db, seen);
+  db.run(sql`
+    INSERT INTO playlist_revisions (playlist_id, revision)
+    SELECT ${sql.raw(String(LINKED_PLAYLIST))} - playlist_id, revision
+    FROM playlist_revisions WHERE playlist_id > ${LIBRARY_REVISION}
+    ON CONFLICT (playlist_id) DO UPDATE SET revision = excluded.revision
+      WHERE revision <> excluded.revision`);
+  for (const [playlistId, revision] of [
+    [LINKED_REVISION, selectPlaylistEntriesRevision(db)],
+    [LINK_RULE_ROW, LINK_RULE],
+  ] as const)
+    db.insert(schema.playlistRevisions)
+      .values({ playlistId, revision })
+      .onConflictDoUpdate({ target: schema.playlistRevisions.playlistId, set: { revision } })
+      .run();
 };
 
 /**
@@ -983,6 +1099,71 @@ export interface PlaylistLinkRead {
   readonly held: readonly HeldPlaylistTrack[];
 }
 
+/** What a link reads of a Library song. */
+const LINK_SONG = {
+  id: schema.tracks.id,
+  title: schema.tracks.title,
+  artist: schema.tracks.artistCredit,
+  durationMs: schema.tracks.durationMs,
+};
+
+/** The live YT Music and unavailable entries among [ids] (a select of item ids), in playlist order. */
+const entriesToLink = (db: LibraryDatabase, ids: SQL): PlaylistLinkRead["entries"] => {
+  const { playlistItems } = schema;
+  return db
+    .select({
+      itemId: playlistItems.id,
+      playlistId: playlistItems.playlistId,
+      id: playlistItems.syncId,
+      addedAt: playlistItems.addedAt,
+      ytSong: playlistItems.ytSong,
+    })
+    .from(playlistItems)
+    .where(and(isNotNull(playlistItems.ytSong), live, sql`${playlistItems.id} IN (${ids})`))
+    .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
+    .all()
+    .flatMap(({ ytSong, ...entry }) => (ytSong === null ? [] : [{ ...entry, ytSong }]));
+};
+
+/**
+ * The Library songs [entries]' playlists hold, of [library] alone unless it's the [whole] Library
+ * or long: an entry can become only one of those, so only their places matter.
+ */
+const heldWhereLinked = (
+  db: LibraryDatabase,
+  entries: PlaylistLinkRead["entries"],
+  library: PlaylistLinkRead["library"],
+  whole: boolean,
+): readonly HeldPlaylistTrack[] => {
+  const { playlistItems } = schema;
+  if (library.length === 0) return [];
+  const holding =
+    whole || library.length > LINK_CHUNK
+      ? isNotNull(playlistItems.trackId)
+      : inArray(
+          playlistItems.trackId,
+          library.map((song) => song.id),
+        );
+  return db
+    .select({
+      itemId: playlistItems.id,
+      playlistId: playlistItems.playlistId,
+      id: playlistItems.syncId,
+      addedAt: playlistItems.addedAt,
+      trackId: playlistItems.trackId,
+    })
+    .from(playlistItems)
+    .where(
+      and(
+        holding,
+        live,
+        inArray(playlistItems.playlistId, [...new Set(entries.map((entry) => entry.playlistId))]),
+      ),
+    )
+    .all()
+    .flatMap(({ trackId, ...entry }) => (trackId === null ? [] : [{ ...entry, trackId }]));
+};
+
 /**
  * What `linkPlaylistEntries` reads, for the Library tracks [trackIds] (the
  * whole Library when not given): only the entries whose match title one of
@@ -996,18 +1177,12 @@ export const readPlaylistLinks = (
 ): PlaylistLinkRead | null => {
   const { playlistItems, tracks } = schema;
   if (trackIds?.length === 0) return null;
-  const columns = {
-    id: tracks.id,
-    title: tracks.title,
-    artist: tracks.artistCredit,
-    durationMs: tracks.durationMs,
-  };
   // Only songs with a file: a missing song isn't the Library having the song.
   const library: { id: number; title: string; artist: string; durationMs: number }[] = [];
   for (let i = 0; trackIds !== undefined && i < trackIds.length; i += LINK_CHUNK) {
     library.push(
       ...db
-        .select(columns)
+        .select(LINK_SONG)
         .from(tracks)
         .where(and(inArray(tracks.id, trackIds.slice(i, i + LINK_CHUNK)), hasFile))
         .all(),
@@ -1044,67 +1219,71 @@ export const readPlaylistLinks = (
       .get() === undefined
   )
     return null;
-  const entries = db
-    .select({
-      itemId: playlistItems.id,
-      playlistId: playlistItems.playlistId,
-      id: playlistItems.syncId,
-      addedAt: playlistItems.addedAt,
-      ytSong: playlistItems.ytSong,
-    })
-    .from(playlistItems)
+  // By the match titles' index: the entries' rowids first, so SQLite doesn't walk the
+  // playlists' order index over every entry to save a sort of a few rows.
+  const entries = entriesToLink(
+    db,
+    sql`SELECT id FROM playlist_items WHERE yt_song IS NOT NULL
+          AND match_title IN (
+            SELECT value FROM json_each(${JSON.stringify(titles)}) ${libraryTitles})
+        UNION ALL
+        SELECT id FROM playlist_items WHERE yt_song IS NOT NULL AND match_title IS NULL`,
+  );
+  if (entries.length === 0) return null;
+  if (trackIds === undefined)
+    library.push(...db.select(LINK_SONG).from(tracks).where(hasFile).orderBy(asc(tracks.id)).all());
+  return { entries, library, held: heldWhereLinked(db, entries, library, trackIds === undefined) };
+};
+
+/**
+ * `readPlaylistLinks` for what changed since the last link ([scope]), finding what the whole read
+ * would: the entries of the changed playlists that share a title with a song, those of any
+ * playlist that share one with a newly saved song, and every song with one of those titles, in
+ * the whole read's order, so an entry several songs match becomes the same one.
+ */
+const readChangedPlaylistLinks = (
+  db: LibraryDatabase,
+  unlinked: readonly UnlinkedSong[],
+  playlistIds: readonly number[],
+): PlaylistLinkRead | null => {
+  const { tracks } = schema;
+  if (unlinked.length === 0 && playlistIds.length === 0) return null;
+  const entries = entriesToLink(
+    db,
+    sql`SELECT id FROM playlist_items WHERE yt_song IS NOT NULL
+          AND match_title IN (
+            SELECT match_title FROM tracks WHERE path IS NOT NULL AND match_title <> ''
+              AND id IN (SELECT value FROM json_each(${JSON.stringify(unlinked.map(({ id }) => id))})))
+        UNION ALL
+        SELECT id FROM playlist_items AS item WHERE yt_song IS NOT NULL AND match_title <> ''
+          AND playlist_id IN (SELECT value FROM json_each(${JSON.stringify(playlistIds)}))
+          AND EXISTS (
+            SELECT 1 FROM tracks WHERE tracks.match_title = item.match_title AND path IS NOT NULL)`,
+  );
+  if (entries.length === 0) return null;
+  const library = db
+    .select(LINK_SONG)
+    .from(tracks)
     .where(
       and(
-        isNotNull(playlistItems.ytSong),
-        live,
-        // By the match titles' index: the entries' rowids first, so SQLite doesn't walk the
-        // playlists' order index over every entry to save a sort of a few rows.
-        sql`${playlistItems.id} IN (
-              SELECT id FROM playlist_items WHERE yt_song IS NOT NULL
-                AND match_title IN (
-                  SELECT value FROM json_each(${JSON.stringify(titles)}) ${libraryTitles})
-              UNION ALL
-              SELECT id FROM playlist_items WHERE yt_song IS NOT NULL AND match_title IS NULL)`,
+        hasFile,
+        sql`${tracks.matchTitle} IN (SELECT match_title FROM playlist_items
+          WHERE id IN (SELECT value FROM json_each(${JSON.stringify(entries.map((e) => e.itemId))})))`,
       ),
     )
-    .orderBy(asc(playlistItems.playlistId), ...IN_ORDER)
-    .all()
-    .flatMap(({ ytSong, ...entry }) => (ytSong === null ? [] : [{ ...entry, ytSong }]));
-  if (entries.length === 0) return null;
-  if (trackIds === undefined) library.push(...db.select(columns).from(tracks).where(hasFile).all());
-  // An entry can become only one of [library]'s songs: only their places in playlists matter.
-  const holding =
-    trackIds === undefined || library.length > LINK_CHUNK
-      ? isNotNull(playlistItems.trackId)
-      : inArray(
-          playlistItems.trackId,
-          library.map((song) => song.id),
-        );
-  const held =
-    trackIds !== undefined && library.length === 0
-      ? []
-      : db
-          .select({
-            itemId: playlistItems.id,
-            playlistId: playlistItems.playlistId,
-            id: playlistItems.syncId,
-            addedAt: playlistItems.addedAt,
-            trackId: playlistItems.trackId,
-          })
-          .from(playlistItems)
-          .where(
-            and(
-              holding,
-              live,
-              inArray(playlistItems.playlistId, [
-                ...new Set(entries.map((entry) => entry.playlistId)),
-              ]),
-            ),
-          )
-          .all()
-          .flatMap(({ trackId, ...entry }) => (trackId === null ? [] : [{ ...entry, trackId }]));
-  return { entries, library, held };
+    .orderBy(asc(tracks.id))
+    .all();
+  return { entries, library, held: heldWhereLinked(db, entries, library, false) };
 };
+
+/** What a link reads in [scope] (`selectPlaylistLinkScope`). */
+export const readPlaylistLinksIn = (
+  db: LibraryDatabase,
+  { unlinked, playlistIds }: PlaylistLinkScope,
+): PlaylistLinkRead | null =>
+  playlistIds === null
+    ? readPlaylistLinks(db)
+    : readChangedPlaylistLinks(db, unlinked, playlistIds);
 
 /**
  * Which of [read]'s entries become Library songs and which are removed
@@ -1195,6 +1374,28 @@ export const linkPlaylistEntries = (
   trackIds?: readonly number[],
 ): number =>
   writePlaylistLinks(db, now, finishSteps(playlistLinkSteps(readPlaylistLinks(db, trackIds))));
+
+/** `linkPlaylistEntries` for what changed since the last link, marked as done (`markPlaylistsLinked`). */
+export const linkChangedPlaylistEntries = (db: LibraryDatabase, now: number): number => {
+  const scope = selectPlaylistLinkScope(db);
+  const found = finishSteps(playlistLinkSteps(readPlaylistLinksIn(db, scope)));
+  const changed = writePlaylistLinks(db, now, found);
+  markPlaylistsLinked(db, scope.unlinked);
+  return changed;
+};
+
+/**
+ * Whether every song [found] links an entry to still has its file: one that lost it since leaves
+ * an entry another song may match, which a link marked as done would never look at again.
+ */
+export const linkedFilesStand = (db: LibraryDatabase, { links }: PlaylistEntryLinks): boolean => {
+  const ids = JSON.stringify([...new Set(links.map(({ trackId }) => trackId))]);
+  return (
+    db.get<{ gone: number }>(sql`SELECT count(*) AS gone FROM json_each(${ids})
+      WHERE value NOT IN (SELECT id FROM tracks WHERE path IS NOT NULL
+        AND id IN (SELECT value FROM json_each(${ids})))`)?.gone === 0
+  );
+};
 
 /**
  * Settles what Try Again's [answered] searches found in [playlistId] (Core's
@@ -1920,7 +2121,7 @@ const playlistSummaries = (
       .where(
         playlistIds.length === 1
           ? inArray(schema.playlistRevisions.playlistId, [LIBRARY_REVISION, playlistIds[0]!])
-          : undefined,
+          : gte(schema.playlistRevisions.playlistId, LIBRARY_REVISION),
       )
       .all()
       .map((row) => [row.playlistId, row.revision]),

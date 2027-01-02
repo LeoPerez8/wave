@@ -92,14 +92,20 @@ import {
   selectPlaylistsMenuFacts,
   type OpenedPlaylist,
   type PlaylistOpening,
+  forgetUnlinkedSongs,
+  linkChangedPlaylistEntries,
+  linkedFilesStand,
   markPlaylistsLinked,
   selectPlaylistEntriesRevision,
+  selectPlaylistLinkScope,
+  selectUnlinkedSongs,
   selectPlaylistRevisions,
   selectPlaylistsWithTracks,
   selectPlaylistLinkRevisions,
   linkPlaylistEntries,
   playlistLinkSteps,
   readPlaylistLinks,
+  readPlaylistLinksIn,
   writePlaylistLinks,
   selectPlaylistEntrySongs,
   selectPlaylistEntryVideoIdsPage,
@@ -226,9 +232,10 @@ export interface PlaylistStore {
   ) => Effect.Effect<readonly PlaylistEntryRow[], LibraryStoreError>;
   /**
    * Turns playlists' YT Music entries the Library now has into its songs, in
-   * the same place, matched against the whole Library; a scan runs it once
-   * when it ends. Keeps the entries' revision it left (`playlistLinkRevisions`).
-   * Returns how many entries it changed.
+   * the same place, as matching them all against the whole Library would; a scan
+   * runs it once when it ends. It reads only what changed since the last one: the
+   * playlists whose entries moved and the songs saved meanwhile (#3459). Keeps the
+   * entries' revision it left (`playlistLinkRevisions`). Returns how many entries it changed.
    */
   readonly linkPlaylistEntries: Effect.Effect<number, LibraryStoreError>;
   /**
@@ -641,29 +648,30 @@ export const playlistStore = ({
       writeAttempt("save playlist timeline copy", () =>
         createPlaylistFromTimelineVersion(db, playlistId, actionId, side, name, Date.now()),
       ),
-    // The whole Library's link reads off the JS thread and matches in steps; its write runs the
-    // whole link again only if playlists' entries changed in between (#1436). It keeps the
-    // revision it left, so a later process's scan that changed nothing doesn't link (#1529).
+    // A scan's link reads what changed since the last one (#3459) off the JS thread and matches in
+    // steps; its write links again only if playlists' entries changed in between (#1436) or a song
+    // it links to lost its file. It keeps the revisions it left, so a later process's scan that
+    // changed nothing doesn't link (#1529). A song saved in between stays for the next link.
     linkPlaylistEntries: Effect.gen(function* () {
       // The download's link below starts with the same two reads.
       // fallow-ignore-next-line code-duplication
-      const revision = yield* attempt("read the playlists' revision", (db) =>
-        selectPlaylistEntriesRevision(db),
-      );
+      const { revision, scope } = yield* attempt("read what changed since the last link", (db) => ({
+        revision: selectPlaylistEntriesRevision(db),
+        scope: selectPlaylistLinkScope(db),
+      }));
       const found = yield* attemptStepped(
         "read playlist entries to link",
         LIBRARY_READ_REPLAY,
-        (db) => readPlaylistLinks(db),
+        (db) => readPlaylistLinksIn(db, scope),
         playlistLinkSteps,
         ({ links, drops }) => links.length + drops.length,
       );
       return yield* writeAttempt("link playlist entries", () =>
         db.transaction((tx) => {
-          const changed =
-            selectPlaylistEntriesRevision(tx) === revision
-              ? writePlaylistLinks(tx, Date.now(), found)
-              : linkPlaylistEntries(tx, Date.now());
-          markPlaylistsLinked(tx);
+          if (selectPlaylistEntriesRevision(tx) !== revision || !linkedFilesStand(tx, found))
+            return linkChangedPlaylistEntries(tx, Date.now());
+          const changed = writePlaylistLinks(tx, Date.now(), found);
+          markPlaylistsLinked(tx, scope.unlinked);
           return changed;
         }),
       );
@@ -677,9 +685,10 @@ export const playlistStore = ({
       trackIds.length === 0
         ? Effect.succeed(0)
         : Effect.gen(function* () {
-            const revision = yield* attempt("read the playlists' revision", (db) =>
-              selectPlaylistEntriesRevision(db),
-            );
+            const { revision, unlinked } = yield* attempt("read the playlists' revision", (db) => ({
+              revision: selectPlaylistEntriesRevision(db),
+              unlinked: selectUnlinkedSongs(db, trackIds),
+            }));
             const found = yield* attemptStepped(
               "read playlist entries to link",
               LIBRARY_READ_REPLAY,
@@ -688,11 +697,13 @@ export const playlistStore = ({
               ({ links, drops }) => links.length + drops.length,
             );
             return yield* writeAttempt("link a download's playlist entries", () =>
-              db.transaction((tx) =>
-                selectPlaylistEntriesRevision(tx) === revision
+              db.transaction((tx) => {
+                // A scan's link has these songs still to see if one lost its file meanwhile.
+                if (linkedFilesStand(tx, found)) forgetUnlinkedSongs(tx, unlinked);
+                return selectPlaylistEntriesRevision(tx) === revision
                   ? writePlaylistLinks(tx, Date.now(), found)
-                  : linkPlaylistEntries(tx, Date.now(), trackIds),
-              ),
+                  : linkPlaylistEntries(tx, Date.now(), trackIds);
+              }),
             );
           }),
 

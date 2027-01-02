@@ -308,6 +308,9 @@ export const songSearchMatch = (
  * (case, accents, punctuation, featured credits and remaster notes aside) that shares an
  * artist with it and, when both lengths are known, is as long within a few
  * seconds, so a live take or an edit of the same song is a different song.
+ *
+ * Changing what matches raises `LINK_RULE` (`packages/client/src/db/playlists.ts`), so playlists'
+ * entries are all matched again.
  */
 export const libraryFinder = <L extends LibrarySongKey>(
   library: readonly L[],
