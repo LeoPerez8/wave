@@ -16,11 +16,14 @@ class FileBeatTest {
   private val gap = 500
   private val seconds = 75
 
-  /** A file of packets, whose sample [k] is at k * packet, [lead] samples before player time. */
+  /**
+   * A file of packets. [first] is the sample time of its first packet; [lead], how many samples
+   * of its PCM the player drops (encoder priming) or the decoder does ([delay]).
+   */
   private class Track(val mime: String, val packet: Int, val samples: Long, val delay: Int = 0,
-    val padding: Int = 0, val lead: Int = 0, val durationUs: Long)
+    val padding: Int = 0, val lead: Int = 0, val first: Int = 0, val durationUs: Long)
 
-  private fun us(samples: Long) = samples * 1_000_000 / rate
+  private fun us(samples: Long) = Math.floorDiv(samples * 1_000_000, rate.toLong())
 
   /**
    * The edge measured after the seek lands on [landing], where the decoder drops [dropped]
@@ -29,24 +32,30 @@ class FileBeatTest {
   private fun tail(track: Track, landing: Long, dropped: Int = 0, realOff: Long = 0, onSkip: () -> Unit = {}): BeatEdge? {
     var packet = landing
     val packets = (track.samples + track.packet - 1) / track.packet
-    fun time() = us(packet * track.packet)
-    val landed = time()
-    val start = FileBeat.tailStart(track.durationUs, landed) {
+    fun time(at: Long) = us(at * track.packet + track.first)
+    val clock = TrackClock(track.mime, rate, track.durationUs, track.delay, track.padding, us(track.first.toLong()))
+    val start = clock.tailStart(time(packet)) {
       onSkip()
-      if (++packet < packets) time() else -1
+      if (++packet < packets) time(packet) else TrackClock.END
     }
+    for (k in packet until packets) clock.fed(time(k))
     val from = packet * track.packet + realOff + dropped
+    val meter = BeatMeter(rate, 1)
+    val frames = play(track, from, meter)
+    return meter.edge(true, clock.tailOriginMs(start, frames, rate) ?: return null)
+  }
+
+  /** Feeds [meter] the PCM from sample [from] to the end: a click every [gap], 250 ms in. */
+  private fun play(track: Track, from: Long, meter: BeatMeter): Long {
     val frames = track.samples - from - track.padding
     val pcm = ByteBuffer.allocate(frames.toInt() * 2).order(ByteOrder.LITTLE_ENDIAN)
     for (i in 0 until frames) {
       val into = (from + i - track.lead - rate / 4).mod((gap * rate / 1000).toLong())
-      pcm.putShort((if (into < 960) 22000 else 0).toShort())
+      pcm.putShort((if (into < 960 && from + i >= track.lead) 22000 else 0).toShort())
     }
     pcm.flip()
-    val meter = BeatMeter(rate, 1).apply { add(pcm, PcmEncoding.PCM_16BIT) }
-    val origin = tailOriginMs(track.mime, rate, track.durationUs / 1000.0, track.delay, track.padding, frames,
-      start / 1000.0, landed != start) ?: return null
-    return meter.edge(true, origin + beatCorrectionMs(track.mime, rate, track.delay))
+    meter.add(pcm, PcmEncoding.PCM_16BIT)
+    return frames
   }
 
   private fun assertOnTheBeat(edge: BeatEdge?, correctionMs: Double = 0.0) {
@@ -61,23 +70,92 @@ class FileBeatTest {
   /** The last packet that starts at or before the window's target. */
   private fun target(track: Track) = (track.durationUs - 30_500_000) * rate / 1_000_000 / track.packet
 
-  private fun aac(delay: Int = 0, packets: Long = seconds * 48000L / 1024, durationUs: Long? = null) =
-    (packets * 1024).let { Track("audio/mp4a-latm", 1024, it, delay, lead = delay, durationUs = durationUs ?: us(it)) }
+  private val packets = seconds * 48000L / 1024
+  private val playedUs = us(packets * 1024 - 1024)
+
+  /** No edit list: the player plays the priming too. */
+  private fun bare(durationUs: Long = us(packets * 1024)) =
+    Track("audio/mp4a-latm", 1024, packets * 1024, durationUs = durationUs)
+
+  /** A download: an edit list, which the decoder isn't told of and the player follows. */
+  private fun download(durationUs: Long = playedUs) =
+    Track("audio/mp4a-latm", 1024, packets * 1024, lead = 1024, first = -1024, durationUs = durationUs)
+
+  /** A plain M4A: the decoder drops the priming. */
+  private fun plain(first: Int = -1024, durationUs: Long = playedUs) =
+    Track("audio/mp4a-latm", 1024, packets * 1024, delay = 1024, lead = 1024, first = first, durationUs = durationUs)
 
   @Test fun aFragmentedM4aIsMeasuredFromTheWindowAndStaysInPlayerTime() {
-    for (delay in listOf(0, 1024)) for (dropped in listOf(0, 704, 1024)) for (fragment in listOf(100L, 470L, 720L)) {
-      val track = aac(delay)
+    for (track in listOf(bare(), download())) for (dropped in listOf(0, 704, 1024)) for (fragment in listOf(100L, 470L, 720L)) {
       var skips = 0
       assertOnTheBeat(tail(track, target(track) / fragment * fragment, dropped) { skips++ })
       assertTrue("$skips", skips in 1..fragment)
     }
   }
 
-  @Test fun aHeaderInMillisecondsDoesntMoveAFragmentedM4aByAPacket() {
-    val exact = aac()
-    for (extraUs in listOf(-900L, 0L, 900L)) {
-      assertOnTheBeat(tail(aac(durationUs = exact.durationUs + extraUs), 940, 1024))
+  @Test fun aFragmentThatStartsAtTheWindowIsPlacedLikeTheOthers() {
+    // The seek is less than 1.5 s early, so nothing is skipped. It used to read 24 ms early.
+    val never = { fail("it skipped") }
+    for (track in listOf(bare(), download())) for (early in listOf(0L, 20L, 60L)) {
+      assertOnTheBeat(tail(track, target(track) - early, 1024, onSkip = never))
     }
+  }
+
+  @Test fun anM4aIsPlacedTheSameWhetherItsDurationCountsThePriming() {
+    val whole = us(packets * 1024)
+    for (dropped in listOf(0, 1024)) for (durationUs in listOf(playedUs, whole, whole - 900, playedUs + 900)) {
+      for (track in listOf(plain(durationUs = durationUs), plain(first = 0, durationUs = durationUs),
+        download(durationUs), bare(durationUs))) {
+        assertOnTheBeat(tail(track, 2100, dropped))
+      }
+    }
+  }
+
+  @Test fun anM4asKnownPaddingIsLeftOut() {
+    val track = Track("audio/mp4a-latm", 1024, packets * 1024, delay = 2112, padding = 700, lead = 2112, first = -2112,
+      durationUs = us(packets * 1024 - 2812))
+    assertOnTheBeat(tail(track, target(track), 1024))
+  }
+
+  @Test fun aShortDownloadIsReadFromItsPriming() {
+    // Its only fragment starts on the priming, before zero (-21,333 us).
+    val samples = 37 * 48000L / 1024 * 1024
+    val track = Track("audio/mp4a-latm", 1024, samples, lead = 1024, first = -1024, durationUs = us(samples - 1024))
+    val edge = tail(track, 0)!!
+    val off = (edge.beatMs!! - 250) / gap
+    assertEquals("$edge", 0.0, abs(off - Math.round(off)) * gap, 4.0)
+    // So near the start that the window opens before zero, where "no more samples" must still fail.
+    val clock = TrackClock("audio/mp4a-latm", rate, 30_600_000, 0, 0, -21_333)
+    assertEquals(-21_333, clock.tailStart(-21_333) { TrackClock.END })
+    assertTrue(runCatching { clock.tailStart(TrackClock.END) { TrackClock.END } }.isFailure)
+  }
+
+  @Test fun aStartAndAWholeFileAreReadInPlayerTime() {
+    for ((track, trimmed) in listOf(bare() to 0L, download() to 0L, plain() to 1024L, plain(first = 0) to 1024L)) {
+      val clock = TrackClock(track.mime, rate, track.durationUs, track.delay, track.padding, us(track.first.toLong()))
+      val meter = BeatMeter(rate, 1)
+      play(track, trimmed, meter)
+      assertOnTheBeat(meter.edge(true, clock.startMs))
+      assertEquals(250.0, WholeEdges(true, false).run {
+        correction = clock.startMs
+        val pcm = ByteBuffer.allocate(rate * 31 * 2).order(ByteOrder.LITTLE_ENDIAN)
+        for (i in 0 until rate * 31L) {
+          val player = i + trimmed - track.lead
+          pcm.putShort((if (player >= rate / 4 && (player - rate / 4) % (rate / 2) < 960) 22000 else 0).toShort())
+        }
+        pcm.flip()
+        add(pcm, PcmEncoding.PCM_16BIT, rate, 1)
+        head()!!.beatMs!!
+      }, 4.0)
+    }
+  }
+
+  @Test fun twoKilosamplePacketsNeedNoRuleOfTheirOwn() {
+    // HE-AAC: the decoder gives twice the rate the container may name.
+    val clock = TrackClock("audio/mp4a-latm", 24000, 60_000_000, 0, 0, 0)
+    for (k in 700L until 1400) clock.fed(k * 1024 * 1_000_000 / 24000)
+    val origin = clock.tailOriginMs(700L * 1024 * 1_000_000 / 24000, 699L * 2048, 48000)!!
+    assertEquals(701 * 1024 / 24.0, origin, .1)
   }
 
   @Test fun plainFilesAreReadFromWhereTheSeekLandsAsBefore() {
@@ -88,7 +166,7 @@ class FileBeatTest {
     val vorbis = Track("audio/vorbis", 1024, samples, durationUs = us(samples))
     // A page starts up to a second early, and the decoder needs a packet to begin.
     for (early in listOf(0L, 20L, 45L)) assertOnTheBeat(tail(vorbis, target(vorbis) - early, 1024, onSkip = never))
-    val m4a = aac(1024)
+    val m4a = plain()
     for (dropped in listOf(0, 704, 1024)) assertOnTheBeat(tail(m4a, target(m4a), dropped, onSkip = never))
     val cbr = Track("audio/mpeg", 1152, samples, durationUs = us(samples))
     assertOnTheBeat(tail(cbr, target(cbr), onSkip = never))
@@ -105,18 +183,20 @@ class FileBeatTest {
     }
   }
 
+  private fun clock(durationUs: Long) = TrackClock("audio/mp4a-latm", rate, durationUs, 0, 0, 0)
+
   @Test fun aSeekThatMissesByTooMuchFailsInsteadOfReadingTheSong() {
     val duration = 240_000_000L
     val target = duration - 30_500_000
     fun lands(at: Long): Result<Long> {
       var reads = 0
-      return runCatching { FileBeat.tailStart(duration, at) { reads++; -1 } }.also {
+      return runCatching { clock(duration).tailStart(at) { reads++; TrackClock.END } }.also {
         if (at < target - 30_000_000 || at > duration) assertEquals(0, reads)
       }
     }
     // No index, so the seek goes back to the start.
     assertTrue(lands(0).isFailure)
-    assertTrue(lands(-1).isFailure)
+    assertTrue(lands(TrackClock.END).isFailure)
     assertTrue(lands(target - 30_000_001).isFailure)
     assertTrue(lands(duration + 1).isFailure)
     // The samples ran out before the window.
@@ -126,6 +206,19 @@ class FileBeatTest {
   }
 
   @Test(expected = FilePcm.Stop::class) fun aCancelledSkipStops() {
-    FileBeat.tailStart(240_000_000, 200_000_000) { throw FilePcm.Stop() }
+    clock(240_000_000).tailStart(200_000_000) { throw FilePcm.Stop() }
+  }
+
+  /** What a phone's extractor and decoder gave for 44.1 kHz files (Android 16). */
+  @Test fun aPhonesOwnNumbersGiveTheKnownBeat() {
+    fun origin(delay: Int, durationUs: Long, startUs: Long, lastUs: Long, endsUs: Long): Double {
+      val clock = TrackClock("audio/mp4a-latm", 44100, durationUs, delay, 0, -23_219)
+      clock.fed(lastUs - 23_220)
+      clock.fed(lastUs)
+      return clock.tailOriginMs(startUs, (endsUs - startUs) * 441 / 10_000, 44100)!!
+    }
+    // Every packet decoded from the landing on: the origin is the landing's own time.
+    assertEquals(150_070.544, origin(0, 181_000_000, 150_070_544, 180_976_689, 180_999_909), .1)
+    assertEquals(153_483.900, origin(1024, 184_000_000, 153_483_900, 183_979_682, 184_002_902), .1)
   }
 }

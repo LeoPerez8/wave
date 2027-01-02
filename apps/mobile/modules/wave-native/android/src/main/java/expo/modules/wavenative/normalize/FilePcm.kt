@@ -13,7 +13,10 @@ internal object FilePcm {
     fun add(buffer: ByteBuffer, encoding: PcmEncoding, rate: Int, channels: Int): Boolean
   }
 
-  fun read(path: String, cancelled: () -> Boolean, window: (MediaExtractor, MediaFormat) -> Sink) {
+  /** [fed] hears the time of each compressed sample the decoder is given. */
+  fun read(
+    path: String, cancelled: () -> Boolean, fed: (Long) -> Unit = {}, window: (MediaExtractor, MediaFormat) -> Sink,
+  ) {
     val extractor = MediaExtractor()
     try {
       extractor.setDataSource(path)
@@ -26,7 +29,7 @@ internal object FilePcm {
       if (format.getString(MediaFormat.KEY_MIME) == "audio/raw") {
         readRaw(extractor, format, cancelled, sink)
       } else {
-        decode(extractor, format, cancelled, sink)
+        decode(extractor, format, cancelled, fed, sink)
       }
     } finally {
       extractor.release()
@@ -71,7 +74,9 @@ internal object FilePcm {
   }
 
   /** A compressed file through the platform decoder for its format. */
-  private fun decode(extractor: MediaExtractor, format: MediaFormat, isCancelled: () -> Boolean, sink: Sink) {
+  private fun decode(
+    extractor: MediaExtractor, format: MediaFormat, isCancelled: () -> Boolean, fed: (Long) -> Unit, sink: Sink,
+  ) {
     val mime = format.getString(MediaFormat.KEY_MIME) ?: return
     format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(MIN_INPUT_BYTES, inputSize(format)))
     val codec = try {
@@ -101,7 +106,9 @@ internal object FilePcm {
               codec.queueInputBuffer(input, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
               inputEnded = true
             } else {
-              codec.queueInputBuffer(input, 0, size, extractor.sampleTime, 0)
+              val timeUs = extractor.sampleTime
+              codec.queueInputBuffer(input, 0, size, timeUs, 0)
+              fed(timeUs)
               extractor.advance()
             }
           }

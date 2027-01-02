@@ -33,6 +33,7 @@
   "WaveNative.getDefaultMusicFolder",
   "WaveNative.hasAllFilesAccess",
   "WaveNative.hasLaunchTheme",
+  "WaveNative.m4aBeatMethod",
   "WaveNative.partyScreenAwake",
   "WaveNative.phoneCountry",
   "WaveNative.postInviteNotification",

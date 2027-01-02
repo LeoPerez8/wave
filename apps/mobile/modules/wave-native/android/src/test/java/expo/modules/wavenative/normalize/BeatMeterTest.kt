@@ -118,9 +118,7 @@ class BeatMeterTest {
   }
 
   @Test fun anchorsASeekToTheDecodedEndAndRejectsBrokenMetadata() {
-    // AAC: priming is already absent from the returned PCM. The extractor's
-    // seek time alone is off by a full packet when the codec starts mid-file.
-    assertEquals(6500.0, tailOriginMs("audio/mp4a-latm", 48000, 37021.333, 1024, 0, 1464640, 6478.667)!!, .001)
+    // The extractor's seek time alone is off by a full packet when the codec starts mid-file.
     assertEquals(6500.0, tailOriginMs("audio/vorbis", 48000, 37000.0, 0, 0, 1464000, 6478.667)!!, .001)
     assertEquals(6500.0, tailOriginMs("audio/mpeg", 48000, 37040.0, 576, 1344, 1464000, 6528.0)!!, .001)
     assertEquals(6500.0, tailOriginMs("audio/mpeg", 48000, 39888.0, 0, 0, 1464000, 6500.0)!!, .001)

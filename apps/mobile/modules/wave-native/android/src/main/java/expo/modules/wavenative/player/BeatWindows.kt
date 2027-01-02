@@ -68,7 +68,7 @@ internal object BeatWindows {
     outgoing = a
     incoming = b
     fun ask(path: String, tail: Boolean) = send(mapOf(
-      "path" to path, "tail" to tail, "method" to BeatEdge.METHOD, "generation" to generation.toDouble(),
+      "path" to path, "tail" to tail, "method" to BeatEdge.methodFor(path), "generation" to generation.toDouble(),
     ))
     if (a != null) ask(a, true)
     if (b != null) ask(b, false)

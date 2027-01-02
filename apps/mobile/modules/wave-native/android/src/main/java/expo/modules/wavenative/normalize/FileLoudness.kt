@@ -39,11 +39,8 @@ object FileLoudness {
     if (!file.isFile || !file.canRead()) return Outcome.Unreadable
     return try {
       var meter: LoudnessMeter? = null
-      FilePcm.read(path, isCancelled) { _, format ->
-        if (edges != null) {
-          edges.correction = beatCorrectionMs(format.getString(MediaFormat.KEY_MIME).orEmpty(),
-            format.getInteger(MediaFormat.KEY_SAMPLE_RATE), format.getInteger(MediaFormat.KEY_ENCODER_DELAY, 0))
-        }
+      FilePcm.read(path, isCancelled) { extractor, format ->
+        if (edges != null) edges.correction = TrackClock.of(extractor, format).startMs
         FilePcm.Sink { pcm, encoding, rate, channels ->
           val active = meter ?: LoudnessMeter(rate, channels).also { meter = it }
           active.add(pcm, encoding)

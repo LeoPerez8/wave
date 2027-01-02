@@ -1,4 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
   <application android:label="Beat window test" android:allowBackup="false" />
   <instrumentation android:name=".WindowTest" android:targetPackage="dev.wave.windows" />
+  <instrumentation android:name=".PlayerTest" android:targetPackage="dev.wave.windows" />
 </manifest>
