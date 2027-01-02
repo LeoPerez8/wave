@@ -5,7 +5,12 @@
  * is Core's (`artistPhotoLookups`, `pickArtistPhoto`, `artistPhotosUnreachable`);
  * this file fetches and saves.
  */
-import { artistPhotosUnreachable, failuresInARow, identityKey } from "@wave/core";
+import {
+  artistPhotoRetryAt,
+  artistPhotosUnreachable,
+  failuresInARow,
+  identityKey,
+} from "@wave/core";
 import * as Effect from "effect/Effect";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
@@ -15,7 +20,7 @@ import { WaveNative } from "@/native/waveNative";
 import { artistPhotosEnabled, useArtistPhotosEnabled } from "@/settings/artistPhotos";
 
 import type { ArtistPhotoLookup, ArtistPhotoRecord } from "@wave/client/db/artistPhotos";
-import { publishArtistPhotoBatch, type ArtistPhoto } from "./artistPhotoBatch";
+import { keepArtistPhotos, publishArtistPhotoBatch, type ArtistPhoto } from "./artistPhotoBatch";
 import { forgetPortraits, portraitCount, restorePortraits } from "./portraitCache";
 import { LibraryStore } from "./LibraryStore";
 
@@ -81,33 +86,59 @@ const lookUp = (artist: ArtistPhotoLookup) =>
     Effect.orElseSucceed((): ArtistPhotoRecord => ({ outcome: "failed", checkedAt: Date.now() })),
   );
 
+/**
+ * What the last run that got through every artist due left: no photo is due until an artist newer
+ * than [newestArtist] is in the Library or [retryAt] comes. Null when one may be: no run ended
+ * yet, photos were deleted since, or some artists were left for the next run.
+ */
+let settled: { readonly newestArtist: number; readonly retryAt: number } | null = null;
+/** Moves each time saved photos are deleted, so a run going on then settles nothing. */
+let deletions = 0;
+
+/** Saved photos were deleted (`forgetArtwork`): the next run reads what is left. */
+export const artistPhotosExpired = (): void => {
+  deletions++;
+  settled = null;
+};
+
 /** Reads the cached photos, so artists show them with no request. */
 export const loadArtistPhotos = Effect.gen(function* () {
   const saved = yield* (yield* LibraryStore).listArtistPhotos;
-  photos.set(
-    new Map(
-      saved.map(({ key, path, thumbPath, revision }) => [key, { path, thumbPath, revision }]),
-    ),
-  );
+  photos.update((current) => keepArtistPhotos(current, saved));
 });
 
 /**
  * Looks up every artist that is due (new ones, and misses whose retry time
- * has come) unless downloads are off. Interrupt it to stop all requests.
+ * has come) unless downloads are off. With no artist added (by a scan, a download, a tag edit
+ * or a sync) and no retry due since the last run, it only reads the newest artist's id.
+ * Interrupt it to stop all requests.
  */
 export const downloadArtistPhotos = Effect.gen(function* () {
   if (!artistPhotosEnabled()) return;
   const store = yield* LibraryStore;
+  if (
+    settled !== null &&
+    Date.now() < settled.retryAt &&
+    (yield* store.newestArtist) <= settled.newestArtist
+  )
+    return;
+  const before = deletions;
+  settled = null;
   yield* loadArtistPhotos;
-  const due = yield* store.artistPhotoLookups;
+  const { due, newestArtist, retryAt } = yield* store.artistPhotoLookups;
+  let next = retryAt;
   let failures = 0;
   const found = yield* Effect.forEach(
     due,
     (artist) =>
       Effect.gen(function* () {
-        if (artistPhotosUnreachable(failures)) return null;
+        if (artistPhotosUnreachable(failures)) {
+          next = -Infinity;
+          return null;
+        }
         const record = yield* lookUp(artist);
         failures = failuresInARow(failures, record.outcome);
+        next = Math.min(next, artistPhotoRetryAt(record));
         yield* store.recordArtistPhoto(artist.key, record);
         return record.outcome === "found"
           ? {
@@ -122,6 +153,7 @@ export const downloadArtistPhotos = Effect.gen(function* () {
   );
   const updates = found.filter((photo): photo is NonNullable<typeof photo> => photo !== null);
   publishArtistPhotoBatch(updates, photos.update);
+  if (before === deletions) settled = { newestArtist, retryAt: next };
 });
 
 /** Deletes every downloaded photo and forgets every lookup; artists show album artwork again. */
@@ -132,4 +164,4 @@ export const clearArtistPhotos = Effect.gen(function* () {
   // Files left behind are overwritten if the photo is downloaded again.
   yield* Effect.tryPromise(() => WaveNative.clearArtistPhotos()).pipe(Effect.ignore);
   yield* store.clearArtistPhotos;
-});
+}).pipe(Effect.ensuring(Effect.sync(artistPhotosExpired)));

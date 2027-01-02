@@ -1435,6 +1435,7 @@ export type { RowView, RowWindow } from "./rowWindow.ts";
 export {
   ARTIST_PHOTO_RETRY_MS,
   artistPhotoLookups,
+  artistPhotoRetryAt,
   artistPhotoName,
   artistPhotoQuery,
   artistPhotosUnreachable,

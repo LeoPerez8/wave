@@ -5,6 +5,7 @@ import { freeTurn, freeTurnEffect } from "@/lib/backgroundWork";
 import { appLog } from "@/log/appLog";
 import { WaveNative } from "@/native/waveNative";
 import { queueTracks } from "@/playback/queueTracks";
+import { artistPhotosExpired } from "./artistPhotos";
 import { libraryChangeVersion } from "./libraryChanges";
 import { LibraryStore } from "./LibraryStore";
 import { appRuntime } from "./runtime";
@@ -64,6 +65,7 @@ async function clean() {
     // oxlint-disable-next-line react/rules-of-hooks -- Effect resolves the service.
     LibraryStore.use((store) => store.forgetArtwork(covers, now - 30 * DAY)),
   );
+  artistPhotosExpired();
   if (changed()) return;
   const bytes = await WaveNative.pruneArtwork(covers, refs.photos, before, now - 30 * DAY);
   appLog("info", "Artwork", "Reclaimed " + bytes + " bytes");
