@@ -27,6 +27,7 @@ import {
 } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { noteFunkGenres } from "./funkGenres.ts";
+import { libraryCleaned } from "./libraryCleanup.ts";
 import { linkPlaylistEntries, noteUnlinkedSongs } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { leaveKeys, selectJoinedAccount } from "./syncRows.ts";
@@ -580,7 +581,8 @@ export const saveMissingSongs = (
  * Deletes the albums, genres and folders no track uses any more, splits the
  * Library's credits again (what left can change how others split) and
  * deletes the artists left without songs, then re-picks the artists' images
- * from the albums left. Run it in the transaction that removed tracks.
+ * from the albums left. The Library then needs no other until something it
+ * reads changes (`libraryClean`). Run it in the transaction that removed tracks.
  */
 export const pruneOrphans = (tx: LibraryDatabase, splits: CreditSplits): void => {
   // Albums first: they hold album artists.
@@ -589,6 +591,7 @@ export const pruneOrphans = (tx: LibraryDatabase, splits: CreditSplits): void =>
   dropUnusedGenres(tx);
   tx.run(sql`DELETE FROM folders WHERE id NOT IN (SELECT folder_id FROM tracks)`);
   refreshArtistImages(tx);
+  libraryCleaned(tx, splits.release);
 };
 
 /** Where tracks are filed: their albums, genres, artists and credits (`selectFiledUnder`). */

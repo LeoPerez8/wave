@@ -4,6 +4,7 @@ import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import java.io.IOException
 import java.nio.ByteBuffer
 
 /** Shared frame decoder. A consumer returns false once its window is full. */
@@ -47,6 +48,9 @@ internal object FilePcm {
 
   class Stop : Exception()
 
+  /** The phone has no decoder to give now, which says nothing about the file. */
+  class NoDecoder(cause: IOException) : Exception(cause)
+
   /** PCM a WAV holds, straight from the file. */
   private fun readRaw(extractor: MediaExtractor, format: MediaFormat, isCancelled: () -> Boolean, sink: Sink) {
     val encoding = encodingOf(format) ?: return
@@ -70,7 +74,11 @@ internal object FilePcm {
   private fun decode(extractor: MediaExtractor, format: MediaFormat, isCancelled: () -> Boolean, sink: Sink) {
     val mime = format.getString(MediaFormat.KEY_MIME) ?: return
     format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, maxOf(MIN_INPUT_BYTES, inputSize(format)))
-    val codec = MediaCodec.createDecoderByType(mime)
+    val codec = try {
+      MediaCodec.createDecoderByType(mime)
+    } catch (e: IOException) {
+      throw NoDecoder(e)
+    }
     try {
       codec.configure(format, null, null, 0)
       codec.start()

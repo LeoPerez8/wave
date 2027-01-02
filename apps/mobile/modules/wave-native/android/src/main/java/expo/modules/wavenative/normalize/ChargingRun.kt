@@ -46,8 +46,8 @@ class ChargingRun(
       if (outcome == FileLoudness.Outcome.Cancelled || stopped()) return ended(Ended.STOPPED)
       when {
         song.tasks and LibrarySong.EDGES == 0 -> skipped++
-        (song.tasks and LibrarySong.HEAD != 0 && reading.head == null) ||
-          (song.tasks and LibrarySong.TAIL != 0 && reading.tail == null) -> failed++
+        (song.tasks and LibrarySong.HEAD != 0 && !measured(reading.head)) ||
+          (song.tasks and LibrarySong.TAIL != 0 && !measured(reading.tail)) -> failed++
         else -> edges++
       }
       val kind = when (outcome) {
@@ -62,6 +62,8 @@ class ChargingRun(
       kept(result)
     }
   }
+
+  private fun measured(edge: String?) = edge != null && edge != BeatEdge.FAILED
 
   companion object {
     /**

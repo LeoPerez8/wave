@@ -43,7 +43,7 @@ import {
 } from "@wave/client/db/genreChanges";
 import { artworkSteps, readArtwork, forgetArtwork } from "@wave/client/db/artworkExpiry";
 import { songArtwork } from "@wave/client/db/songArtwork";
-import { shuffleSongs } from "@wave/client/db/shuffleSongs";
+import { heldShuffleSongs, shuffleSongs } from "@wave/client/db/shuffleSongs";
 import {
   selectPartyFiles,
   selectLibraryLookupSongs,
@@ -75,6 +75,7 @@ import {
   type LibraryStoreAccess,
   type LibraryStoreError,
 } from "./libraryStoreAccess.ts";
+import { libraryRows, libraryRowsMark } from "./libraryRows.ts";
 
 /**
  * The song list as last read, with the writes it was read after (#1588): Home's mix inputs
@@ -234,7 +235,8 @@ export interface SongStore {
   ) => Effect.Effect<ReadonlyMap<string, SongRow>, LibraryStoreError>;
   /**
    * Each of the Library songs among [trackIds]' primary artist, genre and
-   * album, by track id (those the Library has): what Even Shuffle orders by.
+   * album, by track id (those the Library has): what Even Shuffle orders by. Taken from the
+   * lists in memory (`libraryRows`), reading only the songs they don't have or have out of date.
    */
   readonly shuffleSongs: (
     trackIds: readonly string[],
@@ -267,9 +269,27 @@ export interface SongStore {
   ) => Effect.Effect<ReadonlyMap<string, YtAlbumSong>, LibraryStoreError>;
 }
 
+/** What the lists in memory know of [trackIds] (`heldShuffleSongs`); nothing when they can't tell. */
+const shuffleSongsInMemory = (
+  db: LibraryStoreAccess["db"],
+  trackIds: readonly string[],
+): ReturnType<typeof heldShuffleSongs> => {
+  const held = libraryRows();
+  if (held === null) return { known: new Map(), missing: trackIds };
+  const marked = <Row extends object>(rows: readonly Row[]) => ({
+    rows,
+    mark: libraryRowsMark(rows),
+  });
+  try {
+    return heldShuffleSongs(db, trackIds, marked(held.songs), marked(held.artists));
+  } catch {
+    return { known: new Map(), missing: trackIds };
+  }
+};
+
 /** The songs' part of the Library store, over its shared reads and writes. */
 export const songStore = (
-  { db, attempt, attemptStepped, writeAttempt, writesNow }: LibraryStoreAccess,
+  { db, attempt, attemptStepped, markedList, writeAttempt, writesNow }: LibraryStoreAccess,
   songList: LastSongList,
 ): SongStore => {
   return {
@@ -279,12 +299,10 @@ export const songStore = (
     partyFiles: attempt("read the local party catalogue", selectPartyFiles),
     listSongs: Effect.suspend(() => {
       const at = writesNow();
-      return Effect.tap(
-        attempt("list songs", (db) => listSongs(db)),
-        (songs) =>
-          Effect.sync(() => {
-            songList.keep(at === null ? null : { at, songs });
-          }),
+      return Effect.tap(markedList(attempt("list songs", (db) => listSongs(db))), (songs) =>
+        Effect.sync(() => {
+          songList.keep(at === null ? null : { at, songs });
+        }),
       );
     }),
 
@@ -375,7 +393,14 @@ export const songStore = (
     orbitTracks: (ids) =>
       attempt("read the public orbit's songs", (db) => selectOrbitTracks(db, ids)),
     shuffleSongs: (trackIds) =>
-      attempt("read the songs' artists, genres and albums", (db) => shuffleSongs(db, trackIds)),
+      Effect.suspend(() => {
+        const { known, missing } = shuffleSongsInMemory(db, trackIds);
+        if (missing.length === 0) return Effect.succeed(known);
+        return Effect.map(
+          attempt("read the songs' artists, genres and albums", (db) => shuffleSongs(db, missing)),
+          (read) => new Map([...known, ...read]),
+        );
+      }),
 
     artworkReferences: (since) =>
       attemptStepped(

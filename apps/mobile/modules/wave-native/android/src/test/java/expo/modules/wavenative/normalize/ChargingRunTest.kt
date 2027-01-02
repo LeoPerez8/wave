@@ -1,5 +1,7 @@
 package expo.modules.wavenative.normalize
 
+import java.io.FileNotFoundException
+import java.io.IOException
 import java.nio.ByteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -78,6 +80,69 @@ class ChargingRunTest {
     assertEquals(FileLoudness.Outcome.Unreadable, read(all.copy(sizeBytes = 1)).loudness)
     assertEquals(FileLoudness.Outcome.Unreadable, read(all.copy(path = "https://example.org")).loudness)
     assertEquals(1, decodes)
+  }
+
+  private val edge = BeatEdge(120.0, null, null, 0.0)
+
+  /** What a read of both ends gives when the windows do [head] and [tail]. */
+  private fun ends(tasks: Int = LibrarySong.EDGES, stop: () -> Boolean = { false },
+    head: () -> BeatEdge? = { edge }, tail: () -> BeatEdge? = { edge },
+  ): ChargingReading {
+    val file = folder.newFile()
+    return ChargingFile.measure(LibrarySong(1, file.absolutePath, file.length(), file.lastModified(), tasks), stop,
+      window = { _, atTail, _ -> if (atTail) tail() else head() })
+  }
+
+  @Test fun anEndTheFileCantGiveIsKeptAsFailedBesideTheOneItCan() {
+    val one = ends(tail = { error("seek") })
+    assertEquals(null, one.loudness)
+    assertTrue(one.head!!.contains("trimMs"))
+    assertEquals(BeatEdge.FAILED, one.tail)
+    val both = ends(head = { null }, tail = { throw IOException("malformed") })
+    assertEquals(ChargingReading(null, BeatEdge.FAILED, BeatEdge.FAILED), both)
+    assertEquals(ChargingReading(null, null, BeatEdge.FAILED), ends(LibrarySong.TAIL, tail = { error("seek") }))
+  }
+
+  @Test fun anEndThatCouldntBeTriedNowIsNotKeptAsFailed() {
+    val noDecoder = { throw FilePcm.NoDecoder(IOException("busy")) }
+    assertEquals(FileLoudness.Outcome.Unreadable, ends(head = noDecoder, tail = { throw FileNotFoundException() }).loudness)
+    val one = ends(tail = noDecoder)
+    assertTrue(one.head != null)
+    assertEquals(null, one.tail)
+  }
+
+  @Test fun aFileThatLeavesWhileItsEndsAreReadIsNotKeptAsFailed() {
+    val file = folder.newFile()
+    val song = LibrarySong(1, file.absolutePath, file.length(), file.lastModified(), LibrarySong.EDGES)
+    val reading = ChargingFile.measure(song, { false }, window = { _, _, _ -> file.delete(); error("gone") })
+    assertEquals(ChargingReading(FileLoudness.Outcome.Unreadable), reading)
+  }
+
+  @Test fun aStoppedEndIsCancelledEvenOnceTheSwitchIsBackOn() {
+    val reading = ends(tail = { throw FilePcm.Stop() })
+    assertEquals(ChargingReading(FileLoudness.Outcome.Cancelled), reading)
+  }
+
+  @Test fun aFailedWholeReadLeavesBothEndsToTheirOwnWindows() {
+    val file = folder.newFile()
+    val song = LibrarySong(1, file.absolutePath, file.length(), file.lastModified(), LibrarySong.ALL)
+    val reading = ChargingFile.measure(song, { false }, whole = { _, _, edges ->
+      edges!!.add(ByteBuffer.allocate(16000), PcmEncoding.PCM_16BIT, 8000, 1)
+      edges.discard()
+      FileLoudness.Outcome.Unmeasurable("broken")
+    })
+    assertEquals(ChargingReading(FileLoudness.Outcome.Unmeasurable("broken")), reading)
+  }
+
+  @Test fun aFailedEndGoesToTheAppAndCountsAsFailed() {
+    val list = LibraryToMeasure(folder.root).apply { replace(listOf(song(1).copy(tasks = LibrarySong.TAIL))) }
+    val summary = ChargingRun(list, { _, _ -> ChargingReading(null, null, BeatEdge.FAILED) },
+      { false }, { 0L }, 1000, enabled = LibrarySong.ALL).run()
+    assertEquals(1, summary.failed)
+    assertEquals(0, summary.unreadable)
+    val kept = LibraryToMeasure(folder.root).results(1).single()
+    assertEquals(LibraryResult.Kind.EDGES, kept.kind)
+    assertEquals(BeatEdge.FAILED, kept.tail)
   }
 
   @Test fun unplugDuringTheSecondWindowLeavesThatFileForTheNextRun() {

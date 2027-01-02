@@ -35,6 +35,7 @@ import {
   selectFiledUnder,
   type SavedBatch,
 } from "@wave/client/db/save";
+import { libraryClean } from "@wave/client/db/libraryCleanup";
 import { selectKnownFiles } from "@wave/client/db/tracks";
 import {
   filesGone,
@@ -148,7 +149,8 @@ export interface ScanStore {
    * to a Wave account their songs stay as missing songs, signed out they
    * leave the Library. Then the albums, artists, genres and folders left
    * without tracks go (also after tag changes, so call it once per scan).
-   * With no files, it does nothing when nothing was written since it last ran.
+   * With no files, it does nothing when nothing it reads changed since it last
+   * ran, in any process (`libraryClean`).
    * Answers whether it filed the whole Library by a new rule for splitting credits.
    */
   readonly filesGone: (
@@ -180,11 +182,15 @@ export interface ScanStore {
 
 /** The scan's part of the Library store, over its shared reads and writes. */
 export const scanStore = (
-  { db, attempt, attemptStepped, writeAttempt, writes }: LibraryStoreAccess,
+  { db, attempt, attemptStepped, writeAttempt }: LibraryStoreAccess,
   splits: CreditSplits,
 ): ScanStore => {
-  // Null until this process cleans up: a save before it started may have left something.
-  let prunedAt: string | null = null;
+  /** Whether a cleanup would find nothing: no process wrote anything it reads since the last one. */
+  const clean = () =>
+    libraryClean(db, {
+      release: splits.release,
+      filed: !splits.stale && splits.checkedRevision === undefined,
+    });
 
   return {
     ensureDefaultRoot: (path) =>
@@ -233,10 +239,7 @@ export const scanStore = (
     markScanned: (roots, at) =>
       writeAttempt("record the scan", () => {
         if (roots.length === 0) return;
-        const pruned = prunedAt !== null && prunedAt === writes();
         markScanned(db, roots, at);
-        // When a scan ends: nothing the cleanup reads, so the Library stays cleaned up.
-        if (pruned) prunedAt = writes();
       }),
 
     knownFiles: (roots) => attempt("read the library index", (db) => selectKnownFiles(db, roots)),
@@ -253,17 +256,15 @@ export const scanStore = (
       attempt("order missing files", (reader) => orderVanishedFiles(reader, paths)),
     filesGone: (paths, more = false) =>
       writeAttempt("update songs whose files are gone", () => {
-        if (paths.length === 0 && prunedAt === writes()) return false;
-        // Prune once, after the last group. An interrupted scan leaves cleanup
-        // due even when the next scan finds no further missing paths.
+        if (paths.length === 0 && clean()) return false;
+        // Prune once, after the last group. What an interrupted scan took out keeps the
+        // cleanup due, in this process or the next.
         if (more) {
           db.transaction((tx) => leaveFiles(tx, paths, Date.now()));
-          prunedAt = null;
           return false;
         }
         const refiled = creditRuleChanged(db);
         filesGone(db, splits, paths, Date.now());
-        prunedAt = writes();
         return refiled;
       }),
 

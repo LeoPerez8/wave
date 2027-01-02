@@ -68,6 +68,8 @@ const LATER_TABLES = {
   songs: `(id integer PRIMARY KEY, credit_source text, title text, artist text,
     album text, album_artist text, album_key text, duration_ms integer, artwork_hash text,
     artwork_url text)`,
+  // Migration `0122_library_cleanup`.
+  library_cleanup: "(id integer PRIMARY KEY, revision integer, cleaned text)",
   song_aliases: "(alias text NOT NULL, song_id integer NOT NULL, PRIMARY KEY (alias, song_id))",
   song_artists: `(song_id integer NOT NULL, position integer NOT NULL, artist_key text NOT NULL,
     name text NOT NULL, PRIMARY KEY (song_id, position))`,

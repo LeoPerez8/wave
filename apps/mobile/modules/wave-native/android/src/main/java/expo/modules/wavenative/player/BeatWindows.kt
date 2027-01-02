@@ -86,10 +86,14 @@ internal object BeatWindows {
         file.length() == source.sizeBytes.toLong() && file.lastModified() == source.modifiedAt.toLong()
       try {
         if (!matches()) return@execute promise.resolve(null)
+        if (source.result == BeatEdge.FAILED) {
+          WaveLog.i("SmartCrossfade", "$label failed before")
+          return@execute promise.resolve(null)
+        }
         val edge = source.result?.let(::decode) ?: FileBeat.measure(source.path, source.tail) { obsolete(source) }
         if (edge == null || !matches()) {
           WaveLog.i("SmartCrossfade", "$label unavailable in ${SystemClock.elapsedRealtime() - started} ms")
-          return@execute promise.resolve(null)
+          return@execute promise.resolve(if (edge == null && matches()) BeatEdge.FAILED else null)
         }
         synchronized(this) {
           if (!obsolete(source)) {
@@ -102,7 +106,7 @@ internal object BeatWindows {
         promise.resolve(if (result == source.result) null else result)
       } catch (e: Exception) {
         WaveLog.w("SmartCrossfade", "$label ${e.javaClass.simpleName} in ${SystemClock.elapsedRealtime() - started} ms")
-        promise.resolve(null)
+        promise.resolve(if (matches() && FileBeat.lasting(e, file)) BeatEdge.FAILED else null)
       }
     }
   }
