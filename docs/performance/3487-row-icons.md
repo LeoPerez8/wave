@@ -1,7 +1,8 @@
 # #3487 A list row's icons in one native view
 
-Opening Songs made about 305 native views, 130 of them for 31 icons (#3390). That the icons dominate
-that first draw is suspected. The A/B below hasn't run, so nothing here says the app is faster.
+Opening Songs made about 305 native views, 130 of them for 31 icons (#3390). With the rows' icons in
+one view each, first draw on the emulator fell from 113 to 29 ms, and no pixel changed. A phone hasn't
+been measured.
 
 ## The icons of rows
 
@@ -61,7 +62,7 @@ other version of it stops Gradle before an APK exists, with the steps to take (`
 
 The cache, whose keys are the paths, stroke, colour, size in pixels and density:
 
-- holds 2 MB at most, and a 14 dp mark at 2.75� takes 6 KB. It ignores memory warnings: emptying it would
+- holds 2 MB at most, and a 14 dp mark at 2.75× takes 6 KB. It ignores memory warnings: emptying it would
   free little, since a view on screen holds its bitmap anyway, and cost a repaint;
 - takes a new colour or density as a new key, and the old one leaves as the least used. The font scale
   isn't in the key, because icons don't follow it;
@@ -78,41 +79,62 @@ The tolerance is 0: one step of one channel in one pixel is a failure. It was se
 them with the new bitmap: five icons, seven sizes (12 to 30 dp), four colours (one translucent), at
 2.75×, 3× and 3.5×. It passes on a desktop, and a stroke 1% wider fails it.
 
-The screen check is ready and **hasn't run**. It shows every icon, size and colour token above, old on
-the left and new on the right, at 440 and 480 dpi, light and dark:
+The screen check shows every icon, size and colour token above, old on the left and new on the right, at
+440 and 480 dpi, light and dark. On 2 January 2027 it passed on the emulator: 8 screens, 374,372 drawn
+pixels, 0 off, and the same again at font scale 2. Songs itself, base against this branch, had 0 pixels
+off below the status bar (440 dpi, dark). To repeat it:
 
 1. Build this branch with `EXPO_PUBLIC_WAVE_PERF=1` and `scripts/emulator-apk.sh <serial>`.
 2. Take the emulator's turn with `scratch` (`docs/agents/emulator-checks.md` › Device), install, open
    Wave once, answer what it asks, and leave its theme following the system.
 3. `node scripts/perf/rowIcons.ts <serial> <new directory>` prints each page's pixels off and ends with
    PASS or FAIL. It puts the density and the night mode back.
-4. Repeat with a custom accent, and once at the largest font size.
 
-Then look at what a still can't show: a download ending and a star appearing in Songs, selection's
+Not checked on a screen: a custom accent, and what a still can't show: a download ending and a star appearing in Songs, selection's
 checks, a pin in Playlists, and a genre family's chevron.
 
-## The A/B, not run
+## Views in Songs
 
-Base: this branch's merge base with `main`. Candidate: this branch. Control: the base installed as both
-arms. Both are perf builds, on the weak emulator profile with a Library of 280 songs, most of them
-downloaded and some starred:
+Counted from the window's view tree, Songs at rest with 19 rows mounted:
 
-```sh
-node scripts/perf/seed.ts --serial <serial> --songs 280 --albums 28 --artists 14
-node scripts/perf/perf.ts ab --serial <serial> --a base.apk --b base.apk \
-  --a-label base --b-label control --scenario push-tracklist,scroll-songs --rounds 6
-node scripts/perf/perf.ts ab --serial <serial> --a base.apk --b candidate.apk \
-  --a-label base --b-label icons --scenario push-tracklist,scroll-songs --rounds 6
-```
+|                        | Base | Now |
+| ---------------------- | ---: | --: |
+| The rows' 57 icons     |  228 |  57 |
+| The screen's other 7   |   31 |  31 |
+| The whole Songs screen |  575 | 404 |
+| The whole window       |  890 | 709 |
 
-| Metric                       | Where                                                                   |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| First draw                   | UI thread's longest frame of the push (`drawMs` of the frame with rows) |
-| Tap to first frame with rows | The `songs.rows` mark of the push                                       |
-| Native views                 | `views` in the memory records, with Songs open                          |
-| Frames over the deadline     | The fling's `frameDeadlineMissed`                                       |
-| Memory                       | PSS, graphics and native heap in the memory records                     |
+The other seven are the header's, Find's, Sort's, Play's and Shuffle's, each there once. So of the 31
+icons of #3390's opening about 24 are covered, and its 130 views become about 55. That is worked out from
+this count, not counted in the opening itself.
 
-Read it in this order: the views must fall, or the build is wrong. A change counts only when it is
-larger than the control's and significant in `ab`'s report. If the views fall and the first draw
-doesn't, the icons weren't its cost, and that answers the suspicion in #3390.
+## The A/B
+
+2 January 2027, emulator, fast profile, 280 songs, Find pinned, dark. Three JS bundles on one native
+build: the merge base c451b5b2e, this branch at a2fee57af, and the base again as the control. Ten openings
+of Songs a launch, each with one fling; 4 launches a side, 2 a side for the control. The rules were written
+before the data. One opening of 120 was discarded, from the PC's load record alone.
+
+The seed favours the change: every song has a star, a download mark and no cover, so a row has 12 icon views.
+A row with a cover has 6, and one without a star 3.
+
+Medians, in ms:
+
+| Metric                                  | Base | This branch | Change |       p | Control's change |
+| --------------------------------------- | ---: | ----------: | -----: | ------: | ---------------: |
+| First draw (primary)                    |  113 |          29 |    −84 | < 0.001 |     +62 (p 0.23) |
+| Lift to first frame with rows (primary) |  296 |         234 |    −62 | < 0.001 |     −50 (p 0.42) |
+| Same, by the frame that draws the rows  |  435 |         289 |   −146 | < 0.001 |     +35 (p 0.26) |
+
+- **First draw is faster.** Every launch of this branch (15 to 34 ms) is below every launch of the base,
+  control included (64 to 153 ms). The base is in two groups, near 65 and near 145 ms, which is why the
+  control moves so much; as a percentage its change is as large as this one's.
+- **The second primary passes the rule, but not firmly.** Without the base's slowest launch it is −26 ms,
+  less than the control's. Its definition was also wrong: it took the frame that mounts the rows, and about
+  half the time the next frame is the one that draws them. The third line corrects that. It was added after
+  seeing the data, so it supports the result and doesn't prove it.
+- The fling had 15% of its frames late on the base and 11% here in the second block, and 12% on both sides of
+  the control. In the first block one base launch was slow throughout (45% against 12%).
+- Memory after a launch: PSS 444 to 461 MB against 468 to 499, native heap 204 to 211 against 225 to 245.
+
+The suspicion in #3390 holds on this emulator: the icons were most of that first draw.
