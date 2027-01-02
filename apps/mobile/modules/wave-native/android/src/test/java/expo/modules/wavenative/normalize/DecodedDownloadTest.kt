@@ -8,6 +8,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,17 +36,21 @@ class DecodedDownloadTest {
   @get:Rule val folder = TemporaryFolder()
 
   private val rate = 48000
-  private val priming = 1600
+  private var priming = 1600
   private val seconds = 75
-  private val packets = (seconds * rate + priming + 1023) / 1024
-  private val fragment = 430
+  private val packets get() = (seconds * rate + priming + 1023) / 1024
+  private var fragment = 430
 
   /** The packet the extractor is on. */
   private var packet = 0
   private var leftOut = priming
 
-  /** What the decoder throws in place of its third output. */
-  private var fault: Exception? = null
+  /** What each decoder, in turn, throws at an output: which, and what. The ones after them work. */
+  private var faults = listOf<Pair<Int, Exception>>()
+
+  private var decoders = 0
+
+  private var plainFile = false
 
   /** Whether the decoder is told of the priming, and drops it. */
   private var told = false
@@ -76,7 +81,7 @@ class DecodedDownloadTest {
     doAnswer {
       // Only a fragment's start can be reached.
       packet = (it.getArgument<Long>(0) * rate / 1_000_000 / 1024).toInt() / fragment * fragment
-      leftOut = if (packet > 0) 2 * priming else priming
+      leftOut = if (packet > 0 && !plainFile) 2 * priming else priming
       null
     }.`when`(extractor).seekTo(anyLong(), anyInt())
   }
@@ -95,8 +100,9 @@ class DecodedDownloadTest {
       null
     }.`when`(codec).queueInputBuffer(anyInt(), anyInt(), anyInt(), anyLong(), anyInt())
     var outputs = 0
+    val fault = faults.getOrNull(decoders++)
     `when`(codec.dequeueOutputBuffer(any(MediaCodec.BufferInfo::class.java), anyLong())).thenAnswer {
-      if (++outputs == 3) fault?.let { throw it }
+      if (++outputs == fault?.first) throw fault.second
       val next = waiting.firstOrNull() ?: return@thenAnswer MediaCodec.INFO_TRY_AGAIN_LATER
       val info = it.getArgument<MediaCodec.BufferInfo>(0)
       val dropped = minOf(drop, 1024)
@@ -124,9 +130,9 @@ class DecodedDownloadTest {
   }
 
   private fun <T> onThePhone(run: () -> T): T {
-    val codec = decoder()
+    decoders = 0
     return mockStatic(MediaCodec::class.java).use { codecs ->
-      codecs.`when`<MediaCodec> { MediaCodec.createDecoderByType(anyString()) }.thenReturn(codec)
+      codecs.`when`<MediaCodec> { MediaCodec.createDecoderByType(anyString()) }.thenAnswer { decoder() }
       mockConstruction(MediaExtractor::class.java, withSettings().stubOnly()) { extractor, _ -> prepare(extractor) }.use { run() }
     }
   }
@@ -152,20 +158,71 @@ class DecodedDownloadTest {
   private fun codecError(code: Int) = mock(MediaCodec.CodecException::class.java, withSettings().stubOnly())
     .also { `when`(it.errorCode).thenReturn(code) }
 
-  @Test fun aCodecServiceThatDiesSaysNothingAboutTheFile() {
+  // Android reports a death or a rejected file once at most, then only that the codec is in no state to be used.
+  private val plain = IllegalStateException().apply {
+    stackTrace = arrayOf(StackTraceElement("android.media.MediaCodec", "native_dequeueOutputBuffer", "MediaCodec.java", 1))
+  }
+
+  private fun assertFails(lasting: Boolean, tries: Int) {
     val path = path
-    // Android reports the death once, then only that the codec is in no state to be used.
-    val late = IllegalStateException().apply {
-      stackTrace = arrayOf(StackTraceElement("android.media.MediaCodec", "native_dequeueOutputBuffer", "MediaCodec.java", 1))
+    val failure = onThePhone { runCatching { FileBeat.measure(path, true) { false } } }.exceptionOrNull()
+    assertNotNull(failure)
+    assertEquals("$failure", lasting, FileBeat.lasting(failure as Exception, File(path)))
+    assertEquals(tries, decoders)
+    val outcome = onThePhone { FileLoudness.measure(path) { false } }
+    assertEquals("$outcome", if (lasting) "Unmeasurable" else "Unreadable", outcome.javaClass.simpleName)
+    assertEquals(tries, decoders)
+  }
+
+  @Test fun aCodecServiceThatSaysItDiedSaysNothingAboutTheFile() {
+    faults = listOf(3 to codecError(-32))
+    assertFails(lasting = false, tries = 1)
+  }
+
+  @Test fun aFileTheDecoderRejectsIsBlamed() {
+    faults = listOf(3 to codecError(-1010))
+    assertFails(lasting = true, tries = 1)
+    // The same rejection while Wave waits for a buffer names no reason. The decoder works on its
+    // own thread, so Wave has handed it a few packets more or less by then.
+    for (second in listOf(300, 305)) {
+      faults = listOf(300 to plain, second to plain)
+      assertFails(lasting = true, tries = 2)
     }
-    for ((thrown, lasting) in listOf(codecError(-32) to false, late to false, codecError(-1010) to true)) {
-      fault = thrown
-      val failure = onThePhone { runCatching { FileBeat.measure(path, true) { false } } }.exceptionOrNull()
-      assertNotNull(failure)
-      assertEquals("$failure", lasting, FileBeat.lasting(failure as Exception, File(path)))
-      val outcome = onThePhone { FileLoudness.measure(path) { false } }
-      assertEquals("$outcome", lasting, outcome is FileLoudness.Outcome.Unmeasurable)
+  }
+
+  @Test fun aCodecServiceThatKeepsDyingSaysNothingAboutTheFile() {
+    for (second in listOf(600 to plain, 300 to codecError(-32))) {
+      faults = listOf(300 to plain, second)
+      assertFails(lasting = false, tries = 2)
     }
+  }
+
+  @Test fun aDecodeThatFailsOnceIsReadAgainFromItsStart() {
+    // Past the 30 s the head is read from, so a reading that kept anything of the first try would show.
+    faults = listOf(1000 to plain)
+    val beat = onThePhone { FileBeat.measure(path, true) { false } }
+    assertEquals("$beat", 74_750.0, beat!!.beatMs!!, 4.0)
+    faults = listOf(2000 to plain)
+    val edges = WholeEdges(true, true)
+    val again = onThePhone { FileLoudness.measure(path, { false }, edges) }
+    faults = listOf()
+    assertEquals(onThePhone { FileLoudness.measure(path) { false } }, again)
+    assertEquals(250.0, edges.head()!!.beatMs!!, 4.0)
+    assertEquals(74_750.0, edges.tail()!!.beatMs!!, 4.0)
+  }
+
+  @Test fun aPacketOfPrimingIsRefusedEvenWhenAFragmentStartsAtTheWindow() {
+    priming = 1024
+    // The window opens in packet 2085: fragments of 695 put one of their starts right there.
+    for (size in listOf(430, 695)) {
+      fragment = size
+      assertNull(onThePhone { FileBeat.measure(path, true) { false } })
+    }
+    // A plain file reaches any packet, and has nothing left out twice.
+    fragment = 1
+    told = true
+    plainFile = true
+    assertEquals(74_750.0, onThePhone { FileBeat.measure(path, true) { false } }!!.beatMs!!, 4.0)
   }
 
   @Test fun theLoudnessReadGivesBothEndsTheSamePlace() = toldOrNot {

@@ -30,11 +30,17 @@ internal object FileBeat {
     var remaining = -1L
     FilePcm.read(path, cancelled, { clock?.fed(it) }) { extractor, format ->
       val time = TrackClock.of(extractor, format).also { clock = it }
+      meter = null
+      decoded = 0L
       if (tail) {
         val duration = format.getLong(MediaFormat.KEY_DURATION, -1L)
         require(duration > 0)
         val target = duration - TrackClock.WINDOW_US - TrackClock.PREROLL_US
         if (target > 0) {
+          time.probeUs?.let {
+            extractor.seekTo(it, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            time.probed(TrackClock.timeOf(extractor))
+          }
           extractor.seekTo(target, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
           time.tailStart(TrackClock.timeOf(extractor)) {
             if (cancelled()) throw FilePcm.Stop()

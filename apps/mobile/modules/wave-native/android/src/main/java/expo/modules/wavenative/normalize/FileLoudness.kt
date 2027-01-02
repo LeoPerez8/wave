@@ -40,7 +40,8 @@ object FileLoudness {
     return try {
       var meter: LoudnessMeter? = null
       FilePcm.read(path, isCancelled) { extractor, format ->
-        if (edges != null) edges.correction = TrackClock.of(extractor, format).startMs
+        meter = null
+        edges?.restart(TrackClock.of(extractor, format).startMs)
         FilePcm.Sink { pcm, encoding, rate, channels ->
           val active = meter ?: LoudnessMeter(rate, channels).also { meter = it }
           active.add(pcm, encoding)

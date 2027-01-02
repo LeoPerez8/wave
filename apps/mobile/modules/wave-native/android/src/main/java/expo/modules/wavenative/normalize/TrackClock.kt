@@ -21,6 +21,21 @@ internal class TrackClock(
   private var lastUs = END
   private var packetUs = 0L
   private var landedUs = END
+  private var fragmented = false
+  private val targetUs = durationUs - WINDOW_US - PREROLL_US
+
+  /**
+   * Where to seek before the tail's own seek, to tell a fragmented file by where it lands; null when
+   * nothing depends on it. A plain file lands within a packet of any time, and so may a fragment
+   * that happens to start at the window, but hardly at this time as well.
+   */
+  val probeUs: Long? = maxOf(0L, targetUs - PROBE_US)
+    .takeIf { aac && firstUs in (END + 1)..-1 && PACKETS.any { offGrid(firstUs, it) <= HIDDEN } }
+
+  /** The seek to [probeUs] landed at [timeUs]. */
+  fun probed(timeUs: Long) {
+    fragmented = timeUs < checkNotNull(probeUs) - NEAR_US
+  }
 
   /** Player time of the first PCM frame when the file is decoded from its start. */
   val startMs: Double
@@ -39,10 +54,11 @@ internal class TrackClock(
    * which decodes nothing. Never turn a failed seek into a full-file scan.
    */
   fun tailStart(landed: Long, next: () -> Long): Long {
-    val target = durationUs - WINDOW_US - PREROLL_US
+    val target = targetUs
     val lowest = if (firstUs == END) 0L else minOf(0L, firstUs)
     var at = landed
     landedUs = landed
+    if (landed < target - NEAR_US) fragmented = true
     if (at in maxOf(lowest, target - SKIP_US) until target - EARLY_US) while (at in lowest until target) at = next()
     check(at in maxOf(lowest, target - EARLY_US)..durationUs) { "Tail seek landed outside the window" }
     return at
@@ -81,29 +97,22 @@ internal class TrackClock(
    * fragmentedRead). The samples are then off the grid of packets that starts at [firstUs].
    *
    * Android also cuts each index entry to whole microseconds, so a long song drifts off the grid: by
-   * a sample in 20 fragments at most, so nearly two hours before [DRIFT]. Priming close to whole packets hides it
-   * all; then a song whose times lack it ends short of its duration. A plain M4A may end short too
-   * when its duration counts the priming, but its seek lands within a packet of the target.
+   * a sample in 20 fragments at most, so nearly two hours before [DRIFT]. Priming close to whole packets
+   * hides it all, and the length can't tell either: Android may take the duration from that index.
    */
   private fun missingUs(startUs: Long, packet: Long): Long? {
     if (firstUs !in (END + 1)..-1 || landedUs == firstUs) return 0
-    fun offGrid(us: Long) = (us * rate / 1_000_000.0).roundToLong().mod(packet).let { minOf(it, packet - it) }
+    if (offGrid(firstUs, packet) <= HIDDEN) return if (fragmented) null else 0
+    val once = offGrid(startUs - firstUs, packet)
+    val twice = offGrid(startUs - 2 * firstUs, packet)
     // A file timed in milliseconds rounds every time here.
-    val coarse = firstUs % 1000 == 0L
-    if (offGrid(firstUs) > 4 * DRIFT) {
-      val once = offGrid(startUs - firstUs)
-      val twice = offGrid(startUs - 2 * firstUs)
-      if (minOf(once, twice) > if (coarse) 3 * DRIFT else DRIFT) return null
-      return if (twice < once) firstUs else 0
-    }
-    if (durationUs - WINDOW_US - PREROLL_US - landedUs <= packetUs) return 0
-    val shortUs = durationUs - lastUs - packet * 1_000_000 / rate
-    return when {
-      shortUs > (if (coarse) 1000 else 10 + landedUs / 5_000_000) -> firstUs
-      shortUs > (if (coarse) -1000 else 10) -> null
-      else -> 0
-    }
+    if (minOf(once, twice) > if (firstUs % 1000 == 0L) 3 * DRIFT else DRIFT) return null
+    return if (twice < once) firstUs else 0
   }
+
+  /** How many samples [us] is from a whole number of packets. */
+  private fun offGrid(us: Long, packet: Long) =
+    (us * rate / 1_000_000.0).roundToLong().mod(packet).let { minOf(it, packet - it) }
 
   companion object {
     /** No sample: a real one can have a negative time, and MediaExtractor says -1 for none. */
@@ -116,6 +125,15 @@ internal class TrackClock(
 
     /** How far, in samples, a seek's time may be off the packets' grid. */
     private const val DRIFT = 32L
+
+    /** Priming this close to whole packets, in samples, hides whether it was left out twice. */
+    private const val HIDDEN = 4 * DRIFT
+
+    /** Not a length fragments often have. */
+    private const val PROBE_US = 2_300_000L
+
+    /** Longer than any packet. */
+    private const val NEAR_US = 100_000L
 
     /** How early a seek may land and still be decoded from there. */
     private const val EARLY_US = 1_500_000L

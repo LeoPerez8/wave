@@ -25,7 +25,7 @@ class WindowTest : Instrumentation() {
   private fun whole(path: String, tail: Boolean): BeatEdge? {
     val edges = WholeEdges(!tail, tail)
     FilePcm.read(path, { false }) { extractor, format ->
-      edges.correction = TrackClock.of(extractor, format).startMs
+      edges.restart(TrackClock.of(extractor, format).startMs)
       FilePcm.Sink { pcm, encoding, rate, channels ->
         edges.add(pcm, encoding, rate, channels)
         true

@@ -6,6 +6,7 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import java.io.IOException
 import java.nio.ByteBuffer
+import kotlin.math.abs
 
 /** Shared frame decoder. A consumer returns false once its window is full. */
 internal object FilePcm {
@@ -13,10 +14,27 @@ internal object FilePcm {
     fun add(buffer: ByteBuffer, encoding: PcmEncoding, rate: Int, channels: Int): Boolean
   }
 
-  /** [fed] hears the time of each compressed sample the decoder is given. */
+  /**
+   * [fed] hears the time of each compressed sample the decoder is given. A decode that fails without
+   * a reason is tried once more with a new decoder, so [window] may be asked again and starts over:
+   * failing again at the same place is the file's fault, and anywhere else the phone's.
+   */
   fun read(
     path: String, cancelled: () -> Boolean, fed: (Long) -> Unit = {}, window: (MediaExtractor, MediaFormat) -> Sink,
   ) {
+    val first = attempt(path, cancelled, fed, window) ?: return
+    val second = attempt(path, cancelled, fed, window) ?: return
+    val samePlace = minOf(first.packets, second.packets) > 0 && abs(first.packets - second.packets) <= IN_FLIGHT
+    throw if (samePlace) second.failure else NoDecoder(second.failure)
+  }
+
+  /** A decode that stopped after [packets] were given to the decoder, with no reason named. */
+  private class Unexplained(val failure: IllegalStateException, val packets: Int)
+
+  private fun attempt(
+    path: String, cancelled: () -> Boolean, fed: (Long) -> Unit, window: (MediaExtractor, MediaFormat) -> Sink,
+  ): Unexplained? {
+    var packets = 0
     val extractor = MediaExtractor()
     try {
       extractor.setDataSource(path)
@@ -29,8 +47,13 @@ internal object FilePcm {
       if (format.getString(MediaFormat.KEY_MIME) == "audio/raw") {
         readRaw(extractor, format, cancelled, sink)
       } else {
-        decode(extractor, format, cancelled, fed, sink)
+        decode(extractor, format, cancelled, { packets++; fed(it) }, sink)
       }
+      return null
+    } catch (e: IllegalStateException) {
+      // The codec threw it, not a check here. A CodecException names its own reason.
+      if (e is MediaCodec.CodecException || e.stackTrace.firstOrNull()?.className != "android.media.MediaCodec") throw e
+      return Unexplained(e, packets)
     } finally {
       extractor.release()
     }
@@ -57,10 +80,11 @@ internal object FilePcm {
   /** `android::DEAD_OBJECT`: Android's codec service died, or took the decoder back. */
   private const val DEAD_OBJECT = -32
 
-  /** Android reports the death once. After that the codec only says it's in no state to be used. */
-  private fun decoderDied(failure: IllegalStateException) =
-    if (failure is MediaCodec.CodecException) failure.errorCode == DEAD_OBJECT
-    else failure.stackTrace.firstOrNull()?.className == "android.media.MediaCodec"
+  /**
+   * How far apart, in packets, two failures at the same place may look: the decoder works on its own
+   * thread, a few packets behind what it was given.
+   */
+  private const val IN_FLIGHT = 16
 
   /** PCM a WAV holds, straight from the file. */
   private fun readRaw(extractor: MediaExtractor, format: MediaFormat, isCancelled: () -> Boolean, sink: Sink) {
@@ -146,8 +170,8 @@ internal object FilePcm {
           if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
         }
       }
-    } catch (e: IllegalStateException) {
-      throw if (decoderDied(e)) NoDecoder(e) else e
+    } catch (e: MediaCodec.CodecException) {
+      throw if (e.errorCode == DEAD_OBJECT) NoDecoder(e) else e
     } finally {
       runCatching { codec.stop() }
       codec.release()
