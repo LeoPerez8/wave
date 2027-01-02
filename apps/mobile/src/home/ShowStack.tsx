@@ -18,12 +18,13 @@ import {
 } from "@/motion/motionDuration";
 import { useThemeColor } from "@/theme/useThemeColor";
 
+import { PILE } from "./showTicket";
+
 type ReturnTrip = { index: number; from: number };
 const FRONT = -1.6;
 const SECOND = 6;
 const THIRD = -8;
 const LIFT = 16;
-const TOP = 44;
 
 // A swipe preserves the focused wrapper. Removing the ticket itself dismisses it.
 function dismissTicket() {
@@ -137,7 +138,13 @@ export function ShowStack({
   });
   return (
     <GestureDetector gesture={pan}>
-      <View style={{ width, paddingTop: count > 1 ? TOP : 0, paddingBottom: count > 1 ? 15 : 0 }}>
+      <View
+        style={{
+          width,
+          paddingTop: count > 1 ? PILE.top : 0,
+          paddingBottom: count > 1 ? PILE.bottom : 0,
+        }}
+      >
         {trips.map((trip) => (
           <ReturningTicket
             key={trip.index}
@@ -247,7 +254,7 @@ function BackTicket({
       style={[
         {
           position: "absolute",
-          top: TOP,
+          top: PILE.top,
           left: 0,
           overflow: "hidden",
           borderRadius: RADIUS.recap,
@@ -333,7 +340,13 @@ function ReturningTicket({
       importantForAccessibility="no-hide-descendants"
       pointerEvents="none"
       style={[
-        { position: "absolute", top: TOP, width, borderRadius: RADIUS.recap, overflow: "hidden" },
+        {
+          position: "absolute",
+          top: PILE.top,
+          width,
+          borderRadius: RADIUS.recap,
+          overflow: "hidden",
+        },
         style,
       ]}
     >

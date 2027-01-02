@@ -46,7 +46,12 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export let saved = { follows: [], releases: [], shows: [], country: "BR" };
   export const save = (value) => { saved = value; };
   export const keepSeenTickets = () => {};
-  export const knownHomeFollow = { get: () => ({ follows: [], releases: [], shows: [], country: "BR" }) };
+  export let kept = { follows: [], releases: [], shows: [], country: "BR" };
+  export const keep = (value) => { kept = value; };
+  export const knownHomeFollow = { get: () => kept };
+  let hidden = new Set();
+  export const hide = (...ids) => { hidden = new Set(ids); };
+  export const hiddenTickets = { get: () => hidden };
   export const readHomeFollowForVisit = createHomeFollowReader(async (admitted) => {
     if (admitted === "shows") return saved;
     work.reads++;
@@ -70,15 +75,19 @@ const hooks = registerHooks({
   resolve(specifier, context, next) {
     if (
       specifier.startsWith("@/") ||
-      ["./knownHomeFollow", "./followReleases", "./seenTickets", "./weeklyShows"].includes(
-        specifier,
-      )
+      [
+        "./knownHomeFollow",
+        "./followReleases",
+        "./seenTickets",
+        "./hiddenTickets",
+        "./weeklyShows",
+      ].includes(specifier)
     )
       return { url: boundary, shortCircuit: true };
     return next(specifier, context);
   },
 });
-const { HomeFollowProvider, useHomeFollow, useHomeFollowPresence } =
+const { HomeFollowProvider, useHomeFollow, useHomeFollowPresence, useOpeningTickets } =
   await import("./useHomeFollow.ts");
 const io = await import(boundary);
 hooks.deregister();
@@ -560,5 +569,37 @@ test("a return to Home reads the follows and checks releases only after its firs
   } finally {
     io.drawFramesByHand(false);
     act(() => renderer?.unmount());
+  }
+});
+
+test("the opening counts the kept tickets Home draws, and a later change never renders its reader", async () => {
+  const empty = { follows: [], shows: [], releases: [], country: "BR" };
+  const opened: number[] = [];
+  function Opening() {
+    opened.push(useOpeningTickets());
+    return null;
+  }
+  const child = createElement(Opening);
+  const open = async (kept: unknown, hidden: readonly string[] = []) => {
+    opened.length = 0;
+    io.keep(kept);
+    io.hide(...hidden);
+    let renderer!: ReturnType<typeof create>;
+    await act(async () => {
+      renderer = create(createElement(HomeFollowProvider, null, child));
+    });
+    await act(async () => renderer.unmount());
+    return opened;
+  };
+  io.setCalendar(async () => false);
+  try {
+    io.save(savedTicket);
+    assert.deepEqual(await open(empty), [0], "tickets read later leave the opening as it was");
+    assert.deepEqual(await open(savedTicket), [1]);
+    assert.deepEqual(await open(savedTicket, ["weekly:arena"]), [0], "a hidden one draws nothing");
+  } finally {
+    io.keep(empty);
+    io.hide();
+    io.save(empty);
   }
 });
