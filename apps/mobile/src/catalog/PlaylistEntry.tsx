@@ -9,6 +9,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
+import { rowIcon } from "@/components/rowIcon";
 import { Text } from "@/components/Text";
 
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
@@ -20,6 +21,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { CheckSpace, useRowCheck } from "./CheckCell";
 import { CELL, twoLineRowHeight } from "./grid";
 import { Mosaic } from "./Mosaic";
+
+const RowCheck = rowIcon(IconCheck);
 
 type Props = {
   name: string;
@@ -151,7 +154,7 @@ export function PlaylistEntry({
           {trailing !== undefined && (
             <View className="items-end justify-center" style={{ paddingLeft: CELL }}>
               {trailing.kind === "check" ? (
-                <IconCheck
+                <RowCheck
                   size={ICON.small.size}
                   color={secondary}
                   strokeWidth={ICON.small.stroke}

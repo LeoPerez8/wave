@@ -1,3 +1,4 @@
+import { rowIcon } from "@/components/rowIcon";
 import { Crossfade } from "@/motion/Crossfade";
 import { useLayoutEffect, type ReactNode } from "react";
 import { artistInitial, displayTag, fullRadius } from "@wave/core";
@@ -16,6 +17,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { CoverArrival, loadFade } from "./CoverArrival";
 import { drawnLately, rememberDrawn } from "./drawnLately";
 import { MONOGRAM_SHARE, monogramVariant } from "./monogramType";
+
+const RowUser = rowIcon(IconUser);
 
 /** What an artist image needs: the artist's name and image (see `ArtistRow`). */
 export interface ArtistImageSource {
@@ -191,7 +194,7 @@ function ArtistMonogram({
       style={{ width: size, height: size, borderRadius: square ? 0 : fullRadius(size) }}
     >
       {initial === "" ? (
-        <IconUser size={size / 3} color={secondary} strokeWidth={MONOGRAM_STROKE} />
+        <RowUser size={size / 3} color={secondary} strokeWidth={MONOGRAM_STROKE} />
       ) : square ? (
         // The hero's name covers its lower part: the initial is centred over the rest.
         <View

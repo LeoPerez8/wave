@@ -1,3 +1,4 @@
+import { rowIcon } from "@/components/rowIcon";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import type { PlaylistDates } from "./usePlaylistDates";
 import { entryReleaseSong, releaseSongDate } from "./releaseSong";
@@ -126,6 +127,8 @@ import { useScreenSight } from "@/lib/screenSight";
 import { MotionSlot, leaveContent } from "@/motion/MotionSlot";
 import { Press } from "@/motion/Press";
 
+const RowGripVertical = rowIcon(IconGripVertical);
+
 /** What the list holds besides the entries: the empty note, then the recommendations. */
 type Slot = { readonly kind: "empty" } | { readonly kind: "recommendations" };
 type Item = PlaylistPageEntry | Slot;
@@ -246,7 +249,7 @@ const GRIP_ROOM = { accessoryWidth: GRIP_WIDTH - GRIP_OVERLAP } as const;
 
 function GripGlyph({ color }: { color: string }) {
   return (
-    <IconGripVertical size={ICON.settings.size} color={color} strokeWidth={ICON.button.stroke} />
+    <RowGripVertical size={ICON.settings.size} color={color} strokeWidth={ICON.button.stroke} />
   );
 }
 

@@ -5,12 +5,16 @@ import { useCallback, useLayoutEffect, useState } from "react";
 import { View } from "react-native";
 import Animated, { makeMutable } from "react-native-reanimated";
 
+import { rowIcon } from "@/components/rowIcon";
 import { useThemeColor } from "@/theme/useThemeColor";
 import { useReducedMotion } from "@/motion/motionDuration";
 import { MotionSwap } from "@/motion/MotionSwap";
 import { CHECK_ROOM, checkSeen, followChecks, rowAside } from "@/selection/checkClock";
 
 import { CELL, grid } from "./grid";
+
+const RowCircle = rowIcon(IconCircle);
+const RowCircleCheckFilled = rowIcon(IconCircleCheckFilled);
 
 const MARK = ICON.button.size;
 
@@ -27,9 +31,9 @@ function CheckMark({ checked, ring, owner }: { checked: boolean; ring: string; o
       owner={owner}
     >
       {checked ? (
-        <IconCircleCheckFilled size={MARK} color={accent} />
+        <RowCircleCheckFilled size={MARK} color={accent} />
       ) : (
-        <IconCircle size={MARK} color={ring} strokeWidth={ICON.button.stroke} />
+        <RowCircle size={MARK} color={ring} strokeWidth={ICON.button.stroke} />
       )}
     </MotionSwap>
   );

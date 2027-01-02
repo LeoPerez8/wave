@@ -53,6 +53,9 @@ dependencies {
   compileOnly 'com.facebook.react:react-android'
   // How a page closes, which only its patch has (PageClose). The app provides it.
   compileOnly project(':react-native-screens')
+  // Row icons paint with its path parser (IconPainter). The app provides it.
+  compileOnly project(':react-native-svg')
+  testImplementation project(':react-native-svg')
   // ktor's OkHttp 5 replaces React Native's OkHttp 4 app-wide, but not React Native's
   // okhttp-urlconnection 4 cookie jar, which calls OkHttp 4 internals: any fetch to a host that
   // set a cookie (Deezer) then killed the app (#119). The BOM moves every OkHttp module to 5.

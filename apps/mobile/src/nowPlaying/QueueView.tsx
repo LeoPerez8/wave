@@ -1,3 +1,4 @@
+import { rowIcon } from "@/components/rowIcon";
 import { easeOutExpo } from "@/motion/easeOutExpo";
 import {
   layoutDuration,
@@ -153,6 +154,9 @@ import { makeQueueHold, type QueueHold } from "./queueHold";
 import { useQueueChanges } from "./queueChanges";
 import { queueRowAt, queueRowPart } from "./queueTouch";
 import { useRequestLanding } from "./useRequestLanding";
+
+const RowMenu2 = rowIcon(IconMenu2);
+const RowX = rowIcon(IconX);
 
 /** A party's Requests section loads only once a request waits (#48). */
 const PartyRequestsSection = lazy(() =>
@@ -548,7 +552,7 @@ const UpNextRow = memo(function UpNextRow({
     () => (
       <View className="flex-row">
         <IconButton
-          icon={IconX}
+          icon={RowX}
           iconSize={ICON.small.size}
           strokeWidth={ICON.small.stroke}
           size={grid.upNextCell}
@@ -564,7 +568,7 @@ const UpNextRow = memo(function UpNextRow({
             className="items-center justify-center"
             style={{ width: grid.upNextCell, height: grid.upNextCell }}
           >
-            <IconMenu2 size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
+            <RowMenu2 size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
           </View>
         </GestureDetector>
       </View>

@@ -2,6 +2,7 @@ import { fullRadius, ICON, RADIUS } from "@wave/core";
 import IconPlayerPlay from "@tabler/icons-react-native/IconPlayerPlay";
 import { Platform, View } from "react-native";
 
+import { rowIcon } from "@/components/rowIcon";
 import { Text } from "@/components/Text";
 import { FadesUnderNext } from "@/motion/Crossfade";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -13,6 +14,8 @@ import { CELL } from "../grid";
 import { useLocalisation } from "@/localisation/localisation";
 
 import { CAPTION_TOP, CardDetail, CardTile, CardTitle } from "./CardParts";
+
+const RowPlayerPlay = rowIcon(IconPlayerPlay);
 
 /**
  * A song tile's cover with a play disc (song rows have none) on its bottom-right corner: the disc is
@@ -53,7 +56,7 @@ function SongCover({
             opacity: 0.82,
           }}
         />
-        <IconPlayerPlay size={disc / 2} color={foreground} strokeWidth={ICON.button.stroke} />
+        <RowPlayerPlay size={disc / 2} color={foreground} strokeWidth={ICON.button.stroke} />
       </View>
     </View>
   );

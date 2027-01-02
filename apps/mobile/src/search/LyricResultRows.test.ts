@@ -32,6 +32,8 @@ const stubs: Record<string, string> = {
     export const Platform = { OS: "web" };
     export const AppState = { currentState: "active", addEventListener: () => ({ remove() {} }) };
   `),
+  "react-native-svg": stubModule(`export const Svg = "Svg", Path = "Path"; export default Svg;`),
+  "@/native/RowIcon": stubModule("export const NativeRowIcon = null, rowIconInk = color => color;"),
   uniwind: stubModule(`
     export const useCSSVariable = names => names.map(() => "#ffffff");
     export const withUniwind = component => component;

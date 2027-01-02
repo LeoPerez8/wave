@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Image as SoftwareImage, PixelRatio, StyleSheet, View } from "react-native";
 
 import { artworkUri } from "@wave/client/artworkUri";
+import { rowIcon } from "@/components/rowIcon";
 import { useArrival } from "@/motion/useArrival";
 import { useCapturedImage, useInCapture } from "@/share/imageCapture";
 import { useThemeColor } from "@/theme/useThemeColor";
@@ -13,6 +14,8 @@ import { CoverArrival, loadFade } from "./CoverArrival";
 import { drawnLately, rememberDrawn } from "./drawnLately";
 import { useShownCover, type CoverIdentity } from "./songArtwork";
 import { TimedCover } from "./TimedCover";
+
+const RowMusic = rowIcon(IconMusic);
 
 type Props = {
   fit?: "cover" | "contain";
@@ -145,7 +148,7 @@ export function Artwork({
       className="items-center justify-center bg-fill"
       style={{ width: size, height: size, borderRadius: radius }}
     >
-      <IconMusic size={size / 4} color={tertiary} strokeWidth={PLACEHOLDER_STROKE} />
+      <RowMusic size={size / 4} color={tertiary} strokeWidth={PLACEHOLDER_STROKE} />
     </View>
   );
   if (uri !== undefined) {

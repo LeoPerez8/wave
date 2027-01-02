@@ -1,0 +1,108 @@
+# #3487 A list row's icons in one native view
+
+Opening Songs made about 305 native views, 130 of them for 31 icons (#3390). That the icons dominate
+that first draw is suspected. The A/B below hasn't run, so nothing here says the app is faster.
+
+## The icons of rows
+
+react-native-svg mounts a view for the icon, one for its group and one per path, and each icon paints
+its own bitmap. The rows' icon (`rowIcon`) is one view, over a bitmap shared by every icon of its
+drawing, size and colour.
+
+| Where                                | Icon (dp)                                     | Colours                       | How many                | Views before |
+| ------------------------------------ | --------------------------------------------- | ----------------------------- | ----------------------- | -----------: |
+| Song row                             | downloaded 14, star 14                        | accent, highlight, disabled   | up to one of each a row |       3 each |
+| Song row, file missing               | file off 18                                   | tertiary                      | one a row               |            4 |
+| Lead row without a cover             | cloud 30, or the placeholder; the marks above | secondary                     | one a list              |            5 |
+| Cover placeholder                    | music, a quarter of the cover                 | tertiary                      | one a cover without art |            6 |
+| Artist without a letter              | person, a third of the image                  | secondary                     | rare                    |          3–4 |
+| Selection, rows and tiles            | circle 24, checked circle 24                  | tertiary or secondary, accent | one a row               |            3 |
+| Playlist row and tile                | pin 13, people 13                             | accent, secondary             | up to one of each       |         5, 3 |
+| Playlist row, arranging and a song's | grip 20                                       | secondary                     | one a row               |            3 |
+| Playlists list                       | dots 24                                       | the button's                  | one a row               |           3+ |
+| Add to Playlist                      | check 20                                      | secondary                     | one a marked row        |            3 |
+| Song tile (Home and shelves)         | play, half its disc                           | foreground                    | one a tile              |            3 |
+| Queue, Up Next                       | close 20, handle 20                           | the button's, secondary       | one of each a row       |        4, 3+ |
+| Playlist recommendations             | plus 24, close 24                             | the button's, disabled        | one of each a row       |            4 |
+| Recent searches                      | search 20, close 24                           | secondary                     | one of each a row       |        3+, 4 |
+| Lyrics results                       | filled play 12                                | the button's, disabled        | one a timed row         |            3 |
+| Genre rows                           | chevron 20, turning in its wrapper            | accent                        | one a family            |            3 |
+
+Each is one view now. Movement, fades and the accessibility label belong to the wrapper or the row's
+button, which didn't change. Icons have no label of their own, don't grow with the font and don't
+mirror, before and after.
+
+Left alone: the Library page's entries (six, with a path view of their own), the icon behind a swipe
+(made on the first touch), menus, Settings, Stats, party, headers and the tab bar. They aren't
+repeated by a list's rows.
+
+What a row mounts in the desktop test, where react-native-svg's parts are counted as one element each:
+
+| Row                                            | Icon views before | Now | Elements before | Now |
+| ---------------------------------------------- | ----------------: | --: | --------------: | --: |
+| Playlist's song row: downloaded, star and grip |                 9 |   3 |              31 |  28 |
+| Playlist row with its grip                     |                 3 |   1 |              17 |  16 |
+
+## Why this one
+
+| Option                                         | Views an icon | Why not                                                                                                     |
+| ---------------------------------------------- | ------------: | ----------------------------------------------------------------------------------------------------------- |
+| **Native view over shared bitmaps** (chosen)   |             1 | One small view class. Paths come from Tabler at run time, so no asset and no second copy of a drawing       |
+| A tinted image per size and density            |             1 | The Redmi draws at 2.75×, which has no density bucket: Android would rescale the image and its edges change |
+| A shared vector drawable                       |             1 | Android's path parser rounds arcs its own way, and every icon would exist twice                             |
+| The same paths straight on the screen's canvas |             1 | The GPU's antialiasing isn't the bitmap's that react-native-svg draws                                       |
+| A cache in front of react-native-svg           |    3 and more | Saves the painting and keeps the views and their JS                                                         |
+| One patch for every Tabler icon                |             1 | Changes every screen at once, and the lockfile with it                                                      |
+
+The bitmap is painted by react-native-svg's own parser and view box, from a class in its package, so
+an upgrade of react-native-svg can break the build there: `IconPainterTest` then says whether the
+pixels still agree. The cache holds 2 MB at most; a 14 dp mark at 2.75× takes 6 KB.
+
+A binary without the view keeps Tabler's icons, so an update over the air changes nothing there.
+
+## Pixels
+
+The tolerance is 0: one step of one channel in one pixel is a failure. It was set before comparing.
+
+`IconPainterTest` mounts react-native-svg's real views under Robolectric's native graphics and compares
+them with the new bitmap: five icons, seven sizes (12 to 30 dp), four colours (one translucent), at
+2.75×, 3× and 3.5×. It passes on a desktop, and a stroke 1% wider fails it.
+
+The screen check is ready and **hasn't run**. It shows every icon, size and colour token above, old on
+the left and new on the right, at 440 and 480 dpi, light and dark:
+
+1. Build this branch with `EXPO_PUBLIC_WAVE_PERF=1` and `scripts/emulator-apk.sh <serial>`.
+2. Take the emulator's turn with `scratch` (`docs/agents/emulator-checks.md` › Device), install, open
+   Wave once, answer what it asks, and leave its theme following the system.
+3. `node scripts/perf/rowIcons.ts <serial> <new directory>` prints each page's pixels off and ends with
+   PASS or FAIL. It puts the density and the night mode back.
+4. Repeat with a custom accent, and once at the largest font size.
+
+Then look at what a still can't show: a download ending and a star appearing in Songs, selection's
+checks, a pin in Playlists, and a genre family's chevron.
+
+## The A/B, not run
+
+Base: this branch's merge base with `main`. Candidate: this branch. Control: the base installed as both
+arms. Both are perf builds, on the weak emulator profile with a Library of 280 songs, most of them
+downloaded and some starred:
+
+```sh
+node scripts/perf/seed.ts --serial <serial> --songs 280 --albums 28 --artists 14
+node scripts/perf/perf.ts ab --serial <serial> --a base.apk --b base.apk \
+  --a-label base --b-label control --scenario push-tracklist,scroll-songs --rounds 6
+node scripts/perf/perf.ts ab --serial <serial> --a base.apk --b candidate.apk \
+  --a-label base --b-label icons --scenario push-tracklist,scroll-songs --rounds 6
+```
+
+| Metric                       | Where                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| First draw                   | UI thread's longest frame of the push (`drawMs` of the frame with rows) |
+| Tap to first frame with rows | The `songs.rows` mark of the push                                       |
+| Native views                 | `views` in the memory records, with Songs open                          |
+| Frames over the deadline     | The fling's `frameDeadlineMissed`                                       |
+| Memory                       | PSS, graphics and native heap in the memory records                     |
+
+Read it in this order: the views must fall, or the build is wrong. A change counts only when it is
+larger than the control's and significant in `ab`'s report. If the views fall and the first draw
+doesn't, the icons weren't its cost, and that answers the suspicion in #3390.

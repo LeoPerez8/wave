@@ -11,6 +11,7 @@ import type { GeniusLyricsHit } from "@wave/core";
 import { joinArtists } from "@wave/core";
 import { ActivityIndicator, useWindowDimensions, View, type TextStyle } from "react-native";
 
+import { rowIcon } from "@/components/rowIcon";
 import { Artwork } from "@/catalog/Artwork";
 import { artworkUri } from "@wave/client/artworkUri";
 import { CELL, grid, lyricRowHeight, twoLineRowHeight } from "@/catalog/grid";
@@ -27,6 +28,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { openGeniusHitActions } from "./GeniusHitActions";
 import { playableLineTime } from "./rows";
 import type { LocalLyricsHit } from "./lyricsSearch";
+
+const RowPlayerPlayFilled = rowIcon(IconPlayerPlayFilled);
 
 /** Rows stay in place while song results are selected, as Search's other non-song results do. */
 const ignore = (): void => undefined;
@@ -214,10 +217,7 @@ function LyricTime({
     >
       {(color) => (
         <View className="flex-row items-center" style={{ gap: CELL * 0.5 }}>
-          <IconPlayerPlayFilled
-            size={ICON.caption.size}
-            color={selecting ? disabledGlyph : color}
-          />
+          <RowPlayerPlayFilled size={ICON.caption.size} color={selecting ? disabledGlyph : color} />
           <Text variant="footnote" weight={500} tabular tone="none" style={{ color }}>
             {time}
           </Text>

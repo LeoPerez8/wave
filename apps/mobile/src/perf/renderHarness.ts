@@ -317,6 +317,8 @@ export const nativeStubs = (
     export const drawnTextSizes = fontScale => globalThis.waveDrawnTextSizes ?? [0, fontScale];
     export const useDrawnTextSizes = () => drawnTextSizes(globalThis.waveFontScale ?? 1);
   `),
+  // As on a binary without it: rows mount Tabler's own icons (`rowIcon`).
+  "@/native/RowIcon": stubModule(`export const NativeRowIcon = null, rowIconInk = color => color;`),
   "@/native/waveAppLog": stubModule(`export const WaveAppLog = {};`),
   "@/log/appLog": stubModule(`export const appLog = () => {};`),
   "expo-haptics": stubModule(`

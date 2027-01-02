@@ -232,6 +232,13 @@ class WaveNativeModule : Module() {
 
     View(BackExclusionView::class) { Name("BackExclusion") }
 
+    View(RowIconView::class) {
+      Name("RowIcon")
+      Prop("paths") { view: RowIconView, paths: List<String> -> view.paths = paths }
+      Prop("stroke") { view: RowIconView, stroke: Float -> view.stroke = stroke }
+      Prop("ink") { view: RowIconView, ink: Int -> view.ink = ink }
+    }
+
     Function("hasAllFilesAccess") { Environment.isExternalStorageManager() }
 
     View(PlaylistReferenceView::class) {
