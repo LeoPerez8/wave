@@ -162,6 +162,16 @@ export interface TimingTap {
   readonly longestJsBlockMs?: number;
   /** The render spans over `SLOW_RENDER_MS` in its window. */
   readonly renders?: readonly TimingRender[];
+  /** The slow screen it opened, told in its line instead of one of its own (#3390). */
+  readonly slowScreen?: TimingScreen;
+  /** The frames its transition missed, told in its line too. */
+  readonly missed?: LaneFrames;
+}
+
+/** A transition's late frames by thread; a lane with no answer, or none late, is unset. */
+export interface LaneFrames {
+  readonly JS?: TimingFrames;
+  readonly UI?: TimingFrames;
 }
 
 export interface TimingScreen {
@@ -279,7 +289,36 @@ export const slowTapLine = (tap: TimingTap): string | null => {
     ...(tap.offline ? ["offline"] : []),
     `longest JS block ${timingDuration(tap.longestJsBlockMs ?? 0)}`,
   ].join("; ");
-  return `Slow ${KIND_NAMES[tap.kind]} to ${tap.to} from ${tap.from}: ${split}response ${timingDuration(tap.responseMs)}, first frame ${firstFrameText(tap.firstFrameMs, tap.jsFirstFrameMs)}, settled ${timingDuration(tap.settledMs)} (budget ${limits}${zero}); ${context}${rendersText(tap.renders)}${fromLiftText(tap)}`;
+  return `Slow ${KIND_NAMES[tap.kind]} to ${tap.to} from ${tap.from}: ${split}response ${timingDuration(tap.responseMs)}, first frame ${firstFrameText(tap.firstFrameMs, tap.jsFirstFrameMs)}, settled ${timingDuration(tap.settledMs)} (budget ${limits}${zero}); ${context}${rendersText(tap.renders)}${fromLiftText(tap)}${screenText(tap.slowScreen)}${missedText(tap.missed)}`;
+};
+
+/** "; content 900 ms; reads: Songs 210 ms" for the slow screen a tap's line also tells. */
+const screenText = (screen: TimingScreen | undefined): string =>
+  screen === undefined
+    ? ""
+    : `; content ${timingDuration(screen.contentMs)}; reads: ${readsText(screen)}`;
+
+/** "missed 5 frames (longest gap 80 ms; JS), 3 frames (longest gap 60 ms; UI)", or nothing. */
+const laneText = (lanes: LaneFrames | undefined): string => {
+  const parts = (["JS", "UI"] as const).flatMap((lane) => {
+    const frames = lanes?.[lane];
+    return frames === undefined || frames.count <= 0
+      ? []
+      : [
+          `${frames.count} frames (longest gap ${timingDuration(frames.longestGapMs)}; ${lane})${motionText(frames)}`,
+        ];
+  });
+  return parts.length === 0 ? "" : `missed ${parts.join(", ")}`;
+};
+
+const motionText = ({ motion }: TimingFrames): string =>
+  motion === undefined
+    ? ""
+    : `; its motion missed ${motion.count} (longest gap ${timingDuration(motion.longestGapMs)})`;
+
+const missedText = (lanes: LaneFrames | undefined): string => {
+  const text = laneText(lanes);
+  return text === "" ? "" : `; ${text}`;
 };
 
 /**
@@ -293,7 +332,9 @@ export interface SlowTapLines {
    * [tap] began at [from] and settled at [to] (on the long tasks' clock): its line, if it's slow,
    * waits `TAP_BLOCKS_WAIT_MS` for the blocks of [from, to] still to be reported.
    */
-  readonly settled: (tap: TimingTap, from: number, to: number) => void;
+  readonly settled: (tap: TimingTap, from: number, to: number, id?: number) => void;
+  /** Tells transition [id]'s late frames in its waiting line; false when none waits for it. */
+  readonly missed: (id: number, frames: LaneFrames) => boolean;
   /** The runtime reported a long task: a waiting tap whose window it touches may name it. */
   readonly block: (startTime: number, durationMs: number) => void;
   /** Writes every waiting line now (Wave left the screen, before its speed summary). */
@@ -305,7 +346,12 @@ export const createSlowTapLines = (ports: {
   readonly write: (line: string) => void;
   readonly later: (ms: number, run: () => void) => void;
 }): SlowTapLines => {
-  const waiting: { tap: TimingTap; readonly from: number; readonly to: number }[] = [];
+  const waiting: {
+    tap: TimingTap;
+    readonly from: number;
+    readonly to: number;
+    readonly id: number | undefined;
+  }[] = [];
   const writeLine = (entry: (typeof waiting)[number]) => {
     const line = slowTapLine(entry.tap);
     if (line !== null) ports.write(line);
@@ -317,9 +363,15 @@ export const createSlowTapLines = (ports: {
     writeLine(entry);
   };
   return {
-    settled: (tap, from, to) => {
+    missed: (id, frames) => {
+      const entry = waiting.find((one) => one.id === id);
+      if (entry === undefined) return false;
+      entry.tap = { ...entry.tap, missed: { ...entry.tap.missed, ...frames } };
+      return true;
+    },
+    settled: (tap, from, to, id) => {
       if (!timingBudgetExceeded(tap)) return;
-      const entry = { tap, from, to };
+      const entry = { tap, from, to, id };
       waiting.push(entry);
       ports.later(TAP_BLOCKS_WAIT_MS, () => write(entry));
     },
@@ -337,14 +389,20 @@ export const createSlowTapLines = (ports: {
   };
 };
 
-export const slowScreenLine = (screen: TimingScreen): string | null => {
-  const budget = TIMING_BUDGETS.screen;
-  if (screen.firstFrameMs <= budget.firstFrameMs && screen.contentMs <= budget.contentMs)
-    return null;
-  const reads = screen.reads?.length
+const readsText = (screen: TimingScreen): string =>
+  screen.reads?.length
     ? screen.reads.map((read) => `${read.operation} ${timingDuration(read.durationMs)}`).join(", ")
     : "none";
-  return `Slow screen ${screen.route}: first frame ${firstFrameText(screen.firstFrameMs, screen.jsFirstFrameMs)}, content ${timingDuration(screen.contentMs)} (budget ${budget.firstFrameMs} ms / ${budget.contentMs} ms); reads: ${reads}`;
+
+/** At the budget is on time. */
+export const screenBudgetExceeded = (screen: TimingScreen): boolean =>
+  screen.firstFrameMs > TIMING_BUDGETS.screen.firstFrameMs ||
+  screen.contentMs > TIMING_BUDGETS.screen.contentMs;
+
+export const slowScreenLine = (screen: TimingScreen): string | null => {
+  const budget = TIMING_BUDGETS.screen;
+  if (!screenBudgetExceeded(screen)) return null;
+  return `Slow screen ${screen.route}: first frame ${firstFrameText(screen.firstFrameMs, screen.jsFirstFrameMs)}, content ${timingDuration(screen.contentMs)} (budget ${budget.firstFrameMs} ms / ${budget.contentMs} ms); reads: ${readsText(screen)}`;
 };
 
 /** A long-press menu opened: its own line, written for every menu, not only slow ones (#1555). */
@@ -433,15 +491,21 @@ const interactionParts = (
   return parts;
 };
 
+/** "14:02" on the phone's clock, for a line that says since when it counts. */
+export const clockTime = (at: number): string => {
+  const date = new Date(at);
+  return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+};
+
 /** No summary without an interaction, even when a screen or a hitch was recorded. */
 export const speedSummaryLine = (window: TimingWindow): string | null => {
   const measurements = window.measurements ?? window.taps;
   const total = measurements.length;
   const counted = window.interactions ?? [];
   if (total === 0 && counted.length === 0) return null;
-  const start = new Date(window.since);
-  const since = `${String(start.getHours()).padStart(2, "0")}:${String(start.getMinutes()).padStart(2, "0")}`;
-  const parts = [`Speed since ${since} (Wave ${window.version} @ ${window.commit}): ${total} taps`];
+  const parts = [
+    `Speed since ${clockTime(window.since)} (Wave ${window.version} @ ${window.commit}): ${total} taps`,
+  ];
   for (const kind of Object.keys(KIND_NAMES) as TimingKind[]) {
     const taps = measurements.filter((tap) => tap.kind === kind);
     if (taps.length === 0) continue;
@@ -538,10 +602,27 @@ export const missedFramesLine = (
   frames: TimingFrames,
 ): string | null => {
   if (frames.count <= 0) return null;
+  return lateFramesLine(transition, { [lane]: frames });
+};
+
+/** A gap this long on either thread is a stutter to notice; shorter ones only count (#3390). */
+export const STUTTER_MS = 100;
+
+/** Whether a transition's late frames on either thread are worth a line of their own. */
+export const stuttered = (lanes: LaneFrames): boolean =>
+  Math.max(
+    lanes.JS?.longestGapMs ?? 0,
+    lanes.UI?.longestGapMs ?? 0,
+    lanes.UI?.motion?.longestGapMs ?? 0,
+  ) >= STUTTER_MS;
+
+/** One line for a transition's late frames on both threads, or null when neither missed any. */
+export const lateFramesLine = (
+  transition: { readonly kind: TimingKind; readonly to: string },
+  lanes: LaneFrames,
+): string | null => {
+  const text = laneText(lanes);
+  if (text === "") return null;
   const name = KIND_NAMES[transition.kind];
-  const line = `${name[0]!.toUpperCase()}${name.slice(1)} to ${transition.to} missed ${frames.count} frames (longest gap ${timingDuration(frames.longestGapMs)}; ${lane})`;
-  const motion = frames.motion;
-  return motion === undefined
-    ? line
-    : `${line}; its motion missed ${motion.count} (longest gap ${timingDuration(motion.longestGapMs)})`;
+  return `${name[0]!.toUpperCase()}${name.slice(1)} to ${transition.to} ${text}`;
 };

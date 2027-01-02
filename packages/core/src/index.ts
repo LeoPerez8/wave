@@ -1497,6 +1497,7 @@ export { BACKGROUND_WORK_LIMITS, createBackgroundWork, runStepSlice } from "./ba
 export { HOME_WORK_QUIET, homeWorkOpensAt } from "./homeWorkQuiet.ts";
 export type { HomeWorkQuiet, HomeWorkQuietLimits } from "./homeWorkQuiet.ts";
 export {
+  JS_BLOCK_DETAIL_MS,
   JS_BLOCK_MS,
   PAUSE_HEARD_MS,
   RENDER_EFFECTS,
@@ -1511,7 +1512,15 @@ export {
   SUSPENSION_HEARD_MS,
   suspendedMs,
 } from "./jsBlocks.ts";
-export type { JsBlockLog, JsBlockLogPorts } from "./jsBlocks.ts";
+export type { CountedBlock, JsBlockLog, JsBlockLogPorts } from "./jsBlocks.ts";
+export {
+  createBackgroundRuns,
+  createLineBudget,
+  createSoundWaits,
+  createTally,
+  type SoundAsk,
+  type SoundState,
+} from "./speedLog.ts";
 export type {
   BackgroundWork,
   BackgroundWorkLimits,
@@ -3896,6 +3905,11 @@ export {
   lateFrame,
   hitchLine,
   missedFramesLine,
+  clockTime,
+  lateFramesLine,
+  screenBudgetExceeded,
+  stuttered,
+  type LaneFrames,
   lostTouchEndLine,
   type TimingFrames,
   timingDuration,

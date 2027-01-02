@@ -15,7 +15,12 @@ interface ReadTimingOptions {
   /** Schedules one flush and returns its cancellation. */
   readonly schedule: (flush: () => void, delayMs: number) => () => void;
   readonly onSlowRead?: (read: SlowRead) => void;
+  /** Counts a slow read under `READ_DETAIL_MS` instead of a line for it; false when it doesn't. */
+  readonly count?: (read: SlowRead) => boolean;
 }
+
+/** A read that held JS this long gets a line; a shorter slow one is counted (#3390). */
+export const READ_DETAIL_MS = 50;
 
 /**
  * The store's read boundary: `read` times a read run on the JS thread, `held`
@@ -63,12 +68,13 @@ export const createLibraryReadTiming = (options: ReadTimingOptions) => {
         durationMs,
         route: options.route(),
       };
+      options.onSlowRead?.(slow);
+      if (durationMs < READ_DETAIL_MS && options.count?.(slow) === true) return;
       pending.push(slow);
       if (pending.length === 1) {
         groupStartedAt = end;
         cancel = options.schedule(flush, 1_000);
       }
-      options.onSlowRead?.(slow);
     } catch {
       // The app log is best effort, just like its native writer.
     }

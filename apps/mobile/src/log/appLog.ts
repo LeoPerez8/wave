@@ -12,11 +12,14 @@ import {
 } from "@wave/core";
 import { AppState } from "react-native";
 
-import { interactionSurface } from "@/lib/interactionCounts";
+import { interactionPlace, interactionSurface } from "@/lib/interactionCounts";
 import { WaveAppLog } from "@/native/waveAppLog";
 
 import { connectCoverLoadLog } from "./coverLoadLog";
+import { createLogBatches } from "./logBatches";
 import { connectLibraryReadLog } from "./slowLibraryReads";
+import { countRead, speedLineAllowed } from "./speedCounts";
+import { SPEED_LOG } from "./speedLogMode";
 
 /**
  * Wave's app log (docs/spec.md, "App log"): unhandled errors and rejections, the
@@ -27,8 +30,8 @@ import { connectLibraryReadLog } from "./slowLibraryReads";
  *
  * Entries wait in memory and are written together a moment later, off the JS
  * thread (the native module's background queue), so logging costs a render or a
- * scroll no more than an array push. A fatal error is written at once instead,
- * before the process goes.
+ * scroll no more than an array push. They also wait for the finger, and what it set moving, to
+ * rest (#3390). A fatal error is written at once instead, before the process goes.
  */
 
 /**
@@ -55,11 +58,8 @@ export const timingBuild = (): { version: string; commit: string } => {
   };
 };
 
-/** How long entries wait to be written together. */
-const FLUSH_DELAY_MS = 2_000;
-
-/** Waiting entries past which they're written at the next turn. */
-const FLUSH_SOON_ENTRIES = 100;
+/** Over the log's limit by less than this, it's trimmed when Wave leaves the screen, not on it. */
+const TRIM_SLACK_BYTES = 512 * 1024;
 
 // console's own functions, before the log wraps them: the log's own failures go
 // there, never back into the log.
@@ -77,15 +77,19 @@ const onAppLogFlush = (collect: () => void): (() => void) => {
 };
 
 let pending: LogEntry[] = [];
-let timer: ReturnType<typeof setTimeout> | null = null;
 let writing: Promise<void> = Promise.resolve();
+/** The file's size after the last write, which says whether it's due a trim. */
+let fileBytes = 0;
+
+let inUse: () => boolean = () => false;
+/** Entries wait while [busy]: a touch, a transition or the quiet after one (`backgroundWork.ts`). */
+export const holdAppLogWhile = (busy: () => boolean): void => {
+  inUse = busy;
+};
 
 const takePending = (collect = false): string | null => {
   if (collect) for (const listener of flushListeners) listener();
-  if (timer !== null) {
-    clearTimeout(timer);
-    timer = null;
-  }
+  batches.taken();
   if (pending.length === 0) return null;
   const entries = pending;
   pending = [];
@@ -94,10 +98,13 @@ const takePending = (collect = false): string | null => {
 
 const writePending = async (collect: boolean): Promise<void> => {
   const text = takePending(collect);
-  if (text === null || WaveAppLog === null) return;
-  const size = await WaveAppLog.append(text);
-  if (size <= APP_LOG_LIMITS.maxBytes) return;
-  const { droppedBytes } = trimLog(await WaveAppLog.read());
+  if (WaveAppLog === null) return;
+  if (text !== null) fileBytes = await WaveAppLog.append(text);
+  // A trim reads the whole file into JS, so it waits for Wave to leave the screen (#3390).
+  const slack = collect || SPEED_LOG === "today" ? 0 : TRIM_SLACK_BYTES;
+  if (fileBytes <= APP_LOG_LIMITS.maxBytes + slack) return;
+  const { droppedBytes } = trimLog(await WaveAppLog.read(), APP_LOG_LIMITS, fileBytes);
+  fileBytes -= droppedBytes;
   if (droppedBytes > 0) await WaveAppLog.dropHead(droppedBytes);
 };
 
@@ -120,21 +127,29 @@ export const flushAppLogNow = (): void => {
   }
 };
 
-const schedule = (delay: number): void => {
-  if (timer !== null) {
-    if (delay > 0) return;
-    clearTimeout(timer);
-  }
-  timer = setTimeout(() => {
-    timer = null;
-    void flushAppLog();
-  }, delay);
-};
+const batches = createLogBatches({
+  write: () => void flushAppLog(),
+  inUse: () => SPEED_LOG !== "today" && inUse(),
+  now: () => performance.now(),
+  later: (ms, run) => {
+    const timer = setTimeout(run, ms);
+    return () => clearTimeout(timer);
+  },
+});
 
 /** Notes something in the log; it's written with the next batch. */
 export const appLog = (level: LogLevel, tag: string, message: string): void => {
   pending.push({ at: Date.now(), level, tag, message });
-  schedule(pending.length >= FLUSH_SOON_ENTRIES ? 0 : FLUSH_DELAY_MS);
+  batches.added(pending.length);
+};
+
+/**
+ * Notes a speed line of [kind] if the minute's budget has room, else counts it as dropped
+ * (#3390). With no [kind] it always goes: a summary, or a tap that was lost.
+ */
+export const speedLine = (level: LogLevel, line: string, kind?: string): void => {
+  if (SPEED_LOG !== "off" && (kind === undefined || speedLineAllowed(kind)))
+    appLog(level, "WaveTiming", line);
 };
 
 /** The header an export or an upload starts with: the phone and this build, at [now]. */
@@ -164,7 +179,10 @@ const currentLogScreen = (): string => screen;
 onAppLogFlush(
   connectLibraryReadLog({
     route: currentLogScreen,
-    write: (line) => appLog("info", "WaveTiming", line),
+    write: (line) => speedLine("info", line, "library read"),
+    ...(SPEED_LOG === "today"
+      ? {}
+      : { count: (read) => countRead(read.operation, interactionPlace(), read.durationMs) }),
   }),
 );
 
@@ -172,7 +190,7 @@ onAppLogFlush(
   connectCoverLoadLog({
     // The Queue's rows are Now Playing's, not the page's under it.
     route: () => interactionSurface() ?? currentLogScreen(),
-    write: (line) => appLog("info", "WaveTiming", line),
+    write: (line) => speedLine("info", line),
   }),
 );
 

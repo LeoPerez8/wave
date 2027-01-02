@@ -32,6 +32,7 @@ import { withUniwind } from "uniwind";
 import { easeOutExpo } from "@/motion/easeOutExpo";
 import { OnFloatingChrome } from "@/chrome/onFloatingChrome";
 import { useLocalisation } from "@/localisation/localisation";
+import { countPressed } from "@/lib/interactionCounts";
 import { menuPress } from "@/lib/menuPress";
 import {
   dismissOverlaysFrom,
@@ -599,6 +600,7 @@ export function Press({
       }}
       style={[staticStyle, opacity !== 1 && { opacity }, motion?.style]}
       onPressIn={(event) => {
+        countPressed();
         animateTo(1);
         if (haptic === "selection") void Haptics.selectionAsync();
         if (haptic === "impact") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

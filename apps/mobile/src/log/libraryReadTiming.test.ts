@@ -229,3 +229,25 @@ test("perf totals include short, failed and off-thread reads once across log flu
   assert.deepEqual(c.timing.totals(), { calls: 3, heldMs: 31 });
   assert.equal(c.slow.length, 1);
 });
+
+test("a slow read under 50 ms is counted, and a longer one keeps its line (#3390)", () => {
+  let now = 0;
+  const lines: string[] = [];
+  const counted: string[] = [];
+  const heard: string[] = [];
+  const timing = createLibraryReadTiming({
+    now: () => now,
+    route: () => "/songs",
+    write: (line) => lines.push(line),
+    schedule: () => () => {},
+    onSlowRead: (read) => heard.push(read.operation),
+    count: (read) => counted.push(`${read.operation} ${read.durationMs}`) > 0,
+  });
+  timing.held("fast", 16, []);
+  timing.held("short", 49, []);
+  timing.held("long", 50, [1]);
+  timing.flush();
+  assert.deepEqual(counted, ["short 49"]);
+  assert.deepEqual(lines, ['Read "long" held JS 50 ms (1 row) on /songs']);
+  assert.deepEqual(heard, ["short", "long"]);
+});

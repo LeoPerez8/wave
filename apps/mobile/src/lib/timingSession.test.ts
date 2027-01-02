@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createInteractionCounter } from "@wave/core";
-import { createTimingSession, type InteractionStamp } from "./timingSession.ts";
+import {
+  createTimingSession,
+  type InteractionStamp,
+  type TimingTransition,
+} from "./timingSession.ts";
 
 const setup = (
   context: () => { background: readonly string[]; offline: boolean } = () => ({
@@ -9,7 +13,11 @@ const setup = (
     offline: false,
   }),
   /** Slow tap lines wait for late JS blocks until `waited`; otherwise they're written at once. */
-  { deferred = false, counting = false }: { deferred?: boolean; counting?: boolean } = {},
+  {
+    deferred = false,
+    counting = false,
+    folds = false,
+  }: { deferred?: boolean; counting?: boolean; folds?: boolean } = {},
 ) => {
   let now = 0;
   let wall = new Date(2026, 9, 22, 14, 2).getTime();
@@ -20,6 +28,8 @@ const setup = (
   const interactions = createInteractionCounter(() => now);
   const session = createTimingSession({
     ...(counting ? { interactions } : {}),
+    folds,
+    counted: (since) => (folds ? [`Counted since ${since === wall ? "now" : "then"}`] : []),
     attempt: (event) => attempts.push(event),
     now: () => now,
     wallNow: () => wall,
@@ -1155,4 +1165,45 @@ test("a touch lifted far from where it began is a drag, and a summary leaves an 
   wallAt(wall() + 300_000);
   session.leave();
   assert.match(lines.at(-1)!, /; counted only 1: song tap on \/ 1$/);
+});
+
+test("a slow tap's one line also tells its slow screen and its late frames (#3390)", () => {
+  const { session, lines, at, waited, wallAt, wall } = setup(undefined, {
+    deferred: true,
+    folds: true,
+  });
+  const events: TimingTransition[] = [];
+  session.onTransition((event) => events.push(event));
+  const open = (to: string, frameAt: number, contentAt: number) => {
+    at(0);
+    const id = session.begin("push", to);
+    at(frameAt);
+    session.response(id);
+    session.frame(id);
+    session.read("Songs", 210);
+    at(contentAt);
+    session.content(id);
+    session.end(id);
+    return events.at(-1)!;
+  };
+  const late = { JS: { count: 4, longestGapMs: 180 } };
+  session.lateFrames(open("/songs", 200, 900), late);
+  waited();
+  assert.equal(lines.length, 1);
+  assert.match(
+    lines[0]!,
+    /^Slow push to \/songs .*; content 900 ms; reads: Songs 210 ms; missed 4 frames \(longest gap 180 ms; JS\)$/,
+  );
+  // A quick tap's screen and stutter keep lines of their own; a shorter gap is only counted.
+  session.lateFrames(open("/albums", 20, 900), late);
+  session.lateFrames(open("/artists", 20, 30), { JS: { count: 1, longestGapMs: 40 } });
+  waited();
+  assert.deepEqual(
+    lines.slice(1).map((line) => line.split(":")[0]!.slice(0, 40)),
+    ["Slow screen /albums", "Push to /albums missed 4 frames (longest"],
+  );
+  wallAt(wall() + 1000);
+  session.leave();
+  assert.match(lines.at(-2)!, /^Speed since .*screen \/artists .*missed frames 1/);
+  assert.equal(lines.at(-1), "Counted since then");
 });

@@ -7,6 +7,8 @@ const listeners = new Set<(read: SlowRead) => void>();
 interface ReadLog {
   readonly route: () => string;
   readonly write: (line: string) => void;
+  /** Counts a read too short for a line of its own; without it each slow read makes one. */
+  readonly count?: (read: SlowRead) => void;
 }
 
 // The log connects before the app starts. Keeping native imports on its side
@@ -26,6 +28,11 @@ const timing = createLibraryReadTiming({
   now: () => performance.now(),
   route: () => log?.route() ?? "/",
   write: (line) => log?.write(line),
+  count: (read) => {
+    if (log?.count === undefined) return false;
+    log.count(read);
+    return true;
+  },
   schedule: (flush, delay) => {
     const timer = setTimeout(flush, delay);
     return () => clearTimeout(timer);

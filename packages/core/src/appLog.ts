@@ -273,8 +273,11 @@ export interface LogTrim {
  * the app cuts from the start of the file (entries written since it read the
  * log are after that, and stay).
  */
-export const trimLog = (text: string, limits: LogLimits = APP_LOG_LIMITS): LogTrim => {
-  const size = utf8Length(text);
+export const trimLog = (
+  text: string,
+  limits: LogLimits = APP_LOG_LIMITS,
+  size: number = utf8Length(text),
+): LogTrim => {
   if (size <= limits.maxBytes) return { kept: text, droppedBytes: 0 };
   let dropped = 0;
   let start = 0;
