@@ -154,7 +154,12 @@ const differingGroups = (snapshot: LookSnapshot, current: StoredAppearance): Loo
     glass:
       look.glass !== undefined &&
       !sameGlass(readGlassSettings(look.glass), readGlassSettings(current.glass)),
-    icon: look.icon !== undefined && look.icon !== current.icon,
+    // A saved Look can still hold the icon kept when its colours were picked.
+    // Accept both that original state and the matching icon offered on Apply.
+    icon:
+      look.icon !== undefined &&
+      look.icon !== current.icon &&
+      (shown === null || launcherIconFor(shown).id !== current.icon),
   };
   return LOOK_GROUPS.filter((group) => differs[group]);
 };
@@ -710,9 +715,8 @@ export const communityLookRow = (look: GalleryLook): LookRow => ({
   updatedAt: 0,
 });
 
-/** Personal Looks restore their saved icon. A gallery author's separate icon choice stays local. */
+/** Apply offers the Look's colours even if its creator kept an earlier icon (#3441). */
 export const lookForApply = (look: LookRow): LookRow => {
-  if (communityLookId(look.id) === null) return look;
   const snapshot = readLookSnapshot(look.snapshot);
   if (!isRecord(snapshot.theme)) return look;
   const icon = launcherIconFor(readThemeChoice(JSON.stringify(snapshot.theme))).id;
