@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 
+import { whenFree } from "@/lib/backgroundWork";
 import { onMemoryWarning } from "../lib/memoryWarnings.ts";
-import { createWarmPanes } from "./warmPanes.ts";
+import { COLD_PANES, createWarmPanes, type WarmPanes } from "./warmPanes.ts";
 
-/** Whether the Queue stays mounted while hidden (`warmPanes.ts`). */
-export const useWarmPanes = (shown: boolean, settled: boolean): boolean => {
-  const [warm, setWarm] = useState(false);
+/** Which of the Queue and Related stay mounted while hidden (`warmPanes.ts`). */
+export const useWarmPanes = (shown: boolean, settled: boolean): WarmPanes => {
+  const [warm, setWarm] = useState(COLD_PANES);
   const [panes] = useState(() =>
     createWarmPanes({
       changed: setWarm,
+      free: (run) => whenFree(run, "Related panel"),
       schedule: (run, ms) => {
         const timer = setTimeout(run, ms);
         return () => clearTimeout(timer);

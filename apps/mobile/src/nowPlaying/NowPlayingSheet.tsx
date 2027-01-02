@@ -348,7 +348,7 @@ export function NowPlayingSheet() {
   // The player and the Queue, side by side; the Queue mounts as `useWarmPanes` says.
   // Related rises over them.
   const warm = useWarmPanes(shown, settled);
-  const pages = useScreenPages(warm && shown && item !== null);
+  const pages = useScreenPages(warm.queue && shown && item !== null);
   const still = useReducedMotion();
   const { move } = pages.turn;
   const { screen, editing, page, turning, send } = pages;
@@ -374,7 +374,7 @@ export function NowPlayingSheet() {
   const related = nowPlayingRelatedMount({
     screen,
     moving: pages.relatedMoving,
-    warm,
+    warm: warm.related,
     ytMusic,
     playing: item !== null,
   });
@@ -396,7 +396,7 @@ export function NowPlayingSheet() {
   const { videoId, findAgain } = usePlayingVideoId(relatedShowing ? trackId : null, ytSong);
   // A settled sheet prepares the Queue behind the native surface.
   // A cold Queue mounts only after a committed request.
-  const queueMounted = warm || (shown && (screen === "queue" || page === "queue" || turning));
+  const queueMounted = warm.queue || (shown && (screen === "queue" || page === "queue" || turning));
   const playerPageInSight = !covered;
   const leaveQueue = useCallback(() => void send({ type: "headerTap" }), [send]);
   // Where the pages sit on the sheet, for the Queue's sticky bar.
