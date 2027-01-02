@@ -173,8 +173,16 @@ test("the universal pool only asks who an artist follows when a name is present"
     const follows =
       language === "en"
         ? "Trying to find out who Sleep Token follows"
-        : "Tentando descobrir quem Sleep Token segue";
-    assert.ok(pool(" Sleep Token ", universal.length + 1).has(follows));
+        : "Tentando descobrir quem o Sleep Token segue";
+    assert.ok(pool(" Sleep Token ", universal.length + 1).has(follows), follows);
+    if (language === "pt-BR") {
+      const named = [
+        ["Os Paralamas do Sucesso", "Tentando descobrir quem Os Paralamas do Sucesso segue"],
+        ["The Weeknd", "Tentando descobrir quem The Weeknd segue"],
+      ] as const;
+      for (const [artist, line] of named)
+        assert.ok(pool(artist, universal.length + 1).has(line), line);
+    }
   }
 });
 
@@ -194,31 +202,31 @@ test("backstage favorites stay in rotation without literal progress notices", ()
       ),
     );
     const lines = [...universal, ...Object.values(families).flatMap((family) => family.lines)];
-    assert.ok(
-      !lines.includes(
-        en
-          ? "The drummer’s out of feet. Two pedals left."
-          : "Faltou pé pro baterista. Sobraram dois pedais.",
-      ),
-    );
-    assert.ok(!lines.includes(en ? "The queue just cut in line." : "A fila furou a fila."));
-    assert.ok(
-      !lines.includes(
-        en ? "The wind machine blew the lyrics away." : "O ventilador levou a letra junto.",
-      ),
-    );
+    const rejectedLines = en
+      ? [
+          "The drummer’s out of feet. Two pedals left.",
+          "The queue just cut in line.",
+          "The wind machine blew the lyrics away.",
+        ]
+      : [
+          "Faltou pé pro baterista. Sobraram dois pedais.",
+          "A fila furou a fila.",
+          "O ventilador levou a letra junto.",
+        ];
+    for (const line of rejectedLines) assert.ok(!lines.includes(line), line);
     const generic = [...text.magicSearchLines.generic, ...text.magicRefineLines.generic];
-    assert.ok(
-      !generic.includes(
-        en ? "Picking the first five songs" : "Escolhendo as cinco primeiras músicas",
-      ),
-    );
-    assert.ok(
-      !generic.includes(en ? "Looking for a good follow-up" : "Procurando uma boa sequência"),
-    );
-    assert.ok(
-      !generic.includes(en ? "Fine-tuning the running order" : "Ajustando a ordem das músicas"),
-    );
+    const rejectedGeneric = en
+      ? [
+          "Picking the first five songs",
+          "Looking for a good follow-up",
+          "Fine-tuning the running order",
+        ]
+      : [
+          "Escolhendo as cinco primeiras músicas",
+          "Procurando uma boa sequência",
+          "Ajustando a ordem das músicas",
+        ];
+    for (const line of rejectedGeneric) assert.ok(!generic.includes(line), line);
   }
 });
 
