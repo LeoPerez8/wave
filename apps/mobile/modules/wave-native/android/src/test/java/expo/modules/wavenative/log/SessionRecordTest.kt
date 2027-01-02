@@ -5,6 +5,7 @@ import expo.modules.wavenative.download.DownloadCounts
 import expo.modules.wavenative.log.SessionRecord.Exit
 import expo.modules.wavenative.log.SessionRecord.ExitReason
 import java.io.File
+import java.io.InputStream
 import java.nio.file.Files
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,6 +82,52 @@ class SessionRecordTest {
       ),
       entries(),
     )
+  }
+
+  @Test
+  fun aNativeCrashSaysWhereItHappened() {
+    val tombstone = tombstone("boom") { frame(0x5f3a0, "abort", 164, "/system/lib64/libc.so", "aa11") }
+
+    assertEquals(
+      listOf(
+        "The previous session ended in a crash (native): crash\n" +
+          "  Wave was a foreground service (playing or downloading); PSS 200 MB\n" +
+          "  Signal 6 (SIGABRT), code -1 (SI_QUEUE), in thread mqt_v_native, 4 s after Wave started\n" +
+          "  Abort message: boom\n" +
+          "  Frames:\n" +
+          "  #00 pc 000000000005f3a0  libc.so (abort+164)\n" +
+          "  Build ids: libc.so aa11",
+      ),
+      reported(
+        Exit(
+          at - 60_000, ExitReason.CRASH_NATIVE, "crash", pssKb = 200 * 1024,
+          importance = ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE,
+          tombstone = { tombstone.bytes.inputStream() },
+        ),
+      ),
+    )
+  }
+
+  @Test
+  fun aNativeCrashWithoutAReadableTombstoneKeepsItsLine() {
+    val tombstones = listOf<() -> InputStream?>({ null }, { error("gone") }, { byteArrayOf(-1, -1).inputStream() })
+    tombstones.forEachIndexed { index, open ->
+      assertEquals(
+        listOf("The previous session ended in a crash (native): crash"),
+        reported(Exit(at - 60_000 + index, ExitReason.CRASH_NATIVE, "crash", tombstone = open)),
+      )
+    }
+  }
+
+  @Test
+  fun onlyAReportedNativeCrashOpensItsTombstone() {
+    var opened = 0
+    val open = { opened++; null }
+    nextLaunch(Exit(at - 60_000, ExitReason.ANR, null, tombstone = open))
+    nextLaunch(Exit(at - 50_000, ExitReason.CRASH_NATIVE, null, tombstone = open))
+    nextLaunch(Exit(at - 50_000, ExitReason.CRASH_NATIVE, null, tombstone = open))
+
+    assertEquals(1, opened)
   }
 
   @Test
