@@ -111,15 +111,22 @@ test("an unchanged decision still lets a tagged song leave its recording", async
   assert.equal(recordingOfCopy(db, copy), null);
 });
 
-test("a linked retry advances the recording clock without reporting an edit", async () => {
+test("an identical linked retry writes and reports nothing", async () => {
   const db = await openTestDatabase();
   const id = addTrack(db, { title: "Bridge" });
   const copies = [trackGenreCopy(id), videoGenreCopy("v")];
   const keep = (now: number) =>
     keepGenreClassification(db, "r", copies, decideGenre({ claims: [] }), "1", now, precise);
   assert.deepEqual(keep(10), [copies[0]]);
-  assert.deepEqual(keep(20), []);
-  assert.equal(genreClassification(db, "r")?.decidedAt, 20);
+  const before = genreClassification(db, "r");
+  const { result, queries } = traceQueries(db, () => keep(20));
+  assert.deepEqual(result, []);
+  assert.equal(
+    queries.filter(({ sql }) => /^\s*(?:insert|update|delete)\b.*\bgenre_(?:cl|co)/is.test(sql))
+      .length,
+    0,
+  );
+  assert.deepEqual(genreClassification(db, "r"), before);
   assert.deepEqual(trackListedGenres(db, id), [{ name: "Nu Metal", probable: true }]);
   for (const copy of copies) assert.equal(recordingOfCopy(db, copy), "r");
 });

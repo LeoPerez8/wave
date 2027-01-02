@@ -13,7 +13,12 @@
  * Free of React Native, so it is tested with fakes at the service seams (fetch, turns, triggers).
  */
 import type { LibraryDatabase } from "@wave/client/db/database";
-import { startDeviceGenres, type GenrePass, type GenresEdited } from "@wave/client/genreClassifier";
+import {
+  genreTimer,
+  startDeviceGenres,
+  type GenrePass,
+  type GenresEdited,
+} from "@wave/client/genreClassifier";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
@@ -56,8 +61,7 @@ export const startPhoneGenres = async (options: PhoneGenresOptions): Promise<Gen
     ...(options.appleGapMs === undefined
       ? {}
       : { gapMs: { "itunes.apple.com": options.appleGapMs } }),
-    sleep: (ms) =>
-      ms <= 0 ? turn() : new Promise<void>((resolve) => setTimeout(resolve, ms)).then(turn),
+    sleep: (ms, signal) => (ms <= 0 ? turn() : genreTimer(ms, signal).then(turn)),
     ...(options.edited === undefined ? {} : { edited: options.edited }),
     ...(options.failed === undefined ? {} : { failed: options.failed }),
   });

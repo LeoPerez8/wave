@@ -10,7 +10,11 @@ import {
 } from "@wave/client/db/genreClassifications";
 import { playEvents } from "@wave/client/db/schema";
 import { keepStreamedGenre, streamedSongGenres } from "@wave/client/db/streamedGenres";
-import { createGenreHostQueues, createRadioGenrePass } from "@wave/client/genreClassifier";
+import {
+  createGenreHostQueues,
+  createRadioGenrePass,
+  lastFmFills,
+} from "@wave/client/genreClassifier";
 import { addTrack, openTestDatabase, type TestDatabase } from "@wave/client/testing";
 
 import * as Effect from "effect/Effect";
@@ -67,8 +71,10 @@ const deezer = (asked: string[], apple: Readonly<Record<string, string>> = {}) =
     return new Response(JSON.stringify(body), { status: 200 });
   }) as typeof globalThis.fetch;
 
-/** The phone's free turns, held until the test gives them. */
-const heldTurns = () => {
+/** The phone's free turns, held until the test gives them; [step] lets what one starts run. */
+const heldTurns = (
+  step: () => Promise<void> = () => new Promise((resolve) => setTimeout(resolve, 1)),
+) => {
   const waiting: (() => void)[] = [];
   return {
     turn: () => new Promise<void>((resolve) => waiting.push(resolve)),
@@ -78,7 +84,7 @@ const heldTurns = () => {
       const until = Date.now() + 5_000;
       while (!done() && Date.now() < until) {
         waiting.shift()?.();
-        await new Promise((resolve) => setTimeout(resolve, 1));
+        await step();
       }
       assert.ok(done(), "the pass didn't get there");
     },
@@ -374,7 +380,10 @@ test("during a scan the backlog waits, and a counted play and a radio are still 
   await turns.giveUntil(() => turns.waiting() === 0);
 });
 
-test("a scan that starts midway through a song stops it there, and its end finishes it", async () => {
+test("a scan that starts midway through a song stops it there, and its end finishes it", async (t) => {
+  // Read before the clock is the test's own.
+  await lastFmFills();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
   const db = await openTestDatabase();
   for (const title of ["Downloaded Song", "Another Song"])
     addTrack(db, { title, artist: "Aurora Lane", album: "Neon Roads", durationMs: 200_000 });
@@ -386,7 +395,10 @@ test("a scan that starts midway through a song stops it there, and its end finis
   const failed: unknown[] = [];
   let scanning = false;
   let scans = 0;
-  const turns = heldTurns();
+  const turns = heldTurns(async () => {
+    t.mock.timers.tick(10);
+    await new Promise((resolve) => setImmediate(resolve));
+  });
   const started = startPhoneGenres({
     db,
     enabled: () => true,
@@ -424,4 +436,34 @@ test("a scan that starts midway through a song stops it there, and its end finis
   assert.deepEqual(failed, []);
   void pass.stop();
   await turns.giveUntil(() => turns.waiting() === 0);
+});
+
+test("a stopped pass asks for no turn when a failed lookup's wait would have ended", async (t) => {
+  await lastFmFills();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const db = await openTestDatabase();
+  addTrack(db, { title: "Downloaded Song", artist: "Aurora Lane", durationMs: 200_000 });
+  const step = async () => {
+    t.mock.timers.tick(10);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const turns = heldTurns(step);
+  let failures = 0;
+  const started = startPhoneGenres({
+    db,
+    enabled: () => true,
+    idle: () => true,
+    turn: turns.turn,
+    appleGapMs: 0,
+    fetch: (() => Promise.reject(new Error("offline"))) as typeof globalThis.fetch,
+    failed: () => failures++,
+  });
+  await turns.giveUntil(() => failures > 0);
+  const pass = await started;
+  const settled = Date.now() + 2_000;
+  await turns.giveUntil(() => Date.now() > settled && turns.waiting() === 0);
+  await pass.stop();
+  t.mock.timers.tick(24 * 60 * 60_000);
+  for (let at = 0; at < 20; at++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(turns.waiting(), 0);
 });

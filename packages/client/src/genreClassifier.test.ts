@@ -295,7 +295,7 @@ describe("createGenreClassifier", () => {
     assert.deepEqual(asked, ["deezer Tagged", "deezer Next", "apple Next", "apple-artist Next"]);
     await classifier.classify(stream("Another"));
     assert.ok(hosts.reopensAt()! > now);
-    assert.equal(genreClassification(db, genreRecordingKey(next.recording)!)?.decidedAt, now);
+    assert.deepEqual(genreClassification(db, genreRecordingKey(next.recording)!), stored);
   });
 
   for (const offline of [false, true]) {
