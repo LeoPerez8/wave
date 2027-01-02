@@ -3,9 +3,11 @@ package expo.modules.wavenative.normalize
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -41,6 +43,9 @@ class DecodedDownloadTest {
   /** The packet the extractor is on. */
   private var packet = 0
   private var leftOut = priming
+
+  /** What the decoder throws in place of its third output. */
+  private var fault: Exception? = null
 
   /** Whether the decoder is told of the priming, and drops it. */
   private var told = false
@@ -89,7 +94,9 @@ class DecodedDownloadTest {
       waiting.addLast(packet to it.getArgument<Int>(4))
       null
     }.`when`(codec).queueInputBuffer(anyInt(), anyInt(), anyInt(), anyLong(), anyInt())
+    var outputs = 0
     `when`(codec.dequeueOutputBuffer(any(MediaCodec.BufferInfo::class.java), anyLong())).thenAnswer {
+      if (++outputs == 3) fault?.let { throw it }
       val next = waiting.firstOrNull() ?: return@thenAnswer MediaCodec.INFO_TRY_AGAIN_LATER
       val info = it.getArgument<MediaCodec.BufferInfo>(0)
       val dropped = minOf(drop, 1024)
@@ -140,6 +147,25 @@ class DecodedDownloadTest {
   @Test fun aStartLeavesOutThePriming() = toldOrNot {
     val edge = onThePhone { FileBeat.measure(path, false) { false } }
     assertEquals("$edge", 250.0, edge!!.beatMs!!, 4.0)
+  }
+
+  private fun codecError(code: Int) = mock(MediaCodec.CodecException::class.java, withSettings().stubOnly())
+    .also { `when`(it.errorCode).thenReturn(code) }
+
+  @Test fun aCodecServiceThatDiesSaysNothingAboutTheFile() {
+    val path = path
+    // Android reports the death once, then only that the codec is in no state to be used.
+    val late = IllegalStateException().apply {
+      stackTrace = arrayOf(StackTraceElement("android.media.MediaCodec", "native_dequeueOutputBuffer", "MediaCodec.java", 1))
+    }
+    for ((thrown, lasting) in listOf(codecError(-32) to false, late to false, codecError(-1010) to true)) {
+      fault = thrown
+      val failure = onThePhone { runCatching { FileBeat.measure(path, true) { false } } }.exceptionOrNull()
+      assertNotNull(failure)
+      assertEquals("$failure", lasting, FileBeat.lasting(failure as Exception, File(path)))
+      val outcome = onThePhone { FileLoudness.measure(path) { false } }
+      assertEquals("$outcome", lasting, outcome is FileLoudness.Outcome.Unmeasurable)
+    }
   }
 
   @Test fun theLoudnessReadGivesBothEndsTheSamePlace() = toldOrNot {

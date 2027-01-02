@@ -16,6 +16,9 @@ device profile. This fixture measures decoding in isolation. It cannot establish
 the first click in its own time, from the start, opened in the middle and after a seek while it plays.
 It catches the PCM before the speaker and trims the priming as Media3's sink does. A beat is only right when both agree.
 
+Each run makes a decoder and lets it go at the start, before each file and at the end, and stops the first
+time it can't (`STOPPED` in the output). Don't start the next run then, nor after `Process crashed`.
+
 The click tracks span 96, 120 and 150 BPM. Checks allow 3 ms for the period and 4 ms for the
 beat and trim in player time, including the #2439 MP3 correction. A continuous tone must have
 low confidence. `fragmented.m4a` seeks only to a fragment, seconds before the window (#3455).

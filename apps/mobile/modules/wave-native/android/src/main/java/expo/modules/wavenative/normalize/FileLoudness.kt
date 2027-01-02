@@ -26,7 +26,7 @@ object FileLoudness {
     /** It couldn't be decoded, or holds nothing above the absolute gate (silence); [reason] names why, never the file. */
     data class Unmeasurable(val reason: String) : Outcome
 
-    /** It couldn't be opened now: gone, or on storage that isn't mounted. */
+    /** It couldn't be read now: gone, on storage that isn't mounted, or the phone had no decoder for it. */
     data object Unreadable : Outcome
 
     data object Cancelled : Outcome
@@ -54,7 +54,7 @@ object FileLoudness {
       Outcome.Cancelled
     } catch (failure: Exception) {
       edges?.discard()
-      Outcome.Unmeasurable(failure.javaClass.simpleName)
+      if (FileBeat.lasting(failure, file)) Outcome.Unmeasurable(failure.javaClass.simpleName) else Outcome.Unreadable
     }
   }
 

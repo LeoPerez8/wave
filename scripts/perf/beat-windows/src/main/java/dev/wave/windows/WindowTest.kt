@@ -38,8 +38,10 @@ class WindowTest : Instrumentation() {
     Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
     val result = Bundle()
     val failures = mutableListOf<String>()
+    val decoders = Decoders(result)
     for ((name, gap) in mapOf("pulse.mp3" to 500, "pulse.flac" to 400, "pulse.m4a" to 625,
       "fragmented.m4a" to 625, "download-37.m4a" to 500, "download-41.m4a" to 500, "download-47.m4a" to 500, "vbr.mp3" to 500, "pulse.ogg" to 500, "tone.flac" to 0)) {
+      if (!decoders.work(if (name == "pulse.mp3") "start" else "before $name")) break
       val file = File(context.cacheDir, name)
       context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
       val seconds = name.substringAfter('-', "37").substringBefore('.').toInt()
@@ -75,6 +77,7 @@ class WindowTest : Instrumentation() {
         }
       }
     }
+    if (!decoders.work("end")) failures.add("no decoder")
     result.putString("failures", failures.joinToString())
     finish(if (failures.isEmpty()) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
   }

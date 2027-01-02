@@ -111,9 +111,12 @@ class PlayerTest : Instrumentation() {
       player.prepare()
       player.play()
     }
-    if (seeks && tap.heard.await(30, TimeUnit.SECONDS)) runOnMainSync { player.seekTo(fromMs) }
-    done.await(60, TimeUnit.SECONDS)
-    runOnMainSync { player.release() }
+    try {
+      if (seeks && tap.heard.await(30, TimeUnit.SECONDS)) runOnMainSync { player.seekTo(fromMs) }
+      done.await(60, TimeUnit.SECONDS)
+    } finally {
+      runOnMainSync { player.release() }
+    }
     // The renderer's time starts at a fixed offset, the same for every first song.
     return tap.clickUs?.let { (it - RENDERER_OFFSET_US) / 1000.0 }
   }
@@ -121,7 +124,9 @@ class PlayerTest : Instrumentation() {
   override fun onStart() {
     val result = Bundle()
     val failures = mutableListOf<String>()
+    val decoders = Decoders(result)
     for (name in listOf("pulse.m4a", "fragmented.m4a", "download-37.m4a", "download-41.m4a", "pulse.flac")) {
+      if (!decoders.work(if (name == "pulse.m4a") "start" else "before $name")) break
       val file = File(targetContext.cacheDir, name)
       context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
       val gap = when (name) { "pulse.flac" -> 400; "pulse.m4a", "fragmented.m4a" -> 625; else -> 500 }
@@ -137,6 +142,7 @@ class PlayerTest : Instrumentation() {
       }
       file.delete()
     }
+    if (!decoders.work("end")) failures.add("no decoder")
     result.putString("failures", failures.joinToString())
     finish(if (failures.isEmpty()) Activity.RESULT_OK else Activity.RESULT_CANCELED, result)
   }

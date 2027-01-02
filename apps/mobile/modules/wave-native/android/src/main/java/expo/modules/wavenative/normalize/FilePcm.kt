@@ -51,8 +51,16 @@ internal object FilePcm {
 
   class Stop : Exception()
 
-  /** The phone has no decoder to give now, which says nothing about the file. */
-  class NoDecoder(cause: IOException) : Exception(cause)
+  /** The phone has no decoder to give now, or lost the one in use, which says nothing about the file. */
+  class NoDecoder(cause: Exception) : Exception(cause)
+
+  /** `android::DEAD_OBJECT`: Android's codec service died, or took the decoder back. */
+  private const val DEAD_OBJECT = -32
+
+  /** Android reports the death once. After that the codec only says it's in no state to be used. */
+  private fun decoderDied(failure: IllegalStateException) =
+    if (failure is MediaCodec.CodecException) failure.errorCode == DEAD_OBJECT
+    else failure.stackTrace.firstOrNull()?.className == "android.media.MediaCodec"
 
   /** PCM a WAV holds, straight from the file. */
   private fun readRaw(extractor: MediaExtractor, format: MediaFormat, isCancelled: () -> Boolean, sink: Sink) {
@@ -138,6 +146,8 @@ internal object FilePcm {
           if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
         }
       }
+    } catch (e: IllegalStateException) {
+      throw if (decoderDied(e)) NoDecoder(e) else e
     } finally {
       runCatching { codec.stop() }
       codec.release()
