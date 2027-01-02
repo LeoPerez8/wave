@@ -183,6 +183,8 @@ export interface BackgroundWork {
   readonly menuPressEnded: () => void;
   /** Whether a tap's transition, or a finger down on a row with a menu, holds work now. */
   readonly transitionInFlight: () => boolean;
+  /** Whether nothing holds work now: no touch, its quiet over, no transition and no menu press. */
+  readonly quiet: () => boolean;
   /** Whether a finger down on a row with a menu holds work now (its cap not yet passed). */
   readonly menuPressHeld: () => boolean;
   /**
@@ -449,6 +451,7 @@ export const createBackgroundWork = ({
       armPress();
     },
     transitionInFlight: inFlight,
+    quiet: () => !inFlight() && quietAt() <= now(),
     menuPressHeld: pressHeld,
     afterMenuPress: (run) => {
       let waiting = true;

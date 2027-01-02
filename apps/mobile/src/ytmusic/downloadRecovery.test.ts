@@ -124,7 +124,7 @@ const loadLibraryScan = async () => {
       "export const namedWork = () => (x) => x; export const runSteps = () => {};",
     ),
     "@/lib/backgroundWork": stubModule(
-      "export const inSlice = (_name, fn) => fn(); export const startupTurnEffect = null;",
+      "export const inSlice = (_name, fn) => fn(); export const startupTurnEffect = null; export const scanTurnEffect = null;",
     ),
     "@/log/appLog": stubModule("export const appLog = () => {};"),
     "@/native/waveNative": stubModule("export const argbToHex = () => '#000000';"),
@@ -132,7 +132,7 @@ const loadLibraryScan = async () => {
     "./downloadPolicy": stubModule("export const refreshDownloadPolicy = null;"),
     "./fileDeletions": stubModule("export const finishFileDeletions = () => null;"),
     "./startupJobs": stubModule(
-      "export const readScanIndex = () => null; export const saveScanBatch = () => null; export const scanSaveSlice = () => 1; export const finishScanIndex = () => null; export const forgetSkippedFiles = () => null; export const skipVoiceNoteFiles = () => null;",
+      "export const readScanIndex = () => null; export const saveScanBatch = () => null; export const scanSaveSlice = () => 1; export const meterScan = () => null; export const finishScanIndex = () => null; export const forgetSkippedFiles = () => null; export const skipVoiceNoteFiles = () => null;",
     ),
     "./libraryChanges": stubModule(
       `export const publishLibraryChange = (change) => globalThis.__downloadRecoveryTestChanges.push(change);

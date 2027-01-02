@@ -53,6 +53,21 @@ export const onScanFinished = (listener: () => void): (() => void) => {
   };
 };
 
+const scanEndedListeners = new Set<() => void>();
+
+/** Tells what stood aside for a scan that none runs now, however it ended. */
+export const publishScanEnded = (): void => {
+  for (const listener of scanEndedListeners) listener();
+};
+
+/** Calls [listener] after each scan that finished, failed or was cancelled; returns how to stop. */
+export const onScanEnded = (listener: () => void): (() => void) => {
+  scanEndedListeners.add(listener);
+  return () => {
+    scanEndedListeners.delete(listener);
+  };
+};
+
 const starredListeners = new Set<(trackIds: readonly number[]) => void>();
 
 /** Tells what follows stars (the Magic Queue) that the owner starred [trackIds]. */

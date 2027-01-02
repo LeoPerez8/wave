@@ -883,18 +883,20 @@ export const GENRE_HOST_READY: GenreHostState = { failures: 0, pausedUntil: null
 /**
  * A host's state once a lookup at [now] [succeeded] or failed: an answer resets the failures,
  * and the third failure in a row pauses the host for `GENRE_HOST_PAUSE_MS`. A host that reopened
- * is on trial until it answers: one failure pauses it again.
+ * is on trial until it answers: one failure of a background lookup ([probing]) pauses it again,
+ * while the listener's own lookups keep their three.
  */
 export const genreHostAfter = (
   state: GenreHostState,
   succeeded: boolean,
   now: number,
+  probing = false,
 ): GenreHostState => {
   if (succeeded) return GENRE_HOST_READY;
   const failures = state.failures + 1;
-  return failures >= GENRE_HOST_FAILURES_TO_PAUSE || state.pausedUntil !== null
+  return failures >= GENRE_HOST_FAILURES_TO_PAUSE || (probing && state.pausedUntil !== null)
     ? { failures: 0, pausedUntil: now + GENRE_HOST_PAUSE_MS }
-    : { failures, pausedUntil: null };
+    : { failures, pausedUntil: state.pausedUntil };
 };
 
 /** Whether an HTTP [status] is a host turning lookups away (403, 429), which pauses it at once. */

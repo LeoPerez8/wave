@@ -14,6 +14,7 @@ import {
 import { sql } from "drizzle-orm";
 import {
   createGenreClassifier,
+  confirmedTrackGenre,
   createGenreHostQueues,
   createRadioGenrePass,
   startGenrePass,
@@ -85,8 +86,11 @@ const launch = (w: World, db: TestDatabase, deezer: GenreSourceVersion = DEEZER_
   const failed: unknown[] = [];
   let resting = new Set<{ readonly until: number; readonly wake: () => void }>();
   let turns = 0;
+  let onTurn: (() => void) | null = null;
+  let idle = true;
   const turn = () => {
     turns++;
+    onTurn?.();
     return Promise.resolve();
   };
   const classifier = createGenreClassifier({ db, sources, queues, now: () => w.now, turn });
@@ -103,7 +107,7 @@ const launch = (w: World, db: TestDatabase, deezer: GenreSourceVersion = DEEZER_
     streamedSongs: (ids) =>
       new Map(ids.flatMap((id) => (w.songs.has(id) ? [[id, w.songs.get(id)!]] : []))),
     enabled: () => true,
-    idle: () => true,
+    idle: () => idle,
     reopensAt: queues.reopensAt,
     now: () => w.now,
     sleep: (ms) =>
@@ -128,6 +132,12 @@ const launch = (w: World, db: TestDatabase, deezer: GenreSourceVersion = DEEZER_
     settle,
     onClassify: (hear: (copy: GenreCopy) => void) => {
       onClassify = hear;
+    },
+    onTurn: (hear: (() => void) | null) => {
+      onTurn = hear;
+    },
+    setIdle: (value: boolean) => {
+      idle = value;
     },
     /** What was classified and asked since the last call. */
     did: () => ({ classified: classified.splice(0), asked: w.asked.splice(0) }),
@@ -403,4 +413,148 @@ test("wakes that keep coming while the backlog is read don't stop the pass", asy
   await run.settle();
   await run.pass.stop();
   assert.equal(new Set(run.did().classified).size, 40);
+});
+
+/** A run whose streams each wait for a source that failed them, known to from the last wake. */
+const waitingRun = async () => {
+  const w = world();
+  const db = await openTestDatabase();
+  for (const id of ["a", "b", "c", "d"]) {
+    w.songs.set(id, song(id));
+    play(db, id, 1);
+  }
+  const run = launch(w, db);
+  await run.settle();
+  run.pass.wake();
+  await run.settle();
+  run.did();
+  w.up = { [DEEZER]: true, [APPLE]: true };
+  return { w, run };
+};
+
+for (const [name, ms] of [
+  ["a host that reopens", GENRE_HOST_PAUSE_MS],
+  ["a failed lookup's wait that ends", 3 * GENRE_HOST_PAUSE_MS],
+] as const)
+  test(`${name} while the backlog is read is noticed without another wake`, async () => {
+    const { w, run } = await waitingRun();
+    if (ms > GENRE_HOST_PAUSE_MS) {
+      // Each host answers again, so only the lookups' own waits are left.
+      for (const host of [DEEZER, APPLE]) {
+        w.now = run.queues.reopensAt() ?? w.now;
+        await run.queues.run(host, async () => "ok");
+      }
+      assert.equal(run.queues.reopensAt(), null);
+      run.pass.wake();
+      await run.settle();
+      run.did();
+    }
+    run.onTurn(() => {
+      // The first turn of the read: the streams were already looked through and left out.
+      run.onTurn(null);
+      w.now += ms;
+    });
+    run.pass.wake();
+    await run.settle();
+    assert.ok(run.did().asked.length > 0);
+    await run.pass.stop();
+  });
+
+test("songs decided while a host was paused are asked again when it reopened before the round ended", async () => {
+  const w = world();
+  const db = await openTestDatabase();
+  addSongs(db, 30);
+  const run = launch(w, db);
+  let count = 0;
+  run.onClassify(() => {
+    if (++count !== 20) return;
+    w.now += 3 * GENRE_HOST_PAUSE_MS;
+    w.up = { [DEEZER]: true, [APPLE]: true };
+  });
+  await run.settle();
+  await run.pass.stop();
+  assert.deepEqual(outcome(db), await undisturbed((other) => void addSongs(other, 30)));
+});
+
+test("after a pause the listener's own lookups keep three tries; a refusal still pauses at once", async () => {
+  const w = world();
+  const db = await openTestDatabase();
+  const ids = addSongs(db, 8);
+  const run = launch(w, db);
+  await run.settle();
+  run.did();
+  w.now += 24 * 60 * 60_000;
+  const fix = (at: number) => {
+    const { path } = db.get<{ path: string }>(sql`SELECT path FROM tracks WHERE id = ${ids[at]!}`)!;
+    return confirmedTrackGenre({ db, path, lookUp: () => true }, run);
+  };
+  for (const at of [0, 1, 2]) {
+    assert.ok(run.queues.open(DEEZER), `try ${at}`);
+    await fix(at);
+  }
+  assert.ok(!run.queues.open(DEEZER));
+  w.now += 24 * 60 * 60_000;
+  await createRadioGenrePass(
+    db,
+    run,
+  )({
+    opening: [song("r")],
+    reserve: [],
+    enabled: () => true,
+    signal: new AbortController().signal,
+    progress: () => {},
+  });
+  assert.ok(run.queues.open(DEEZER), "nor does a radio's first failure close it");
+  // The pass is on its one try again.
+  run.pass.wake();
+  await run.settle();
+  assert.ok(!run.queues.open(DEEZER));
+  assert.equal(w.asked.filter((it) => it.startsWith("deezer")).length, 5);
+  await run.pass.stop();
+});
+
+test("a title rescanned while its song is being decided isn't recorded with the old decision", async () => {
+  const w = world();
+  w.up = { [DEEZER]: true, [APPLE]: true };
+  const db = await openTestDatabase();
+  const [id] = addSongs(db, 1);
+  const run = launch(w, db);
+  let turnsAfterAnswer = 0;
+  run.onTurn(() => {
+    // The last turn before the decision is kept: both answers are in.
+    if (w.asked.length === 2 && ++turnsAfterAnswer === 2)
+      db.run(sql`UPDATE tracks SET title = 'Rescanned' WHERE id = ${id!}`);
+  });
+  await run.settle();
+  await run.pass.stop();
+  assert.ok(turnsAfterAnswer >= 2);
+  assert.ok(run.did().classified.includes("Rescanned"), "decided again without another wake");
+  const fresh = await undisturbed((other) =>
+    other.run(sql`UPDATE tracks SET title = 'Rescanned' WHERE id = ${addSongs(other, 1)[0]!}`),
+  );
+  assert.deepEqual(outcome(db), fresh);
+});
+
+test("a scan that starts while the backlog is read stops the reading and classifies nothing", async () => {
+  const w = world();
+  w.up = { [DEEZER]: true, [APPLE]: true };
+  const db = await openTestDatabase();
+  const run = launch(w, db);
+  await run.settle();
+  addSongs(db, 3);
+  let turns = 0;
+  run.onTurn(() => {
+    turns++;
+    run.setIdle(false);
+  });
+  run.pass.wake();
+  await run.settle();
+  assert.deepEqual(run.did(), { classified: [], asked: [] });
+  assert.equal(turns, 1, "no page is read after the scan starts");
+  run.onTurn(null);
+  run.setIdle(true);
+  run.pass.wake();
+  await run.settle();
+  assert.equal(new Set(run.did().classified).size, 3);
+  await run.pass.stop();
 });

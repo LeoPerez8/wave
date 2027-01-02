@@ -11,6 +11,7 @@ import {
   scanEnd,
   scanAnnounceDue,
   scanTimingsLogLine,
+  scanWaitsLogLine,
   type IndexedFile,
   type LibraryChange,
 } from "@wave/core";
@@ -24,6 +25,7 @@ import * as Stream from "effect/Stream";
 import { namedWork, runSteps } from "@/lib/stepped";
 import {
   readScanIndex,
+  meterScan,
   saveScanBatch,
   scanSaveSlice,
   finishScanIndex,
@@ -31,7 +33,7 @@ import {
   skipVoiceNoteFiles,
 } from "./startupJobs";
 
-import { inSlice, startupTurnEffect } from "@/lib/backgroundWork";
+import { inSlice, scanTurnEffect, startupTurnEffect } from "@/lib/backgroundWork";
 import { appLog } from "@/log/appLog";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { argbToHex, type NativeArtwork, type NativeScannedTrack } from "@/native/waveNative";
@@ -273,6 +275,10 @@ const scanFolders = (roots: readonly string[]) =>
       longestAnnounceMs: 0,
     };
     const scanStart = performance.now();
+    const meter = meterScan();
+    // Batches share quiet windows; the cleanup's longer transactions each wait for their own.
+    const scanTurn = meter.counted(scanTurnEffect);
+    const turn = meter.counted(startupTurnEffect);
     // Saved songs not yet told to the app, and when it last was: batches are told together at
     // Core's pace (`scanAnnounceDue`), and the scan's end names every song it saved.
     let unannounced: number[] = [];
@@ -310,7 +316,7 @@ const scanFolders = (roots: readonly string[]) =>
             });
             return;
           case "Missing":
-            yield* startupTurnEffect;
+            yield* scanTurn;
             missing = yield* store.indexedFiles(event.paths);
             if (skipped.size > 0) {
               skippedGone = yield* runSteps(
@@ -322,7 +328,7 @@ const scanFolders = (roots: readonly string[]) =>
                   }
                   return paths;
                 })(),
-                startupTurnEffect,
+                scanTurn,
               );
             }
             return;
@@ -351,11 +357,11 @@ const scanFolders = (roots: readonly string[]) =>
                 }
                 return { read: tracks, voiceNotes: notes, music: turnedMusic };
               })(),
-              startupTurnEffect,
+              scanTurn,
             );
             if (voiceNotes.length > 0) {
               // An indexed file that changed into a voice note leaves with its song.
-              const gone = yield* skipVoiceNoteFiles(store, voiceNotes, startupTurnEffect);
+              const gone = yield* skipVoiceNoteFiles(store, voiceNotes, scanTurn);
               for (const file of voiceNotes) {
                 indexed.delete(file.path);
                 skipped.add(file.path);
@@ -363,7 +369,7 @@ const scanFolders = (roots: readonly string[]) =>
               if (gone > 0) bumpLibraryVersion({ kind: "tracks" });
             }
             if (music.length > 0) {
-              yield* startupTurnEffect;
+              yield* scanTurn;
               yield* store.unskipFiles(music);
               for (const path of music) skipped.delete(path);
             }
@@ -376,7 +382,7 @@ const scanFolders = (roots: readonly string[]) =>
                 }
                 return rows;
               })(),
-              startupTurnEffect,
+              scanTurn,
             );
             const {
               changes,
@@ -388,7 +394,7 @@ const scanFolders = (roots: readonly string[]) =>
               store,
               { missing, read, isIndexed: (path) => indexed.has(path) },
               artwork,
-              startupTurnEffect,
+              scanTurn,
               ({ starred }) => publishSavedStars(starred),
             );
             missing = changes.unmatched;
@@ -410,7 +416,7 @@ const scanFolders = (roots: readonly string[]) =>
                   yield;
                 }
               })(),
-              startupTurnEffect,
+              scanTurn,
             );
             if (count > 0) {
               unannounced.push(...batchTrackIds);
@@ -425,11 +431,12 @@ const scanFolders = (roots: readonly string[]) =>
 
     // Assigned from the stream callback; the cast keeps TypeScript from narrowing it to undefined.
     let completed = undefined as Extract<ScanEvent, { _tag: "Complete" }> | undefined;
-    yield* startupTurnEffect;
-    yield* scanner.scan(roots, excluded, scanKnown).pipe(
+    yield* scanTurn;
+    yield* scanner.scan(roots, excluded, scanKnown, scanTurn, meter.awaitingFiles).pipe(
       Stream.runForEach((event) => {
+        meter.filesCame();
         if (event._tag === "Complete") completed = event;
-        return handleEvent(event);
+        return Effect.tap(handleEvent(event), () => Effect.sync(meter.awaitingFiles));
       }),
       // A scan that fails or is stopped still has its saved songs shown.
       Effect.onExit((exit) => (Exit.isSuccess(exit) ? Effect.void : Effect.sync(announceSaved))),
@@ -448,7 +455,7 @@ const scanFolders = (roots: readonly string[]) =>
     // or the Library songs entries that came meanwhile (a sync, an import) are.
     let linked = 0;
     if (end.linkEntries) {
-      yield* startupTurnEffect;
+      yield* turn;
       linked = yield* store.linkPlaylistEntries;
     }
     if (completed === undefined || completed.cancelled) {
@@ -470,11 +477,11 @@ const scanFolders = (roots: readonly string[]) =>
               }
               return paths;
             })(),
-            startupTurnEffect,
+            turn,
           );
-    const refiled = yield* finishScanIndex(store, missingPaths, startupTurnEffect);
-    yield* forgetSkippedFiles(store, skippedGone, startupTurnEffect);
-    yield* startupTurnEffect;
+    const refiled = yield* finishScanIndex(store, missingPaths, turn);
+    yield* forgetSkippedFiles(store, skippedGone, turn);
+    yield* turn;
     yield* store.markScanned(roots, startedAt);
     // Songs whose files are gone left the Library: every screen drops them now, hidden ones too.
     // A folder's first scan that found nothing has Music folders show it scanned ("0 songs").
@@ -492,6 +499,7 @@ const scanFolders = (roots: readonly string[]) =>
     scanState.set({ status: "done", filesFound: completed.filesFound });
     publishScanFinished();
     if (saved > 0) filesAdded();
+    const ms = performance.now() - scanStart;
     appLog(
       "info",
       "WaveScan",
@@ -499,11 +507,12 @@ const scanFolders = (roots: readonly string[]) =>
         kind,
         found: completed.filesFound,
         saved,
-        ms: performance.now() - scanStart,
+        ms,
         slice: scanSaveSlice(),
         ...timings,
       }),
     );
+    appLog("info", "WaveScan", scanWaitsLogLine({ ...timings, ...meter.waits(), ms }));
   }).pipe(namedWork("scan"));
 
 /** Scans every scan root: in full the first time, incrementally afterwards. */

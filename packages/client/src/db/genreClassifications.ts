@@ -635,6 +635,8 @@ export interface PendingGenreCopy extends GenrePassCandidate {
   readonly recording: GenreRecording;
   /** Its year; null when unknown. */
   readonly year: number | null;
+  /** As `GenreCopy.fromLibrary`. */
+  readonly fromLibrary?: boolean;
 }
 
 /** A Library song as the genre reads select it. */
@@ -656,6 +658,7 @@ const trackCopyOf = (row: GenreTrackRow) => ({
     durationMs: row.durationMs,
   },
   year: row.year,
+  fromLibrary: true,
 });
 
 /** Which Library songs aren't decided, joined to their counted plays. */
