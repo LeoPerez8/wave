@@ -108,9 +108,7 @@ import { PlayingFrom } from "./PlayingFrom";
 import { PartyPill } from "@/party/PartyPill";
 import { PartyCoverScreen } from "@/party/party";
 import { QueueHeader, UpNextList } from "./QueueView";
-import { usePlayingVideoId } from "./relatedSongs";
-import { RelatedPanel } from "./RelatedPanel";
-import { RelatedView } from "./RelatedView";
+import { RelatedScreen } from "./RelatedScreen";
 import {
   QueueEdgeMark,
   RelatedRiseArea,
@@ -393,7 +391,6 @@ export function NowPlayingSheet() {
     () => ({ enabled: riseEnabled, panel, relatedRiseBegan, relatedRiseEnded }),
     [riseEnabled, panel, relatedRiseBegan, relatedRiseEnded],
   );
-  const { videoId, findAgain } = usePlayingVideoId(relatedShowing ? trackId : null, ytSong);
   // A settled sheet prepares the Queue behind the native surface.
   // A cold Queue mounts only after a committed request.
   const queueMounted = warm.queue || (shown && (screen === "queue" || page === "queue" || turning));
@@ -833,24 +830,15 @@ export function NowPlayingSheet() {
                   </PagesTurned>
                 </View>
               </View>
-              {item !== null && related.panel && (
-                <ArrivingPart
-                  when="screen"
-                  pointerEvents="box-none"
-                  style={StyleSheet.absoluteFill}
-                >
-                  <RelatedPanel pages={pages} ground={ground}>
-                    {related.contents && (
-                      <RelatedView
-                        item={item}
-                        // Until the drag, the loading look: nothing is read from YouTube Music.
-                        videoId={relatedShowing ? videoId : undefined}
-                        findAgain={findAgain}
-                        pages={pages}
-                      />
-                    )}
-                  </RelatedPanel>
-                </ArrivingPart>
+              {item !== null && ytMusic && (
+                <RelatedScreen
+                  item={item}
+                  trackId={trackId}
+                  ytSong={ytSong}
+                  mount={related}
+                  pages={pages}
+                  ground={ground}
+                />
               )}
               <MiniCopies />
             </View>

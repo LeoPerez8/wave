@@ -21,11 +21,17 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   type ReactElement,
   type ReactNode,
 } from "react";
-import { useWindowDimensions, View, type LayoutChangeEvent } from "react-native";
+import {
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+  type ScrollViewInstance,
+} from "react-native";
 
 import Animated, {
   LayoutAnimationConfig,
@@ -73,6 +79,7 @@ import { RelatedDragArea } from "./RelatedPanel";
 import { useRelatedSongs } from "./relatedSongs";
 import type { ScreenPages } from "./ScreenPages";
 import { closeNowPlayingForLink, failNowPlayingLink } from "./sheet";
+import { useBackToStart } from "./useBackToStart";
 
 const NO_SONGS: readonly NativeYtSong[] = [];
 const NO_ARTISTS: readonly YtArtistCandidate[] = [];
@@ -123,6 +130,9 @@ const FILLS = { flex: 1 } as const;
  * Offline or on a failure it says "Couldn't load the related songs" with Try Again. Each song's
  * answer is kept for the session.
  *
+ * Not [inUse], it waits out of sight with its loading look or the songs it keeps
+ * (`RelatedScreen`): back at their start, and following the Library no more.
+ *
  * The songs sit in a carousel of full pages (`RelatedCarousel`), sized by Core's `relatedPages`
  * from the rows that fit after both section headings and the similar artists (`relatedRowsThatFit`),
  * so the artists row under them (left out with none) shows without scrolling. When even 4 rows
@@ -133,15 +143,20 @@ export function RelatedView({
   videoId,
   findAgain,
   pages,
+  inUse,
 }: {
   item: NonNullable<PlaybackState["item"]>;
   videoId: string | null | undefined;
   findAgain: () => void;
   pages: ScreenPages;
+  inUse: boolean;
 }) {
   const { strings } = useLocalisation();
   const { shown, retry } = useRelatedSongs(videoId, findAgain);
-  const find = useLibraryFinder(shown.status === "loaded");
+  // Out of use the songs stay as they were; the next open finds the Library's again.
+  const current = useLibraryFinder(inUse && shown.status === "loaded");
+  const [find, setFind] = useState(() => current);
+  if (inUse && find !== current) setFind(() => current);
   const answered = shown.status === "loaded" ? shown.answer.songs : NO_SONGS;
   // The playing song in any version (another album's, a live one) isn't related to itself.
   const read = useMemo(
@@ -198,6 +213,8 @@ export function RelatedView({
     place: "nowPlaying",
   });
   const { selecting, end } = listSelection;
+  const scroll = useRef<ScrollViewInstance>(null);
+  useBackToStart(scroll, inUse);
   useDragSelectPreview({
     rows: paged,
     keyOf,
@@ -275,10 +292,11 @@ export function RelatedView({
             >
               {strings.playbackText.couldntLoadTheRelatedSongs}
             </Text>
-            {headings.artists && <RelatedArtists artists={artists} />}
+            {headings.artists && <RelatedArtists artists={artists} inUse={inUse} />}
           </View>
         ) : (
           <HeldScrollView
+            ref={scroll}
             className="flex-1"
             // To the screen's sides, so the next page and the artists run off the edge.
             style={{ marginHorizontal: -grid.margin }}
@@ -306,6 +324,7 @@ export function RelatedView({
                     // A new answer, or a new page size, starts on the first page.
                     key={`${keyOf(paged[0]!)}:${pageSize}`}
                     pageSize={pageSize}
+                    inUse={inUse}
                     screenWidth={space?.width ?? 0}
                     heading={strings.playbackText.songs}
                     compact
@@ -329,7 +348,7 @@ export function RelatedView({
                   entering={moving ? enterContent : undefined}
                   exiting={moving ? leaveContent : undefined}
                 >
-                  <RelatedArtists artists={artists} />
+                  <RelatedArtists artists={artists} inUse={inUse} />
                 </Animated.View>
               )}
             </LayoutAnimationConfig>
@@ -436,7 +455,15 @@ const openRelatedArtist = (artist: YtArtistCandidate): void => {
  * widens with the font, so a name stays whole. A tap opens their page;
  * TalkBack reads each as a button with the artist's name.
  */
-function RelatedArtists({ artists }: { artists: readonly YtArtistCandidate[] }) {
+function RelatedArtists({
+  artists,
+  inUse,
+}: {
+  artists: readonly YtArtistCandidate[];
+  inUse: boolean;
+}) {
+  const scroll = useRef<ScrollViewInstance>(null);
+  useBackToStart(scroll, inUse);
   const { strings } = useLocalisation();
   const { fontScale } = useWindowDimensions();
   const cell = Math.round(ARTIST_CELL * Math.max(1, fontScale));
@@ -448,7 +475,7 @@ function RelatedArtists({ artists }: { artists: readonly YtArtistCandidate[] }) 
     <>
       <RelatedHeading label={strings.playbackText.artists} />
       <View style={{ paddingTop: CELL / 2, marginLeft: first }}>
-        <CoverRow gap={CELL / 2}>
+        <CoverRow gap={CELL / 2} scroll={scroll}>
           {artists.map((artist) => (
             <CardTile
               key={artist.browseId}

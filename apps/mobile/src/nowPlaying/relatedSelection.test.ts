@@ -138,6 +138,7 @@ const mount = async (): Promise<ReactTestRenderer> => {
         videoId: "playing",
         findAgain: () => {},
         pages: PAGES,
+        inUse: true,
       }),
     );
   });
@@ -224,6 +225,7 @@ test("Related's rows can be selected in Now Playing, with Select All, and act on
           videoId: "playing",
           findAgain: () => {},
           pages: { send: () => {}, screen: "player" } as never,
+          inUse: false,
         }),
       ),
     );
@@ -246,6 +248,7 @@ test("Related fills the skeletons inside the same scroll and keeps the new page 
             videoId: "playing",
             findAgain: () => {},
             pages: PAGES,
+            inUse: true,
           }),
         ),
       );

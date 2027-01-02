@@ -1,6 +1,13 @@
 import { AnimatedLegendList } from "@legendapp/list/reanimated";
-import { Children, createElement, isValidElement, type ReactElement, type ReactNode } from "react";
-import { useWindowDimensions } from "react-native";
+import {
+  Children,
+  createElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { useWindowDimensions, type ScrollViewInstance } from "react-native";
 
 import { StagedSections } from "@/components/StagedSections";
 import { useLegendRowRef } from "@/lib/legendListRef";
@@ -56,6 +63,7 @@ export function CoverRow({
   recycled = false,
   tile = COVER_ROW_TILE,
   gap = grid.gutter,
+  scroll,
 }: {
   children: ReactNode;
   staged?: boolean;
@@ -63,6 +71,8 @@ export function CoverRow({
   tile?: number;
   /** Space between tiles: a gutter unless given (the compact shelf's). */
   gap?: number;
+  /** The row's own scroll view, for a screen that puts it back at its start; not [recycled]'s. */
+  scroll?: RefObject<ScrollViewInstance | null>;
 }) {
   const { width } = useWindowDimensions();
   const list = useLegendRowRef();
@@ -90,6 +100,7 @@ export function CoverRow({
   }
   return (
     <HeldScrollView
+      ref={scroll}
       horizontal
       showsHorizontalScrollIndicator={false}
       style={style}

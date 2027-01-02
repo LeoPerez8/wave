@@ -19,6 +19,8 @@ import { useLocalisation } from "@/localisation/localisation";
 import { RowInsetContext } from "@/songs/rowInset";
 import { useSongRows, type SongRowsOptions } from "@/songs/useSongRows";
 
+import { useBackToStart } from "./useBackToStart";
+
 const REST = { tone: "foreground", opacity: 0.4 } as const;
 /** The dots' height for TalkBack's focus: the least a heading's line takes, with or without them. */
 const DOTS_HEIGHT = CELL * 3;
@@ -38,17 +40,20 @@ const ADJUST = [{ name: "increment" }, { name: "decrement" }] as const;
  *
  * TalkBack walks the songs in order, the pages turning under its focus; the
  * dots read "Page 2 of 3", say so again as the page turns, and turn it
- * themselves with the volume keys or a swipe up or down.
+ * themselves with the volume keys or a swipe up or down. Not [inUse], it goes back to the first
+ * page.
  */
 export function RelatedCarousel<T>({
   pageSize,
   screenWidth,
   heading,
+  inUse,
   ...options
 }: Omit<SongRowsOptions<T>, "onSongSwipe" | "onSongRemove"> & {
   pageSize: number;
   screenWidth: number;
   heading: string;
+  inUse: boolean;
 }) {
   const { strings } = useLocalisation();
   const still = useReducedMotion();
@@ -69,7 +74,9 @@ export function RelatedCarousel<T>({
   // Each page's own rest: an interval is rounded down to a pixel, and would drift page by page.
   const rests = useMemo(() => places.map((place) => place.offset), [places]);
   const [page, setPage] = useState(0);
+  if (!inUse && page !== 0) setPage(0);
   const scroll = useRef<ScrollViewInstance>(null);
+  useBackToStart(scroll, inUse);
   const scrolled = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) =>
       setPage(relatedPageAt(places, event.nativeEvent.contentOffset.x)),
