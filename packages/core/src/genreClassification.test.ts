@@ -282,4 +282,15 @@ describe("genreHostAfter", () => {
     assert.ok(!genreHostOpen(state, 100));
     assert.ok(genreHostOpen(state, 100 + GENRE_HOST_PAUSE_MS));
   });
+
+  test("a reopened host is paused again by one failure, until it answers", () => {
+    const at = 100 + GENRE_HOST_PAUSE_MS;
+    let state = { failures: 0, pausedUntil: at } as ReturnType<typeof genreHostAfter>;
+    state = genreHostAfter(state, false, at);
+    assert.ok(!genreHostOpen(state, at));
+    assert.ok(genreHostOpen(state, at + GENRE_HOST_PAUSE_MS));
+    state = genreHostAfter(state, true, at + GENRE_HOST_PAUSE_MS);
+    assert.deepEqual(state, GENRE_HOST_READY);
+    assert.ok(genreHostOpen(genreHostAfter(state, false, 0), 0));
+  });
 });

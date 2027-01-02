@@ -493,6 +493,26 @@ const confirmedOf = (
     ? stored.genres
     : [];
 
+/** Whether [stored] already says what [row] does, whenever each was decided. */
+const sameClassification = (
+  stored: StoredGenreClassification | null,
+  { decidedAt: _, ...row }: StoredGenreClassification,
+): boolean => {
+  if (stored === null) return false;
+  const text = (values: Omit<StoredGenreClassification, "decidedAt">) =>
+    JSON.stringify([
+      values.rules,
+      values.outcome,
+      values.reason,
+      values.genres,
+      values.style,
+      values.evidence,
+      values.shown,
+      values.artist,
+    ]);
+  return text(stored) === text(row);
+};
+
 /**
  * Keeps [decision] as [recording]'s classification at [version], made at [now], and links
  * [copies] to it. Its confirmed genres (`shownGenresOf`) are written to each Library copy without
@@ -500,6 +520,7 @@ const confirmedOf = (
  * confirms them, they are taken off again. A file tag and the listener's choice are never touched.
  * [beside], the genre those copies have beside their own, is kept per song, and [artist], their lead
  * artist (Core's `genreArtistKey`), with both.
+ * A row that would only change its time isn't written.
  * Gives every copy of the recording when what the Library and the mixes read of it changed (a
  * written genre, a stream's confirmed genres or a hint), else the Library copies whose genre beside
  * their own changed.
@@ -517,10 +538,11 @@ export const keepGenreClassification = (
   db.transaction((tx) => {
     const before = genreClassification(tx, recording);
     for (const copy of copies)
-      tx.insert(genreCopies)
-        .values({ copy, recording })
-        .onConflictDoUpdate({ target: genreCopies.copy, set: { recording } })
-        .run();
+      if (recordingOfCopy(tx, copy) !== recording)
+        tx.insert(genreCopies)
+          .values({ copy, recording })
+          .onConflictDoUpdate({ target: genreCopies.copy, set: { recording } })
+          .run();
     const linked = copiesOfRecording(tx, recording);
     const shown = shownGenresOf(decision);
     let kept: string[] | null = null;
@@ -561,10 +583,11 @@ export const keepGenreClassification = (
       decidedAt: now,
       artist,
     };
-    tx.insert(genreClassifications)
-      .values(row)
-      .onConflictDoUpdate({ target: genreClassifications.recording, set: row })
-      .run();
+    if (!sameClassification(before, row))
+      tx.insert(genreClassifications)
+        .values(row)
+        .onConflictDoUpdate({ target: genreClassifications.recording, set: row })
+        .run();
     const changed =
       written ||
       !sameGenres(hintsOf(before), hintsOf(row)) ||
@@ -648,25 +671,70 @@ const pendingTracksSql = (version: string): SQL => sql`tracks t
 const PENDING_TRACK_ORDER = sql`ORDER BY coalesce(p.counted_plays, 0) DESC,
   coalesce(p.last_counted_at, -1) DESC, t.id`;
 
-/** A Library song the background pass may classify, its recording read apart. */
-export interface PendingGenreTrack extends GenrePassCandidate {
+/** A Library song the background pass may classify. */
+export interface PendingGenreTrack extends PendingGenreCopy {
   readonly trackId: number;
+  /** Its own genres are the ones its last decision was made with. */
+  readonly sameOwn: boolean;
 }
+
+/** Library songs by id, both ends included; null for no end. */
+export interface GenreTrackRange {
+  readonly from: number;
+  readonly to: number | null;
+}
+
+/** The next [count] Library songs from the id [from], as a range to read at once. */
+export const genreTrackRange = (
+  db: LibraryDatabase,
+  from: number,
+  count: number,
+): GenreTrackRange => ({
+  from,
+  to:
+    db.get<{ id: number }>(
+      sql`SELECT id FROM tracks WHERE id >= ${from} ORDER BY id LIMIT 1 OFFSET ${count - 1}`,
+    )?.id ?? null,
+});
 
 /**
  * Library songs with a file that aren't decided at [version], or whose own genres aren't the ones
  * they were decided with (a new tag, or a reread file that took the written genres off): the
  * background pass's Library work with their own genres, most counted plays first, then the most
- * recently played (Core's `genrePassOrder` orders it). Read once for a whole round.
+ * recently played (Core's `genrePassOrder` orders it). Only those [where] says, when given: a
+ * range of ids, or the ids themselves.
  */
-export const pendingGenreTracks = (db: LibraryDatabase, version: string): PendingGenreTrack[] =>
-  db
-    .all<GenrePassCandidate & { trackId: number; genre: string | null; genres: string | null }>(
-      sql`SELECT t.id AS "trackId", coalesce(p.counted_plays, 0) AS "countedPlays",
-        p.last_counted_at AS "lastCountedAt", g.name AS genre, t.genres
-      FROM ${pendingTracksSql(version)} ${PENDING_TRACK_ORDER}`,
+export const pendingGenreTracks = (
+  db: LibraryDatabase,
+  version: string,
+  where?: GenreTrackRange | readonly number[],
+): PendingGenreTrack[] => {
+  const only =
+    where === undefined
+      ? sql``
+      : "from" in where
+        ? sql`AND t.id >= ${where.from} ${where.to === null ? sql`` : sql`AND t.id <= ${where.to}`}`
+        : sql`AND t.id IN (SELECT value FROM json_each(${JSON.stringify(where)}))`;
+  return db
+    .all<
+      GenreTrackRow &
+        GenrePassCandidate & { genre: string | null; genres: string | null; sameOwn: number }
+    >(
+      sql`SELECT t.id, t.title, t.artist_credit AS credit, a.title AS album,
+        t.duration_ms AS "durationMs", t.year, coalesce(p.counted_plays, 0) AS "countedPlays",
+        p.last_counted_at AS "lastCountedAt", g.name AS genre, t.genres,
+        (d.track_id IS NOT NULL AND d.own IS coalesce(t.genres, g.name)) AS "sameOwn"
+      FROM ${pendingTracksSql(version)} ${only} ${PENDING_TRACK_ORDER}`,
     )
-    .map(({ genre, genres, ...track }) => ({ ...track, ownGenres: ownGenresOf(genre, genres) }));
+    .map((row) => ({
+      ...trackCopyOf(row),
+      trackId: row.id,
+      countedPlays: row.countedPlays,
+      lastCountedAt: row.lastCountedAt,
+      ownGenres: ownGenresOf(row.genre, row.genres),
+      sameOwn: row.sameOwn === 1,
+    }));
+};
 
 /**
  * The copies to classify of the songs [trackIds], in the pass's order, without those decided or
@@ -735,8 +803,13 @@ export interface PendingGenreStream extends GenrePassCandidate {
 /**
  * Streams with a counted play whose classification isn't current at [version], with their
  * counted plays, in the pass's order (most counted plays first, then the most recently played).
+ * Only [videoIds], when given.
  */
-export const pendingGenreStreams = (db: LibraryDatabase, version: string): PendingGenreStream[] =>
+export const pendingGenreStreams = (
+  db: LibraryDatabase,
+  version: string,
+  videoIds?: readonly string[],
+): PendingGenreStream[] =>
   db.all(
     sql`SELECT e.video_id AS "videoId", count(*) AS "countedPlays",
         max(e.started_at) AS "lastCountedAt"
@@ -745,6 +818,11 @@ export const pendingGenreStreams = (db: LibraryDatabase, version: string): Pendi
       LEFT JOIN genre_classifications g ON g.recording = c.recording
       WHERE e.video_id IS NOT NULL AND e.counted = 1 AND NOT e.removed
         AND (g.rules IS NULL OR g.rules != ${version})
+        ${
+          videoIds === undefined
+            ? sql``
+            : sql`AND e.video_id IN (SELECT value FROM json_each(${JSON.stringify(videoIds)}))`
+        }
       GROUP BY e.video_id
       ORDER BY "countedPlays" DESC, "lastCountedAt" DESC, e.video_id`,
   );

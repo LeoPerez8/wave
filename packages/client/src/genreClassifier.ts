@@ -64,6 +64,7 @@ import {
   type GenreClassificationStep,
   type GenreDecision,
   type GenreHostState,
+  type GenrePassCandidate,
   type GenreRecording,
   type GenreSourceAnswer,
   type GenreSourceVersion,
@@ -84,6 +85,7 @@ import {
   keepGenreClassification,
   keepTaggedTrackDecision,
   genreTrackAt,
+  genreTrackRange,
   knownSongsBy,
   latestPendingGenreStream,
   libraryArtistNames,
@@ -628,7 +630,7 @@ export interface GenreCopy {
 
 /** What the copies of one batch of the pass share. */
 export interface GenreBatch {
-  /** Every artist name in the Library (`libraryArtistNames`), read at most once a batch. */
+  /** Every artist name in the Library (`libraryArtistNames`), read at most once. */
   readonly libraryArtists: () => readonly string[];
   /**
    * The copies whose written genre, confirmed genres, hints or genre beside their own a
@@ -643,14 +645,23 @@ export interface GenreBatch {
   readonly failed: Set<string>;
 }
 
+/** The Library's artist names, read the first time they are asked for. */
+const libraryArtistsOnce = (db: LibraryDatabase): (() => readonly string[]) => {
+  let artists: readonly string[] | null = null;
+  return () => (artists ??= libraryArtistNames(db));
+};
+
 /**
  * A batch that reads the Library's artists from [db] the first time a copy needs them. [failed]
- * goes on from the round's batches before it.
+ * and [libraryArtists] go on from the round's batches before it.
  */
-export const genreBatch = (db: LibraryDatabase, failed = new Set<string>()): GenreBatch => {
-  let artists: readonly string[] | null = null;
+export const genreBatch = (
+  db: LibraryDatabase,
+  failed = new Set<string>(),
+  libraryArtists = libraryArtistsOnce(db),
+): GenreBatch => {
   return {
-    libraryArtists: () => (artists ??= libraryArtistNames(db)),
+    libraryArtists,
     edited: new Set(),
     incomplete: new Set(),
     reopened: new Set(),
@@ -771,6 +782,33 @@ const activeArtists = (db: LibraryDatabase) => {
   return active;
 };
 
+/**
+ * A copy some source didn't answer for, and what would change its decision. Kept for the run only:
+ * after a restart each such copy is decided once more from what is stored.
+ */
+interface WaitingCopy {
+  /** What it was decided from (`copyFacts`) and the rules it was decided with. */
+  readonly facts: string;
+  readonly version: string;
+  /** A source it still needs may be asked now, or the listener chose another genre. */
+  readonly ready: () => boolean;
+}
+
+/** The copies waiting for a source, for every classifier on a Library connection. */
+const waitingCopies = new WeakMap<LibraryDatabase, Map<string, WaitingCopy>>();
+const waitingIn = (db: LibraryDatabase) => {
+  let waiting = waitingCopies.get(db);
+  if (waiting === undefined) {
+    waiting = new Map();
+    waitingCopies.set(db, waiting);
+  }
+  return waiting;
+};
+
+/** What a copy is classified from besides its genres. */
+const copyFacts = ({ recording, year = null }: Omit<GenreCopy, "copy">): string =>
+  JSON.stringify([recording.title, recording.credit, recording.album, recording.durationMs, year]);
+
 const artistOfCopy = (item: GenreCopy) => genreArtistKey(item.recording) ?? item.copy;
 
 const oneAtATimeByArtist = (db: LibraryDatabase, classifier: GenreClassifier): GenreClassifier => {
@@ -802,6 +840,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
   const now = options.now ?? Date.now;
   const turn = options.turn ?? (() => Promise.resolve());
   const versions = sources.map((source) => source.source);
+  const waiting = waitingIn(db);
   const artistSource = versions.find((source) => source.artist === true);
   /** Whether [answer] about [key] is the first to prove its artist's id. */
   const provesArtist = (key: string, artistKey: string, answer: GenreSourceAnswer): boolean => {
@@ -817,6 +856,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
   return oneAtATimeByArtist(db, {
     classify: async ({ copy, recording, year = null }, batch = genreBatch(db)) => {
       await turn();
+      waiting.delete(copy);
       const key = genreRecordingKey(recording) ?? `copy:${copy}`;
       // A copy kept under an older key keeps its answers and the genres a classification wrote.
       moveGenreCopy(db, copy, key);
@@ -849,6 +889,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
         batch.libraryArtists,
       );
       let incomplete = false;
+      const needs: { readonly host: string; readonly name: string }[] = [];
       const tried = new Set<string>();
       let step: GenreClassificationStep;
       let skipped: GenreClassificationStep | undefined;
@@ -886,6 +927,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
           (options.asked !== true && queues.waiting(name))
         ) {
           incomplete = true;
+          if (source !== undefined) needs.push({ host: source.host, name });
           skipped = empty ? current : undefined;
           continue;
         }
@@ -904,9 +946,13 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
           else keepGenreArtistAnswer(db, artist, answer);
           if (learned)
             for (const other of reopenArtistClassifications(db, artistKey, INCOMPLETE))
-              if (other !== copy) batch.reopened.add(other);
+              if (other !== copy) {
+                waiting.delete(other);
+                batch.reopened.add(other);
+              }
         } catch (cause) {
           incomplete = true;
+          needs.push({ host: source.host, name });
           if (!(cause instanceof GenreHostPaused || cause instanceof GenreLookupStopped)) {
             batch.failed.add(name);
             options.failed?.(wanted.source, cause);
@@ -916,7 +962,28 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       }
       if (incomplete && options.beforeRequest && options.enabled?.() === false)
         return step.decision;
-      if (incomplete) batch.incomplete.add(copy);
+      // Deciding and keeping the decision are two steps, each on a turn of its own.
+      await turn();
+      if (
+        trackId !== null &&
+        JSON.stringify(trackGenreTag(db, trackId, key)) !== JSON.stringify(fileTag)
+      ) {
+        // Its tag changed meanwhile: this decision isn't about it, so the song stays pending.
+        batch.incomplete.add(copy);
+        return step.decision;
+      }
+      if (incomplete) {
+        batch.incomplete.add(copy);
+        const chosen = options.listenerGenre?.(copy) ?? null;
+        if (needs.length > 0)
+          waiting.set(copy, {
+            facts: copyFacts({ recording, year }),
+            version: genreClassificationVersion(versions),
+            ready: () =>
+              needs.some(({ host, name }) => queues.open(host) && !queues.waiting(name)) ||
+              (options.listenerGenre?.(copy) ?? null) !== chosen,
+          });
+      }
       if (trackId !== null && fileTag.length > 0) {
         keepTagged(trackId, step, incomplete);
         return step.decision;
@@ -984,6 +1051,11 @@ export interface GenrePass {
 const IDLE_CHECK_MS = 5_000;
 /** Copies whose songs are read at once; the pass reads more once they are classified. */
 const BATCH = 16;
+/** Library songs looked through for pending ones in one step. */
+const READ_TRACKS = 500;
+
+/** A copy the pass is to classify, its song read as its batch comes. */
+type PendingCopy = PendingGenreStream | (Pick<PendingGenreTrack, "trackId"> & GenrePassCandidate);
 
 /** The same recording identity for an unplayed radio song and a counted stream. */
 const radioCopy = (song: YtAlbumSong) => ({
@@ -1018,7 +1090,8 @@ const streamCopy = (
  * resumes after a restart (what is pending is read from the stored classifications), never asks a
  * source again for an answer cached at its version, and works through the backlog only while the
  * app is idle; a counted stream's own recording goes without waiting. A copy that failed waits
- * for the next wake; one that waited on a paused host, for the host to reopen.
+ * for the next wake. One some source didn't answer for waits until that source may be asked again
+ * or the copy changes: a wake leaves it alone (#2892).
  */
 export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   const { db, classifier } = options;
@@ -1031,6 +1104,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         (timer as { unref?: () => void }).unref?.();
       }));
   const version = genreClassificationVersion(options.sources);
+  const waiting = waitingIn(db);
   let stopped = false;
   let woken: (() => void) | null = null;
   let pending = true;
@@ -1041,35 +1115,104 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   /** The copies to classify next, read again once used up or after a wake. */
   let batch: PendingGenreCopy[] = [];
   /** The round's backlog in the pass's order, read once, and how far it was taken; null: to read. */
-  let backlog: readonly (PendingGenreTrack | PendingGenreStream)[] | null = null;
+  let backlog: readonly PendingCopy[] | null = null;
   let taken = 0;
+  /** Counts the rounds: a read that a wake overtook is used once, then made again. */
+  let round = 0;
+  /** The plays each waiting stream had when its song was last read. */
+  const readPlays = new Map<string, string>();
   /** Lookups that failed since the last wake. */
   let failed = new Set<string>();
-  /** Some copies already tried are to be decided again. */
-  let reopened = false;
-  /** Starts a round: everything pending is tried again. */
+  /** The copies decided before something was learned of their artist: read again at the end. */
+  let reopened = new Set<string>();
+  let libraryArtists = libraryArtistsOnce(db);
+  /** Starts a round: what is pending is read again, and tried unless it waits for a source. */
   const startRound = () => {
+    round++;
+    libraryArtists = libraryArtistsOnce(db);
     tried = new Set();
     failed = new Set();
     batch = [];
     backlog = null;
-    reopened = false;
+    reopened = new Set();
   };
-  const copyOf = (next: PendingGenreTrack | PendingGenreStream) =>
+  const copyOf = (next: PendingCopy) =>
     "videoId" in next ? videoGenreCopy(next.videoId) : trackGenreCopy(next.trackId);
 
+  /** Whether [track] still waits for a source, unchanged since. A changed one waits no more. */
+  const stillWaits = (track: PendingGenreTrack): boolean => {
+    const found = waiting.get(track.copy);
+    if (found === undefined) return false;
+    if (track.sameOwn && found.version === version && found.facts === copyFacts(track))
+      return !found.ready();
+    waiting.delete(track.copy);
+    return false;
+  };
+  const playsOf = (stream: PendingGenreStream) => `${stream.countedPlays} ${stream.lastCountedAt}`;
+  /** Whether [stream] still waits for a source and has no play since that may have changed its song. */
+  const streamStillWaits = (stream: PendingGenreStream): boolean => {
+    const copy = videoGenreCopy(stream.videoId);
+    const found = waiting.get(copy);
+    return found?.version === version && !found.ready() && readPlays.get(copy) === playsOf(stream);
+  };
+  /** Whether the source [next] was queued for closed since, as when a reopened host fails again. */
+  const closedSince = (next: PendingCopy): boolean => {
+    if ("videoId" in next) return streamStillWaits(next);
+    const found = waiting.get(copyOf(next));
+    return found?.version === version && !found.ready();
+  };
+  /** [tracks] to classify, without what is read again as their batch comes. */
+  const slim = (tracks: readonly PendingGenreTrack[]): PendingCopy[] =>
+    tracks.flatMap((track) =>
+      stillWaits(track)
+        ? []
+        : [
+            {
+              trackId: track.trackId,
+              countedPlays: track.countedPlays,
+              lastCountedAt: track.lastCountedAt,
+              ownGenres: track.ownGenres ?? [],
+            },
+          ],
+    );
+
+  /** Everything to classify, in the pass's order: the Library is read in steps, a turn each. */
+  const readBacklog = async (): Promise<PendingCopy[]> => {
+    const found: PendingCopy[] = pendingGenreStreams(db, version).filter(
+      (stream) => !streamStillWaits(stream),
+    );
+    for (let from: number | null = 0; from !== null && !stopped;) {
+      await sleep(0);
+      const range = genreTrackRange(db, from, READ_TRACKS);
+      for (const track of slim(pendingGenreTracks(db, version, range))) found.push(track);
+      from = range.to === null ? null : range.to + 1;
+    }
+    return genrePassOrder(found);
+  };
+
+  /** The reopened [copies] still to classify, in the pass's order. */
+  const readCopies = (copies: ReadonlySet<string>): PendingCopy[] => {
+    const { trackIds, videoIds } = genreCopiesApart(copies);
+    return genrePassOrder([
+      ...(videoIds.length === 0 ? [] : pendingGenreStreams(db, version, videoIds)),
+      ...(trackIds.length === 0 ? [] : slim(pendingGenreTracks(db, version, trackIds))),
+    ]);
+  };
+
   /** The backlog's next copies not tried since the last wake. */
-  const nextInBacklog = () => {
+  const nextInBacklog = async () => {
     if (backlog === null) {
-      backlog = genrePassOrder([
-        ...pendingGenreStreams(db, version),
-        ...pendingGenreTracks(db, version),
-      ]);
+      const reading = round;
+      const read = await readBacklog();
+      if (reading !== round) return read.slice(0, BATCH);
+      backlog = read;
       taken = 0;
     }
-    const next: (PendingGenreTrack | PendingGenreStream)[] = [];
-    for (; taken < backlog.length && next.length < BATCH; taken++)
-      if (!tried.has(copyOf(backlog[taken]!))) next.push(backlog[taken]!);
+    const next: PendingCopy[] = [];
+    for (; taken < backlog.length && next.length < BATCH; taken++) {
+      const copy = backlog[taken]!;
+      if (!tried.has(copyOf(copy)) && !closedSince(copy)) next.push(copy);
+    }
     return next;
   };
 
@@ -1079,13 +1222,13 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
    * is ordered once and never read whole; one decided or gone since is stepped over, and a stream
    * without a song waits for the next wake.
    */
-  const pendingCopies = (latest: boolean): PendingGenreCopy[] => {
+  const pendingCopies = async (latest: boolean): Promise<PendingGenreCopy[]> => {
     for (;;) {
-      let next: (PendingGenreTrack | PendingGenreStream)[];
+      let next: PendingCopy[];
       if (latest) {
         const stream = latestPendingGenreStream(db, version);
         next = stream === null || tried.has(copyOf(stream)) ? [] : [stream];
-      } else next = nextInBacklog();
+      } else next = await nextInBacklog();
       if (next.length === 0) return [];
       const videoIds = next.flatMap((copy) => ("videoId" in copy ? [copy.videoId] : []));
       const trackIds = next.flatMap((copy) => ("trackId" in copy ? [copy.trackId] : []));
@@ -1101,6 +1244,11 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         const found =
           "videoId" in copy ? streamCopy(copy, songs) : (tracks.get(copyOf(copy)) ?? null);
         if (found === null) tried.add(copyOf(copy));
+        else if ("videoId" in copy) {
+          readPlays.set(found.copy, playsOf(copy));
+          const before = waiting.get(found.copy);
+          if (before !== undefined && before.facts !== copyFacts(found)) waiting.delete(found.copy);
+        }
         return found === null ? [] : [found];
       });
       if (copies.length > 0) return copies;
@@ -1112,7 +1260,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
       woken = resolve;
     });
 
-  let work = genreBatch(db, failed);
+  let work = genreBatch(db, failed, libraryArtists);
   /** Tells what the finished batch changed, and starts the next one. */
   const flush = () => {
     if (work.edited.size > 0) {
@@ -1123,7 +1271,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         options.failed?.(cause);
       }
     }
-    work = genreBatch(db, failed);
+    work = genreBatch(db, failed, libraryArtists);
   };
   /** Waits for a wake or, while a host is paused, for it to reopen; then looks again. */
   const rest = async () => {
@@ -1159,23 +1307,35 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
       try {
         if (batch.length === 0 || !idle) {
           flush();
-          batch = pendingCopies(!idle);
+          const reading = round;
+          batch = await pendingCopies(!idle);
+          if (stopped || !options.enabled()) continue;
+          // A wake came during the read and there is nothing from before it: read again.
+          if (batch.length === 0 && reading !== round) continue;
         }
         const next = batch.shift();
         if (next === undefined) {
           played = false;
           // Songs decided before something was learned of their artist: read again at the end.
-          if (idle && reopened) {
-            reopened = false;
-            backlog = null;
+          if (idle && reopened.size > 0) {
+            backlog = readCopies(reopened);
+            taken = 0;
+            reopened = new Set();
           } else if (idle) pending = false;
           continue;
         }
         tried.add(next.copy);
+        const before = waiting.get(next.copy);
+        if (before?.version === version && !before.ready()) {
+          await sleep(0);
+          continue;
+        }
         // A copy that fails waits for the next wake (`tried`); the ones after it go on.
         await classifier.classify(next, work).catch((cause) => options.failed?.(cause));
-        for (const copy of work.reopened) tried.delete(copy);
-        reopened ||= work.reopened.size > 0;
+        for (const copy of work.reopened) {
+          tried.delete(copy);
+          reopened.add(copy);
+        }
         work.reopened.clear();
         // A decision from cached answers asks nothing: the next one waits a turn anyway.
         await sleep(0);
