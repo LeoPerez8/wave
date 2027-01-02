@@ -437,3 +437,33 @@ test("a scan that starts midway through a song stops it there, and its end finis
   void pass.stop();
   await turns.giveUntil(() => turns.waiting() === 0);
 });
+
+test("a stopped pass asks for no turn when a failed lookup's wait would have ended", async (t) => {
+  await lastFmFills();
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1_000_000 });
+  const db = await openTestDatabase();
+  addTrack(db, { title: "Downloaded Song", artist: "Aurora Lane", durationMs: 200_000 });
+  const step = async () => {
+    t.mock.timers.tick(10);
+    await new Promise((resolve) => setImmediate(resolve));
+  };
+  const turns = heldTurns(step);
+  let failures = 0;
+  const started = startPhoneGenres({
+    db,
+    enabled: () => true,
+    idle: () => true,
+    turn: turns.turn,
+    appleGapMs: 0,
+    fetch: (() => Promise.reject(new Error("offline"))) as typeof globalThis.fetch,
+    failed: () => failures++,
+  });
+  await turns.giveUntil(() => failures > 0);
+  const pass = await started;
+  const settled = Date.now() + 2_000;
+  await turns.giveUntil(() => Date.now() > settled && turns.waiting() === 0);
+  await pass.stop();
+  t.mock.timers.tick(24 * 60 * 60_000);
+  for (let at = 0; at < 20; at++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(turns.waiting(), 0);
+});

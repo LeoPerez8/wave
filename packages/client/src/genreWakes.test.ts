@@ -112,11 +112,13 @@ const launch = (w: World, db: TestDatabase, deezer: GenreSourceVersion = DEEZER_
     idle: () => idle,
     reopensAt: queues.reopensAt,
     now: () => w.now,
-    sleep: (ms) =>
+    sleep: (ms, signal?: AbortSignal) =>
       ms === 0
         ? turn()
         : new Promise((wake) => {
-            resting.add({ until: w.now + ms, wake });
+            const timer = { until: w.now + ms, wake };
+            resting.add(timer);
+            signal?.addEventListener("abort", () => resting.delete(timer));
           }),
     failed: (cause) => failed.push(cause),
   });
@@ -607,6 +609,27 @@ test("Fix Songs never takes the genre of the title a song had before its lookup"
   );
 });
 
+test("Fix Songs never gives a deleted song's genre to the one that took its path", async () => {
+  const remove = (db: TestDatabase, id: number) => {
+    const { path } = db.get<{ path: string }>(sql`SELECT path FROM tracks WHERE id = ${id}`)!;
+    db.run(sql`DELETE FROM tracks WHERE id = ${id}`);
+    return path;
+  };
+  assert.deepEqual(
+    await fixWhile((db, id, lookup) => {
+      if (lookup > 1) return;
+      // Added first, so its id is another one.
+      const other = addTrack(db, { title: "After", artist: "Band" });
+      db.run(sql`UPDATE tracks SET path = ${remove(db, id)} WHERE id = ${other}`);
+    }),
+    { found: { ok: true, value: "Synthpop" }, asked: ["Before", "After"] },
+  );
+  assert.deepEqual(await fixWhile(remove), {
+    found: { ok: true, value: null },
+    asked: ["Before"],
+  });
+});
+
 test("Fix Songs writes nothing over a tag the song got during its lookup", async () => {
   const { found } = await fixWhile((db, id) => retag(db, id, "Jazz"));
   assert.deepEqual(found, { ok: true, value: null });
@@ -682,9 +705,37 @@ test("wakes during that rest leave one timer, and a stopped pass does nothing wh
   }
   assert.equal(run.timers(), 1);
   await run.pass.stop();
+  assert.equal(run.timers(), 0, "stopping ends the timer too");
   await run.pass_ms(COOLDOWN);
   assert.deepEqual(run.did(), { classified: [], asked: [] });
-  assert.equal(run.timers(), 0);
+});
+
+test("an earlier time to wake replaces the timer under way", async () => {
+  const { db, run } = await coolingRun();
+  // Three failures in a row pause each host, which reopens before the first song's wait ends.
+  addTrack(db, { title: "More", artist: "Other" });
+  addTrack(db, { title: "Again", artist: "Another" });
+  run.pass.wake();
+  await run.settle();
+  assert.ok(run.queues.reopensAt() !== null);
+  assert.equal(run.timers(), 1);
+  await run.pass.stop();
+});
+
+test("a song deleted during its lookup leaves nothing decided, and isn't looked at again", async () => {
+  const w = world();
+  w.up = { [DEEZER]: true, [APPLE]: true };
+  const db = await openTestDatabase();
+  const [id] = addSongs(db, 1);
+  const run = launch(w, db);
+  run.onTurn(() => {
+    if (w.asked.length > 0) db.run(sql`DELETE FROM tracks WHERE id = ${id!}`);
+  });
+  await run.settle();
+  assert.equal(run.did().classified.length, 1);
+  assert.deepEqual(outcome(db), { tracks: [], decisions: [] });
+  assert.deepEqual(db.all(sql`SELECT recording FROM genre_classifications`), []);
+  await run.pass.stop();
 });
 
 test("a wait that ends while the app is in use is kept until it is idle", async () => {

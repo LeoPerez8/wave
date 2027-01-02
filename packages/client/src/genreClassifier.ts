@@ -113,7 +113,7 @@ class GenreClassificationPaused extends Error {}
 
 /**
  * The Library song changed while it was being decided: there is no decision about what it says now,
- * and nothing was kept. The batch has it to be decided again (`reopened`).
+ * and none was kept. The batch has it to be decided again (`reopened`), unless it was deleted.
  */
 class GenreSongChanged extends Error {}
 
@@ -899,11 +899,15 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       const unchanged = (tag?: readonly string[]) => {
         if (trackId === null) return;
         const current = genreTrack(db, trackId);
+        if (current === null) {
+          // Deleted: another song may have its path by now, and the batch has nothing to decide.
+          if (fromLibrary) throw new GenreSongChanged();
+          return;
+        }
         if (
-          current === null ||
-          ((!fromLibrary || copyFacts(current) === copyFacts({ recording, year })) &&
-            (tag === undefined ||
-              JSON.stringify(trackGenreTag(db, trackId, key)) === JSON.stringify(tag)))
+          (!fromLibrary || copyFacts(current) === copyFacts({ recording, year })) &&
+          (tag === undefined ||
+            JSON.stringify(trackGenreTag(db, trackId, key)) === JSON.stringify(tag))
         )
           return;
         batch.reopened.add(copy);
@@ -911,8 +915,8 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       };
       const key = genreRecordingKey(recording) ?? `copy:${copy}`;
       // It was read before its turn came.
-      if (fromLibrary) unchanged();
       waiting.delete(copy);
+      if (fromLibrary) unchanged();
       // A copy kept under an older key keeps its answers and the genres a classification wrote.
       moveGenreCopy(db, copy, key);
       const fileTag = trackId === null ? [] : trackGenreTag(db, trackId, key);
@@ -1077,7 +1081,8 @@ export interface GenrePassOptions {
   /** When a paused host may be asked again (`GenreHostQueues.reopensAt`): the pass wakes then. */
   readonly reopensAt?: () => number | null;
   readonly now?: () => number;
-  readonly sleep?: (ms: number) => Promise<void>;
+  /** Waits; a wait whose [signal] aborts is no longer needed, and may never end. */
+  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** How long the pass waits before it looks again whether the app is idle. */
   readonly idleCheckMs?: number;
   /**
@@ -1098,6 +1103,14 @@ export interface GenrePass {
   /** Stops after the lookup under way. */
   readonly stop: () => Promise<void>;
 }
+
+/** Waits [ms]; once [signal] aborts, the timer is gone and the wait never ends. */
+export const genreTimer = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    (timer as { unref?: () => void }).unref?.();
+    signal?.addEventListener("abort", () => clearTimeout(timer), { once: true });
+  });
 
 const IDLE_CHECK_MS = 5_000;
 /** Copies whose songs are read at once; the pass reads more once they are classified. */
@@ -1147,13 +1160,7 @@ const streamCopy = (
 export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   const { db, classifier } = options;
   const now = options.now ?? Date.now;
-  const sleep =
-    options.sleep ??
-    ((ms: number) =>
-      new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, ms);
-        (timer as { unref?: () => void }).unref?.();
-      }));
+  const sleep = options.sleep ?? genreTimer;
   const version = genreClassificationVersion(options.sources);
   const waiting = waitingIn(db);
   let stopped = false;
@@ -1341,13 +1348,23 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
   /** When a lookup's own wait last started a round: many that end one by one share the next. */
   let retriedAt = -Infinity;
   /** The timer under way: wakes that leave its time as it was keep it. */
-  let alarm: { readonly at: number; readonly rings: Promise<void> } | null = null;
+  let alarm: {
+    readonly at: number;
+    readonly rings: Promise<void>;
+    readonly timer: AbortController;
+  } | null = null;
+  const cancelAlarm = () => {
+    alarm?.timer.abort();
+    alarm = null;
+  };
   const alarmAt = (at: number): Promise<void> => {
     if (alarm?.at === at) return alarm.rings;
-    const rings = sleep(Math.max(0, at - now())).then(() => {
+    cancelAlarm();
+    const timer = new AbortController();
+    const rings = sleep(Math.max(0, at - now()), timer.signal).then(() => {
       if (alarm?.rings === rings) alarm = null;
     });
-    alarm = { at, rings };
+    alarm = { at, rings, timer };
     return rings;
   };
   /**
@@ -1359,7 +1376,10 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
     // It may have passed already: a source opened after this round left some songs out for it.
     const retry = Math.max(retryAt, retriedAt + genreLookupRetryMs(1));
     const at = Math.min(reopensAt, retry);
-    if (at === Infinity) return waitForWake();
+    if (at === Infinity) {
+      cancelAlarm();
+      return waitForWake();
+    }
     if (at > now()) {
       await Promise.race([alarmAt(at), waitForWake()]);
       // Woken, stopped, or rung early by a clock that moved: looked at again.
@@ -1455,6 +1475,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
     },
     stop: async () => {
       stopped = true;
+      cancelAlarm();
       const resolve = woken;
       woken = null;
       resolve?.();
@@ -1476,7 +1497,8 @@ export interface DeviceGenresOptions {
   readonly gapMs?: Readonly<Record<string, number>>;
   /** Waits before each database step (the phone's free turn; `GenreClassifierOptions.turn`). */
   readonly turn?: () => Promise<void>;
-  readonly sleep?: (ms: number) => Promise<void>;
+  /** As `GenrePassOptions.sleep`. */
+  readonly sleep?: GenrePassOptions["sleep"];
   readonly edited?: (edited: GenresEdited) => void;
   /** Hears a lookup that failed ([source] named) or a round that stopped (null). */
   readonly failed?: (source: string | null, cause: unknown) => void;
