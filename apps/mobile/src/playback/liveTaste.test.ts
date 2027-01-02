@@ -38,11 +38,16 @@ const NO_HISTORY: TasteHistory = { plays: [], favorites: [], downloads: [] };
  */
 const liveTaste = (history: () => TasteHistory = () => NO_HISTORY) => {
   let hold: Promise<void> = Promise.resolve();
-  const live = makeLiveTaste({
-    derive: Effect.suspend(() => {
-      const profile = tasteProfile(history(), songOf, NOW);
+  const derive = (snapshotTaken: (history: TasteHistory) => void) =>
+    Effect.suspend(() => {
+      const read = history();
+      snapshotTaken(read);
+      const profile = tasteProfile(read, songOf, NOW);
       return Effect.promise(() => hold).pipe(Effect.as(profile));
-    }),
+    });
+  const live = makeLiveTaste({
+    derive: derive(() => {}),
+    deriveWithSnapshot: derive,
     songsOf: (trackIds) => Effect.succeed(trackIds.map(songOf)),
   });
   return {
@@ -180,6 +185,31 @@ describe("The live taste profile", () => {
     const streamed = ytTrackId("abc");
     await runTestPromise(live.marked("favorite", [streamed], NOW));
     await runTestPromise(live.marked("download", [streamed], NOW));
+    assert.equal(await songScore(live, streamed), 5);
+  });
+
+  test("a streamed favorite on record counts once after the profile is derived again", async () => {
+    const streamed = ytTrackId("starred-stream");
+    let history: TasteHistory = NO_HISTORY;
+    const { live } = liveTaste(() => history);
+    await runTestPromise(live.profile);
+    await runTestPromise(live.marked("favorite", [streamed], NOW));
+    history = { ...NO_HISTORY, favorites: [{ trackId: streamed, starredAt: NOW }] };
+    live.invalidate();
+    const score = await songScore(live, streamed);
+    assert.equal(score, 3);
+    assert.equal(score, await songScore(liveTaste(() => history).live, streamed));
+  });
+
+  test("a streamed download with no record still counts after the profile is derived again", async () => {
+    const streamed = ytTrackId("downloaded-stream");
+    let history: TasteHistory = NO_HISTORY;
+    const { live } = liveTaste(() => history);
+    await runTestPromise(live.profile);
+    await runTestPromise(live.marked("favorite", [streamed], NOW));
+    await runTestPromise(live.marked("download", [streamed], NOW));
+    history = { ...NO_HISTORY, favorites: [{ trackId: streamed, starredAt: NOW }] };
+    live.invalidate();
     assert.equal(await songScore(live, streamed), 5);
   });
 });

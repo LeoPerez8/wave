@@ -46,8 +46,9 @@ const learned = (profile: TasteProfile, signals: readonly TasteSignal[]): TasteP
   tasteLearnedBatch(profile, signals);
 
 /**
- * Whether [signal] is never on record: a streamed song's star or download.
- * Its plays are, as a Library song's.
+ * Whether [signal] is a streamed song's star or download that the live profile
+ * keeps to replay. A streamed star also enters the history favorites once its
+ * write lands; a streamed download has no record.
  */
 const offRecord = ({
   kind,
@@ -61,8 +62,8 @@ const offRecord = ({
 /**
  * The signals of [held] that [history] doesn't have yet. A play is on record
  * by its song and start, a streamed song's too; a star once its write landed
- * (it's announced before), as a dislike, a streamed song's too; a streamed
- * song's star or download is never on record.
+ * (it's announced before), a streamed song's included, as a dislike, a
+ * streamed song's too; a streamed download has no record.
  */
 function* historyMembership(
   history: TasteHistory | null,
@@ -89,14 +90,13 @@ function* historyMembership(
     yield;
   }
   return ({ kind, song, at }) =>
-    !offRecord({ kind, song }) &&
-    (kind === "favorite"
+    kind === "favorite"
       ? favorites.has(song.trackId)
       : kind === "download"
-        ? downloads.has(song.trackId)
+        ? !offRecord({ kind, song }) && downloads.has(song.trackId)
         : kind === "dislike"
           ? dislikes.has(song.trackId)
-          : plays.has(`${song.trackId}@${at}`));
+          : plays.has(`${song.trackId}@${at}`);
 }
 
 /**
