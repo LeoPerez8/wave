@@ -28,11 +28,12 @@ class FileBeatTest {
   /**
    * The edge measured after the seek lands on [landing], where the decoder drops [dropped]
    * samples. [realOff]: how far the sound is from the time the extractor reports, in samples.
+   * [seekOff]: how far off the times are after the seek, for the extractor itself.
    */
-  private fun tail(track: Track, landing: Long, dropped: Int = 0, realOff: Long = 0, onSkip: () -> Unit = {}): BeatEdge? {
+  private fun tail(track: Track, landing: Long, dropped: Int = 0, realOff: Long = 0, seekOff: Int = 0, onSkip: () -> Unit = {}): BeatEdge? {
     var packet = landing
     val packets = (track.samples + track.packet - 1) / track.packet
-    fun time(at: Long) = us(at * track.packet + track.first)
+    fun time(at: Long) = us(at * track.packet + track.first + seekOff)
     val clock = TrackClock(track.mime, rate, track.durationUs, track.delay, track.padding, us(track.first.toLong()))
     val start = clock.tailStart(time(packet)) {
       onSkip()
@@ -98,6 +99,19 @@ class FileBeatTest {
     val never = { fail("it skipped") }
     for (track in listOf(bare(), download())) for (early in listOf(0L, 20L, 60L)) {
       assertOnTheBeat(tail(track, target(track) - early, 1024, onSkip = never))
+    }
+  }
+
+  @Test fun aSeekThatLeavesThePrimingOutTwiceIsPutBack() {
+    for (priming in listOf(1024, 1600, 3280)) for (told in listOf(0, priming)) for (landing in listOf(1800L, 2040L, 2084L)) {
+      // A packet of priming can't be told in a fragment that starts right at the window.
+      if (priming == 1024 && landing == 2084L) continue
+      val played = packets * 1024 - priming
+      fun track(first: Int) = Track("audio/mp4a-latm", 1024, packets * 1024, delay = told, lead = priming,
+        first = first, durationUs = us(played - 300))
+      // Once is right, and stays as it is.
+      assertOnTheBeat(tail(track(-priming), landing, 1024))
+      assertOnTheBeat(tail(track(-priming), landing, 1024, seekOff = -priming))
     }
   }
 
@@ -211,14 +225,17 @@ class FileBeatTest {
 
   /** What a phone's extractor and decoder gave for 44.1 kHz files (Android 16). */
   @Test fun aPhonesOwnNumbersGiveTheKnownBeat() {
-    fun origin(delay: Int, durationUs: Long, startUs: Long, lastUs: Long, endsUs: Long): Double {
-      val clock = TrackClock("audio/mp4a-latm", 44100, durationUs, delay, 0, -23_219)
+    fun origin(delay: Int, durationUs: Long, startUs: Long, lastUs: Long, endsUs: Long, firstUs: Long = -23_219): Double {
+      val clock = TrackClock("audio/mp4a-latm", 44100, durationUs, delay, 0, firstUs)
+      assertEquals(startUs, clock.tailStart(startUs) { fail("it skipped"); 0 })
       clock.fed(lastUs - 23_220)
       clock.fed(lastUs)
       return clock.tailOriginMs(startUs, (endsUs - startUs) * 441 / 10_000, 44100)!!
     }
-    // Every packet decoded from the landing on: the origin is the landing's own time.
-    assertEquals(150_070.544, origin(0, 181_000_000, 150_070_544, 180_976_689, 180_999_909), .1)
+    // Every packet decoded from the landing on. In a plain file the origin is the landing's own
+    // time. In a fragmented one the phone took the priming out twice, so the sound is later.
+    assertEquals(150_070.544 + 23.219, origin(0, 181_000_000, 150_070_544, 180_976_689, 180_999_909), .1)
+    assertEquals(9_935.215 + 36.281, origin(1600, 41_000_000, 9_935_215, 40_957_097, 40_980_317, -36_281), .1)
     assertEquals(153_483.900, origin(1024, 184_000_000, 153_483_900, 183_979_682, 184_002_902), .1)
   }
 }

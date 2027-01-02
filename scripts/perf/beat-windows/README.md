@@ -13,14 +13,15 @@ extractor setup and decoder shutdown, excluding asset copy and database work. Re
 device profile. This fixture measures decoding in isolation. It cannot establish smooth playback.
 
 `dev.wave.windows/.PlayerTest` checks the other side: where ExoPlayer, at the version Wave uses, puts
-the first click in its own time, from the start and after a seek. It catches the PCM before the
-speaker. A beat is only right when both agree.
+the first click in its own time, from the start, opened in the middle and after a seek while it plays.
+It catches the PCM before the speaker and trims the priming as Media3's sink does. A beat is only right when both agree.
 
 The click tracks span 96, 120 and 150 BPM. Checks allow 3 ms for the period and 4 ms for the
 beat and trim in player time, including the #2439 MP3 correction. A continuous tone must have
 low confidence. `fragmented.m4a` seeks only to a fragment, seconds before the window (#3455).
 `download-*.m4a` are fragmented with an edit list, as Wave's downloads are: the extractor gives the
-encoder's first samples a negative time, the decoder keeps them and the player drops them. Their headers
+encoder's first samples a negative time (after a seek past the first fragment it leaves them out
+twice, which `TrackClock` puts back), the decoder keeps them and the player drops them. Their headers
 are a real download's: an edit as long as the song that leaves out 1,600 samples, which meets the
 condition Media3 has for following it (`isEdtsListDurationForEntireMediaTimeline`).
 The tail of `vbr.mp3` may be "not placed", never misplaced.

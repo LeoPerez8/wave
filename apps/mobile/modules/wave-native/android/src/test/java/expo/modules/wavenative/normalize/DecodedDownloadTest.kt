@@ -25,7 +25,8 @@ import org.mockito.Mockito.withSettings
 /**
  * A download read from the file to the edge, through the real [FileBeat], [FileLoudness] and
  * [FilePcm]: only Android's extractor and decoder are stand-ins. YouTube's files leave 1,600
- * samples out by their edit list, which the extractor follows and the decoder isn't told of.
+ * samples out by their edit list, which the extractor follows and the decoder isn't told of. After a
+ * seek past the first fragment the extractor leaves them out twice, as the Redmi's does.
  */
 class DecodedDownloadTest {
   @get:Rule val folder = TemporaryFolder()
@@ -33,11 +34,12 @@ class DecodedDownloadTest {
   private val rate = 48000
   private val priming = 1600
   private val seconds = 75
-  private val packets = (seconds * rate + priming) / 1024
+  private val packets = (seconds * rate + priming + 1023) / 1024
   private val fragment = 430
 
   /** The packet the extractor is on. */
   private var packet = 0
+  private var leftOut = priming
 
   private fun format(): MediaFormat = mock(MediaFormat::class.java, withSettings().stubOnly()).also { format ->
     `when`(format.getString(MediaFormat.KEY_MIME)).thenReturn("audio/mp4a-latm")
@@ -52,16 +54,18 @@ class DecodedDownloadTest {
   private fun prepare(extractor: MediaExtractor) {
     val format = format()
     packet = 0
+    leftOut = priming
     `when`(extractor.trackCount).thenReturn(1)
     `when`(extractor.getTrackFormat(0)).thenReturn(format)
     `when`(extractor.sampleTime).thenAnswer {
-      if (packet < packets) Math.floorDiv((packet * 1024L - priming) * 1_000_000, rate.toLong()) else -1L
+      if (packet < packets) Math.floorDiv((packet * 1024L - leftOut) * 1_000_000, rate.toLong()) else -1L
     }
     `when`(extractor.readSampleData(any(ByteBuffer::class.java), anyInt())).thenAnswer { if (packet < packets) 100 else -1 }
     `when`(extractor.advance()).thenAnswer { ++packet < packets }
     doAnswer {
       // Only a fragment's start can be reached.
       packet = (it.getArgument<Long>(0) * rate / 1_000_000 / 1024).toInt() / fragment * fragment
+      leftOut = if (packet > 0) 2 * priming else priming
       null
     }.`when`(extractor).seekTo(anyLong(), anyInt())
   }

@@ -20,6 +20,7 @@ internal class TrackClock(
   private val aac = mime == "audio/mp4a-latm"
   private var lastUs = END
   private var packetUs = 0L
+  private var earlyUs = 0L
 
   /** Player time of the first PCM frame when the file is decoded from its start. */
   val startMs: Double
@@ -41,6 +42,7 @@ internal class TrackClock(
     val target = durationUs - WINDOW_US - PREROLL_US
     val lowest = if (firstUs == END) 0L else minOf(0L, firstUs)
     var at = landed
+    earlyUs = target - landed
     if (at in maxOf(lowest, target - SKIP_US) until target - EARLY_US) while (at in lowest until target) at = next()
     check(at in maxOf(lowest, target - EARLY_US)..durationUs) { "Tail seek landed outside the window" }
     return at
@@ -64,9 +66,24 @@ internal class TrackClock(
     // An extractor that leaves the edit list alone times the priming from zero.
     val primed = if (firstUs < 0) 0 else delay
     val shiftMs = primed * 1000.0 / rate
-    val end = lastUs / 1000.0 + (packet - padding) * 1000.0 / rate - shiftMs
+    val again = if (primingLeftOutTwice(startUs, packet)) firstUs / 1000.0 else 0.0
+    val end = lastUs / 1000.0 + (packet - padding) * 1000.0 / rate - shiftMs - again
     val origin = end - frames * 1000.0 / pcmRate
-    return origin.takeIf { abs(it - (startUs / 1000.0 - shiftMs)) <= 150 }
+    return origin.takeIf { abs(it - (startUs / 1000.0 - shiftMs - again)) <= 150 }
+  }
+
+  /**
+   * A download's index leaves the priming out of its fragments' times already, and Android takes
+   * it out again after a seek past the first one (MPEG4Extractor's fragmentedRead). Its samples
+   * are then off the grid of packets that starts at [firstUs]. Priming of whole packets hides that:
+   * there, the song ends short of its duration. A plain M4A may too, but its seek lands on target.
+   */
+  private fun primingLeftOutTwice(startUs: Long, packet: Long): Boolean {
+    if (firstUs !in (END + 1)..-1) return false
+    fun onGrid(us: Long) = ((us * rate / 1_000_000.0).roundToLong() + 2).mod(packet) <= 4
+    if (!onGrid(startUs - 2 * firstUs)) return false
+    if (!onGrid(startUs - firstUs)) return true
+    return earlyUs > packetUs && lastUs + packet * 1_000_000 / rate < durationUs - 10
   }
 
   companion object {
