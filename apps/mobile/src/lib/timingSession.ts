@@ -87,6 +87,8 @@ interface Pending {
   dispatch: number | null;
   /** When the UI thread made the switch (a worklet's frame time): its first frame counts from it. */
   uiStarted: number | null;
+  /** The lift of a gesture that JS only saw begin; its milestones still count from the touch. */
+  fingerLift: number | null;
   tap: boolean;
   measurement: {
     kind: TimingKind;
@@ -292,6 +294,7 @@ export const createTimingSession = (ports: Ports) => {
         firstFrameMs,
         ...jsFrame,
         settledMs: settledAt - zero,
+        ...(p.fingerLift === null ? {} : { fingerLiftMs: p.fingerLift - zero }),
         background: [...p.background],
         offline: p.offline,
         longestJsBlockMs: p.block,
@@ -392,6 +395,7 @@ export const createTimingSession = (ports: Ports) => {
       lift: null,
       dispatch: null,
       uiStarted: null,
+      fingerLift: null,
       tap,
       measurement,
       interaction,
@@ -553,6 +557,11 @@ export const createTimingSession = (ports: Ports) => {
     uiStarted: (id: number, atMs: number): void => {
       const p = under(id);
       if (p !== null) p.uiStarted ??= atMs;
+    },
+    /** The gesture that began [id] let go at [atMs]: its line also counts from there. */
+    fingerLifted: (id: number, atMs: number): void => {
+      const p = under(id);
+      if (p !== null) p.fingerLift ??= atMs;
     },
     /**
      * A long press's delay elapsed and its handler is opening a menu: the step counts from the

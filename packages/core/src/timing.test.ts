@@ -534,6 +534,26 @@ describe("a navigation counted from the lift (#1600)", () => {
       "Slow push to /settings from /: held 96 ms, JS waited 41 ms, dispatch +53 ms, response 412 ms, first frame 655 ms on screen (JS 430 ms), settled 1.3 s (budget 100 ms response / 50 ms first frame, from the lift); meanwhile: none; longest JS block 0 ms; renders over 30 ms: settings 146 ms at +197 ms",
     );
   });
+  test("a swipe keeps its numbers from the touch and adds them from the finger's lift", () => {
+    const swipe = {
+      ...tap,
+      kind: "queue",
+      from: "Now Playing",
+      to: "Queue",
+      zero: "touch",
+      responseMs: 320,
+      firstFrameMs: 361,
+    } as const;
+    const before = slowTapLine(swipe)!;
+    assert.equal(
+      slowTapLine({ ...swipe, fingerLiftMs: 312 }),
+      `${before}; from the finger's lift at +312 ms: response 8 ms, first frame 49 ms`,
+    );
+    assert.equal(
+      slowTapLine({ ...swipe, zero: "lift", fingerLiftMs: 0 })!.includes("finger"),
+      false,
+    );
+  });
   test("a line without a lift names its zero and leaves out what it didn't hear", () => {
     const line = slowTapLine({ ...tap, kind: "pop", to: "Back", responseMs: 120, zero: "press" })!;
     assert.ok(

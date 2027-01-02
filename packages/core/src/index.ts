@@ -4252,6 +4252,13 @@ export {
   stepRecognize,
 } from "./recognize.ts";
 export { createCoverLoads } from "./coverLoads.ts";
+export {
+  coldQueueSwipeLine,
+  flightHomeLine,
+  flightOpeningLine,
+  flightPage,
+} from "./flightTiming.ts";
+export type { FlightOpening, FlightPage } from "./flightTiming.ts";
 export type { CoverLoad } from "./coverLoads.ts";
 export { recognizeLogLine } from "./recognizeLog.ts";
 export type { RecognizeLogOutcome } from "./recognizeLog.ts";

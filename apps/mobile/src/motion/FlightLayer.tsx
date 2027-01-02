@@ -34,6 +34,7 @@ import {
   dropWaiting,
   endLook,
   flightDrawn,
+  loads,
   flightUndrawn,
   keptFlight,
   flights,
@@ -485,9 +486,6 @@ const styles = StyleSheet.create({
 });
 
 /** Whether [draw] takes a moment to show, unlike a text or a shape. */
-const loads = (draw: FlightDrawing): boolean =>
-  "image" in draw || ("node" in draw && draw.waits === true);
-
 /** What the layer draws of a flight: what flies, and from the tap on what has to load for it. */
 const drawnParts = ({ parts, stage }: Flight) =>
   Object.entries(parts).flatMap(([name, part]) => {

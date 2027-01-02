@@ -74,7 +74,25 @@ def parse_slow(body):
         if mm: d[key] = ms(mm.group(1), mm.group(2))
     mm = re.search(r'meanwhile: ([^;]*)', body)
     if mm: d['meanwhile'] = mm.group(1)
+    # Since #3449: a swipe's milestones again, without the finger's own travel.
+    mm = re.search(r"from the finger's lift at \+" + DUR + ': response ' + DUR + ', first frame ' + DUR, body)
+    if mm:
+        d['lift'], d['lift_response'], d['lift_first_frame'] = (ms(*mm.group(i, i + 1)) for i in (1, 3, 5))
     return d
+
+# Since #3449: a page a flight opened, its Back, and a swipe to a Queue that wasn't ready.
+OPENING = re.compile(r'^Flight to (\w+) page: (left all drawn|left late|gave up) (\d+) ms after the tap')
+HOME = re.compile(r'^Flight home from (\w+) page: (covered|already covered) (\d+) ms after it left')
+COLD = re.compile(r'^Cold Queue swipe: (\w+), lifted after (\d+) ms, heard (\d+) ms later$')
+def parse_flight(body):
+    steps = {name: int(n) for name, n in re.findall(r', (landed|last image loaded|heard|moving|released) (\d+) ms', body)}
+    m = OPENING.match(body)
+    if m: return {'type': 'opening', 'page': m.group(1), 'how': m.group(2), 'left': int(m.group(3)), **steps}
+    m = HOME.match(body)
+    if m: return {'type': 'home', 'page': m.group(1), 'how': m.group(2), 'covered': int(m.group(3)), **steps}
+    m = COLD.match(body)
+    if m: return {'type': 'coldswipe', 'how': m.group(1), 'swiped': int(m.group(2)), 'late': int(m.group(3))}
+    return None
 
 def collect(folder):
     rows = []
@@ -102,6 +120,9 @@ def collect(folder):
                 s = parse_slow(body)
                 if s:
                     rows.append({**base, 'type': 'slow', **s}); continue
+                flight = parse_flight(body)
+                if flight:
+                    rows.append({**base, **flight}); continue
                 mm = re.match(r'^JS blocked (\d+) ms', body)
                 if mm: rows.append({**base, 'type': 'jsblock', 'ms': int(mm.group(1))}); continue
                 mm = re.match(r'^(JS|Main) thread busy ' + DUR, body)
@@ -186,6 +207,25 @@ for g in GROUPS:
         lost = sum(s.get('lost', 0) for s in ss); hit = sum(s.get('hitches', 0) for s in ss)
         print(' %-13s %-6s windows=%d taps=%d slow=%d (%.0f%%) lost=%d hitches=%d (%.1f/100 taps)' % (
             g, lab, len(ss), taps, slow, 100 * slow / taps if taps else 0, lost, hit, 100 * hit / taps if taps else 0))
+
+def spread(values):
+    xs = sorted(values)
+    return 'n=%d median=%d p90=%d max=%d' % (len(xs), statistics.median(xs), xs[-(-len(xs) * 9 // 10) - 1], xs[-1]) if xs else 'n=0'
+
+print('\n== Pages a flight opened, their Back, and swipes to the Queue (#3449), ms')
+for page in sorted({r['page'] for r in rows if r['type'] in ('opening', 'home')}):
+    opened = [r for r in rows if r['type'] == 'opening' and r['page'] == page]
+    print(' %s: %s' % (page, ', '.join('%s %d' % c for c in collections.Counter(r['how'] for r in opened).most_common()) or 'no opening'))
+    for name, a, b in [('tap to landed', None, 'landed'), ('tap to left', None, 'left'), ('landed to left', 'landed', 'left'),
+                       ('image loaded to heard', 'last image loaded', 'heard'), ('image loaded to left', 'last image loaded', 'left')]:
+        print('  %-24s %s' % (name, spread([r[b] - (r[a] if a else 0) for r in opened if b in r and (a is None or a in r)])))
+    homes = [r for r in rows if r['type'] == 'home' and r['page'] == page]
+    for name, a, b in [('covered to released', 'covered', 'released'), ('covered to moving', 'covered', 'moving')]:
+        print('  %-24s %s' % (name, spread([r[b] - r[a] for r in homes if b in r])))
+cold = [r for r in rows if r['type'] == 'coldswipe']
+print(' cold Queue swipes: %s' % (', '.join('%s %d' % c for c in collections.Counter(r['how'] for r in cold).most_common()) or 'none'))
+print('  %-24s %s' % ('lift to JS', spread([r['late'] for r in cold])))
+print('  %-24s %s' % ('slow Queue, from lift', spread([r['lift_first_frame'] for r in rows if r['type'] == 'slow' and 'lift' in r])))
 
 print('\n== Share of interactions timed (builds that count them all, #2786)')
 counting = [s for s in speeds if 'interactions' in s]

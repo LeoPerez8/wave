@@ -1,6 +1,7 @@
 import { makeExternalStore } from "@wave/client/externalStore";
 import { useLocalisation } from "@/localisation/localisation";
 import {
+  coldQueueSwipeLine,
   NOW_PLAYING_OPENS_ON,
   relatedTimingKind,
   settleRelatedRise,
@@ -44,7 +45,8 @@ import { UI_TAP_FACE, useUiTap } from "./uiTap";
 import { createPageTurn, createRelatedMotion } from "./pageTurn";
 import { screenTurned } from "./panelsTurned";
 import { useIsSelecting } from "@/selection/selection";
-import { beginTiming, timingUiStarted } from "@/lib/timing";
+import { beginTiming, timingFingerLifted, timingUiStarted } from "@/lib/timing";
+import { appLog } from "@/log/appLog";
 import { handleSwipeSlop } from "@/motion/handleHold";
 import { MotionPresence } from "@/motion/MotionPresence";
 import { Press } from "@/motion/Press";
@@ -95,12 +97,17 @@ export type ScreenPages = {
   readonly relatedHere: SharedValue<boolean>;
   /** Takes the screens through [event]; true when Now Playing itself should close. */
   readonly send: (event: NowPlayingScreensEvent) => boolean;
-  /** A cold swipe from the page of [from] ended (dp, dp/s; negative is left). */
+  /**
+   * A cold swipe from the page of [from] ended (dp, dp/s; negative is left). It began at [beganAt]
+   * and the finger lifted at [liftedAt], on the UI thread's `performance.now()`.
+   */
   readonly swipeEnded: (
     id: number,
     from: NowPlayingPage,
     translationX: number,
     velocityX: number,
+    beganAt: number,
+    liftedAt: number,
   ) => void;
   /** A drag down on Related's header started, and ended (dp down, dp/s). */
   readonly relatedDragBegan: (id: number) => void;
@@ -129,8 +136,11 @@ export const useScreenPages = (prepared: boolean): ScreenPages => {
   const followTurn = useCallback(
     (to: NowPlayingPage, at: number) => {
       if (!isNowPlayingShown() || latest.get().editing || latest.get().screen === "related") return;
-      if (to === "queue" && latest.get().screen !== "queue")
-        timingUiStarted(beginTiming("queue", "Queue"), at);
+      if (to === "queue" && latest.get().screen !== "queue") {
+        const timed = beginTiming("queue", "Queue");
+        timingUiStarted(timed, at);
+        timingFingerLifted(timed, at);
+      }
       const next = stepNowPlayingScreens(latest.get(), { type: "swipe", to }).screens;
       screenTurned(latest.get().screen, next.screen);
       latest.set(next);
@@ -270,19 +280,38 @@ export const useScreenPages = (prepared: boolean): ScreenPages => {
   );
 
   const swipeEnded = useCallback(
-    (id: number, from: NowPlayingPage, translationX: number, velocityX: number) => {
-      if (turn.revision.getDirty() !== id || !isNowPlayingShown()) return;
+    (
+      id: number,
+      from: NowPlayingPage,
+      translationX: number,
+      velocityX: number,
+      beganAt: number,
+      liftedAt: number,
+    ) => {
+      const heardMs = performance.now() - liftedAt;
+      const log = (outcome: "opened" | "stayed" | "superseded") => {
+        if (from !== "player") return;
+        const swipedMs = liftedAt - beganAt;
+        appLog("info", "WaveTiming", coldQueueSwipeLine({ swipedMs, heardMs, outcome }));
+      };
+      if (turn.revision.getDirty() !== id || !isNowPlayingShown()) {
+        log("superseded");
+        return;
+      }
       // A cold swipe has not moved either page. Cancelling it needs no
       // spring, mount or screen change.
       const to = width > 0 ? settleScreenSwipe({ from, translationX, velocityX, width }) : from;
       if (to === from) {
         setTurning(false);
+        log("stayed");
         return;
       }
       // Most ways into the Queue are a swipe: its open is timed like the button's.
-      if (to === "queue" && latest.get().screen !== "queue") beginTiming("queue", "Queue");
+      if (to === "queue" && latest.get().screen !== "queue")
+        timingFingerLifted(beginTiming("queue", "Queue"), liftedAt);
       // The pages move against the finger: a drag left raises the position.
       send({ type: "swipe", to }, width > 0 ? -velocityX / width : 0);
+      log("opened");
     },
     [send, width, latest, turn],
   );
@@ -423,6 +452,7 @@ export function ScreenPage({
   const warm = useSharedValue(false);
   const selecting = useIsSelecting("nowPlaying");
   const start = useSharedValue(0);
+  const began = useSharedValue(0);
   const player = screen === "player";
   const pan = usePanGesture({
     enabled: swipes && !selecting ? heldTouchFree : false,
@@ -436,6 +466,7 @@ export function ScreenPage({
       start.set(position.get());
       gesture.set(begin());
       warm.set(prepared);
+      if (!prepared) began.set(performance.now());
     },
     onUpdate: (event) => {
       "worklet";
@@ -463,6 +494,8 @@ export function ScreenPage({
         screen,
         released ? event.translationX : 0,
         released ? event.velocityX : 0,
+        began.get(),
+        performance.now(),
       );
     },
   });
