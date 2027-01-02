@@ -1,8 +1,31 @@
 diff --git a/react-native.js b/react-native.js
-index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb3139189b7e9 100644
+index b3c5a306b293f797a8b338adfca3060c0f6db22b..dcb1949fb850d9b544d3374a9bb7ee3dfa5d68ff 100644
 --- a/react-native.js
 +++ b/react-native.js
-@@ -1545,6 +1545,7 @@ function doScrollTo(ctx, params) {
+@@ -1059,7 +1059,7 @@
+ // src/core/calculateOffsetForIndex.ts
+ function calculateOffsetForIndex(ctx, index) {
+   const state = ctx.state;
+-  return index !== void 0 ? state.positions[index] || 0 : 0;
++  return index !== void 0 ? waveTop(state.positions, index) || 0 : 0;
+ }
+ 
+ // src/core/getStartOffsetAdjustment.ts
+@@ -1223,6 +1223,13 @@
+     props: { estimatedItemSize, getItemType },
+     scrollingTo
+   } = state;
++  // Total height already includes this cell. Never add its first measurement again.
++  const fixed = state.positions.wave;
++  if (fixed && index >= 0 && index < fixed.data.length) {
++    state.sizesKnown.set(key, fixed.height);
++    sizes.set(key, fixed.height);
++    return fixed.height;
++  }
+   const sizeKnown = state.sizesKnown.get(key);
+   if (sizeKnown !== void 0) {
+     return sizeKnown;
+@@ -1545,6 +1552,7 @@
    }
    if (!isAnimated) {
      state.scroll = offset;
@@ -10,7 +33,316 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
      checkFinishedScrollFallback(ctx);
    }
  }
-@@ -3834,6 +3835,25 @@ function getExpandedContainerPoolSize(dataLength, numContainers) {
+@@ -1688,7 +1696,7 @@
+     return void 0;
+   }
+   const isExpired = now > lock.expiresAt;
+-  const isMissing = state.indexByKey.get(lock.id) === void 0;
++  const isMissing = waveIndex(state.indexByKey, lock.id) === void 0;
+   if (isExpired || isMissing || !mvcpData) {
+     state.mvcpAnchorLock = void 0;
+     return void 0;
+@@ -1850,14 +1858,14 @@
+       }
+       targetId = getId(state, scrollTarget);
+     } else if (idsInView.length > 0 && state.didContainersLayout && !dataChanged) {
+-      targetId = idsInView.find((id) => indexByKey.get(id) !== void 0);
++      targetId = idsInView.find((id) => waveIndex(indexByKey, id) !== void 0);
+     }
+     if (dataChanged && idsInView.length > 0 && state.didContainersLayout) {
+       for (let i = 0; i < idsInView.length; i++) {
+         const id = idsInView[i];
+-        const index = indexByKey.get(id);
++        const index = waveIndex(indexByKey, id);
+         if (index !== void 0) {
+-          const position = positions[index];
++          const position = waveTop(positions, index);
+           if (position !== void 0) {
+             idsInViewWithPositions.push({ id, position });
+           }
+@@ -1865,9 +1873,9 @@
+       }
+     }
+     if (targetId !== void 0 && prevPosition === void 0) {
+-      const targetIndex = indexByKey.get(targetId);
++      const targetIndex = waveIndex(indexByKey, targetId);
+       if (targetIndex !== void 0) {
+-        prevPosition = positions[targetIndex];
++        prevPosition = waveTop(positions, targetIndex);
+       }
+     }
+     return () => {
+@@ -1878,7 +1886,7 @@
+       const data = state.props.data;
+       const shouldValidateLockedAnchor = isWeb && dataChanged && mvcpData && scrollTarget === void 0 && targetId !== void 0 && (anchorLock == null ? void 0 : anchorLock.id) === targetId && shouldRestorePosition !== void 0;
+       if (shouldValidateLockedAnchor && targetId !== void 0) {
+-        const index = indexByKey.get(targetId);
++        const index = waveIndex(indexByKey, targetId);
+         if (index !== void 0) {
+           const item = data[index];
+           skipTargetAnchor = item === void 0 || !shouldRestorePosition(item, index, data);
+@@ -1891,20 +1899,20 @@
+         if (targetId === void 0 || skipTargetAnchor) {
+           return true;
+         }
+-        const targetIndex = indexByKey.get(targetId);
+-        return targetIndex === void 0 || positions[targetIndex] === void 0;
++        const targetIndex = waveIndex(indexByKey, targetId);
++        return targetIndex === void 0 || waveTop(positions, targetIndex) === void 0;
+       })();
+       if (shouldUseFallbackVisibleAnchor) {
+         for (let i = 0; i < idsInViewWithPositions.length; i++) {
+           const { id, position } = idsInViewWithPositions[i];
+-          const index = indexByKey.get(id);
++          const index = waveIndex(indexByKey, id);
+           if (index !== void 0 && shouldRestorePosition) {
+             const item = data[index];
+             if (item === void 0 || !shouldRestorePosition(item, index, data)) {
+               continue;
+             }
+           }
+-          const newPosition = index !== void 0 ? positions[index] : void 0;
++          const newPosition = index !== void 0 ? waveTop(positions, index) : void 0;
+           if (newPosition !== void 0) {
+             positionDiff = newPosition - position;
+             anchorIdForLock = id;
+@@ -1914,8 +1922,8 @@
+         }
+       }
+       if (!skipTargetAnchor && targetId !== void 0 && prevPosition !== void 0) {
+-        const targetIndex = indexByKey.get(targetId);
+-        const newPosition = targetIndex !== void 0 ? positions[targetIndex] : void 0;
++        const targetIndex = waveIndex(indexByKey, targetId);
++        const newPosition = targetIndex !== void 0 ? waveTop(positions, targetIndex) : void 0;
+         if (newPosition !== void 0) {
+           const totalSize = getContentSize(ctx);
+           let diff = newPosition - prevPosition;
+@@ -2146,7 +2154,7 @@
+   let match;
+   while (low <= high) {
+     const mid = Math.floor((low + high) / 2);
+-    const top = state.positions[mid];
++    const top = waveTop(state.positions, mid);
+     if (top === void 0) {
+       high = mid - 1;
+     } else {
+@@ -2162,7 +2170,7 @@
+ }
+ function getItemBottom(ctx, index) {
+   var _a3;
+-  const top = ctx.state.positions[index];
++  const top = waveTop(ctx.state.positions, index);
+   if (top === void 0) {
+     return void 0;
+   }
+@@ -2181,7 +2189,7 @@
+   if (start === void 0) {
+     return void 0;
+   }
+-  if (targetIndex !== void 0 && state.positions[start] === void 0) {
++  if (targetIndex !== void 0 && waveTop(state.positions, start) === void 0) {
+     return { end: start, start };
+   }
+   if (targetIndex === void 0) {
+@@ -2191,8 +2199,8 @@
+     }
+   }
+   while (start > 0) {
+-    const top = state.positions[start];
+-    if (top === void 0 || top <= viewportStart || state.positions[start - 1] === void 0) {
++    const top = waveTop(state.positions, start);
++    if (top === void 0 || top <= viewportStart || waveTop(state.positions, start - 1) === void 0) {
+       break;
+     }
+     start--;
+@@ -2206,7 +2214,7 @@
+   }
+   let end = start;
+   while (end + 1 < dataLength) {
+-    const nextTop = state.positions[end + 1];
++    const nextTop = waveTop(state.positions, end + 1);
+     if (nextTop === void 0 || nextTop > viewportEnd) {
+       break;
+     }
+@@ -2447,7 +2455,7 @@
+   }
+   let hasMountedIndex = false;
+   for (const key of state.containerItemKeys.keys()) {
+-    const index = state.indexByKey.get(key);
++    const index = waveIndex(state.indexByKey, key);
+     if (index !== void 0 && index >= start && index <= end) {
+       hasMountedIndex = true;
+       const id = getId(state, index);
+@@ -2490,7 +2498,7 @@
+   let index = requestedStartIndex !== void 0 ? Math.max(0, Math.min(dataLength - 1, requestedStartIndex)) : 0;
+   while (index > 0) {
+     const previousIndex = index - 1;
+-    const previousPosition = positions[previousIndex];
++    const previousPosition = waveTop(positions, previousIndex);
+     if (previousPosition === void 0) {
+       index = previousIndex;
+       continue;
+@@ -2506,7 +2514,7 @@
+     index = previousIndex;
+   }
+   for (; index < dataLength; index++) {
+-    const position = positions[index];
++    const position = waveTop(positions, index);
+     if (position === void 0) {
+       continue;
+     }
+@@ -3158,6 +3166,7 @@
+ // src/core/resetLayoutCachesForDataChange.ts
+ function resetLayoutCachesForDataChange(state) {
+   state.indexByKey.clear();
++  state.indexByKey.wave = void 0;
+   state.idCache.length = 0;
+   state.positions.length = 0;
+   state.columns.length = 0;
+@@ -3229,7 +3238,7 @@
+   let didChangePosition = false;
+   let didRefreshData = false;
+   if (updateLayout) {
+-    const positionValue = positions[itemIndex];
++    const positionValue = waveTop(positions, itemIndex);
+     if (positionValue === void 0) {
+       set$(ctx, `containerPosition${containerIndex}`, POSITION_OUT_OF_VIEW);
+       return { didChangePosition: false, didRefreshData: false };
+@@ -3311,7 +3320,7 @@
+   const column = state.columns[rowStartIndex];
+   if (rowStartIndex > 0) {
+     const prevIndex = rowStartIndex - 1;
+-    const prevPosition = (_a3 = state.positions[prevIndex]) != null ? _a3 : 0;
++    const prevPosition = (_a3 = waveTop(state.positions, prevIndex)) != null ? _a3 : 0;
+     const prevRowStart = findRowStartIndex(state, numColumns, prevIndex);
+     const prevRowHeight = calculateRowMaxSize(ctx, prevRowStart, prevIndex, useAverageSize);
+     currentRowTop = prevPosition + prevRowHeight;
+@@ -3373,7 +3382,7 @@
+   } else {
+     const lastIndex = data.length - 1;
+     const lastId = getId(state, lastIndex);
+-    const lastPosition = positions[lastIndex];
++    const lastPosition = waveTop(positions, lastIndex);
+     if (lastId !== void 0 && lastPosition !== void 0) {
+       if (numColumns > 1) {
+         let rowStart = lastIndex;
+@@ -3415,10 +3424,57 @@
+   for (let i = 0; i < snapToIndices.length; i++) {
+     const idx = snapToIndices[i];
+     getId(state, idx);
+-    const logicalOffset = state.positions[idx];
++    const logicalOffset = waveTop(state.positions, idx);
+     snapToOffsets[i] = toNativeHorizontalOffset(state, logicalOffset, contentSize);
+   }
+   set$(ctx, "snapToOffsets", snapToOffsets);
++}
++
++// Wave: keep the caches themselves stable across the two halves of prepareMVCP.
++function waveTop(positions, index) {
++  const fixed = positions.wave;
++  if (!fixed) return positions[index];
++  return Number.isInteger(index) && index >= 0 && index < fixed.data.length ? index * fixed.height : void 0;
++}
++function waveIndex(map, key) {
++  return map.wave ? typeof key === "string" ? map.wave.get(key) : void 0 : map.get(key);
++}
++function waveStart(top, count, height) {
++  return Math.max(0, Math.min(count - 1, Math.floor(top / height)));
++}
++function waveLayout(ctx, columns) {
++  const state = ctx.state;
++  const { data, waveViewport: fixed, horizontal, overrideItemLayout, snapToIndices, anchoredEndSpace } = state.props;
++  const previous = state.positions.wave;
++  if (!fixed || fixed.data !== data || !data.length || columns !== 1 || horizontal || overrideItemLayout ||
++      snapToIndices || anchoredEndSpace || ctx.scrollAxisGap || !Number.isSafeInteger(fixed.height) || fixed.height <= 0) {
++    if (previous) {
++      state.positions.wave = state.indexByKey.wave = void 0;
++      state.indexByKey.clear();
++      state.positions.length = state.idCache.length = 0;
++      state.sizes.clear();
++      state.sizesKnown.clear();
++    }
++    return false;
++  }
++  // A structural reset detaches indexByKey.wave after prepareMVCP captured the old tops.
++  // An equal replacement can refresh the descriptor without discarding mounted keys.
++  const reset = !previous || previous.height !== fixed.height || state.indexByKey.wave !== previous || previous.epoch !== fixed.epoch;
++  state.positions.wave = state.indexByKey.wave = fixed;
++  if (reset) {
++    state.positions.length = state.idCache.length = 0;
++    state.indexByKey.clear();
++    if (!previous || previous.height !== fixed.height) {
++      state.sizes.clear();
++      state.sizesKnown.clear();
++    }
++    for (const key of ctx.positionListeners.keys()) {
++      const index = fixed.get(key);
++      if (index !== void 0) notifyPosition$(ctx, key, index * fixed.height);
++    }
++  }
++  addTotalSize(ctx, null, data.length * fixed.height);
++  return true;
+ }
+ 
+ // src/core/updateItemPositions.ts
+@@ -3438,6 +3494,7 @@
+ }) {
+   var _a3, _b, _c, _d, _e;
+   const state = ctx.state;
++  state.waveLayoutHeight = state.props.waveHeight;
+   const hasPositionListeners = ctx.positionListeners.size > 0;
+   const {
+     columns,
+@@ -3452,6 +3509,12 @@
+   const dataLength = data.length;
+   const numColumns = (_a3 = peek$(ctx, "numColumns")) != null ? _a3 : 1;
+   const hasColumns = numColumns > 1;
++  const wasFixed = positions.wave;
++  if (waveLayout(ctx, numColumns)) return;
++  if (wasFixed) {
++    startIndex = 0;
++    forceFullUpdate = true;
++  }
+   const indexByKeyForChecking = IS_DEV ? /* @__PURE__ */ new Map() : void 0;
+   const extraData = peek$(ctx, "extraData");
+   const layoutConfig = overrideItemLayout ? { span: 1 } : void 0;
+@@ -3488,7 +3551,7 @@
+     } else if (startIndex < dataLength) {
+       const prevIndex = startIndex - 1;
+       const prevId = getId(state, prevIndex);
+-      const prevPosition = (_c = positions[prevIndex]) != null ? _c : 0;
++      const prevPosition = (_c = waveTop(positions, prevIndex)) != null ? _c : 0;
+       const prevSize = (_d = sizesKnown.get(prevId)) != null ? _d : getItemSize(
+         ctx,
+         prevId,
+@@ -3539,7 +3602,7 @@
+       }
+       indexByKeyForChecking.set(id, i);
+     }
+-    if (currentRowTop !== positions[i]) {
++    if (currentRowTop !== waveTop(positions, i)) {
+       positions[i] = currentRowTop;
+       if (hasPositionListeners) {
+         notifyPosition$(ctx, id, currentRowTop);
+@@ -3656,7 +3719,7 @@
+   if (previousViewableItems) {
+     for (const viewToken of previousViewableItems) {
+       previousViewableKeys.add(viewToken.key);
+-      const currentIndex = state.indexByKey.get(viewToken.key);
++      const currentIndex = waveIndex(state.indexByKey, viewToken.key);
+       const currentItem = currentIndex !== void 0 ? data[currentIndex] : void 0;
+       const containerId = findContainerId(ctx, viewToken.key);
+       let isStillViewable = false;
+@@ -3737,7 +3800,7 @@
+   const viewAreaMode = viewAreaCoveragePercentThreshold != null;
+   const viewablePercentThreshold = viewAreaMode ? viewAreaCoveragePercentThreshold : itemVisiblePercentThreshold;
+   const scroll = scrollState - topPad;
+-  const position = state.positions[index];
++  const position = waveTop(state.positions, index);
+   const size = sizes.get(key) || 0;
+   if (position === void 0) {
+     const value2 = {
+@@ -3834,6 +3897,25 @@
  }
  
  // src/utils/findAvailableContainers.ts
@@ -36,7 +368,7 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
  function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffered, pendingRemoval, getRequiredItemType, protectedKeys) {
    var _a3;
    const numNeeded = needNewContainers.length;
-@@ -3843,7 +3863,8 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+@@ -3843,7 +3925,8 @@
    const numContainers = peek$(ctx, "numContainers");
    const state = ctx.state;
    const { containerItemMetadata, stickyContainerPool } = state;
@@ -46,11 +378,13 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
    const pendingRemovalSet = pendingRemoval.length > 0 ? new Set(pendingRemoval) : void 0;
    const requests = needNewContainers.map((itemIndex, order) => ({
      isSticky: state.props.stickyHeaderIndicesSet.has(itemIndex),
-@@ -3859,7 +3880,15 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+@@ -3858,8 +3941,16 @@
+   for (let containerIndex = 0; containerIndex < numContainers; containerIndex++) {
      const key = peek$(ctx, `containerItemKey${containerIndex}`);
      const isPendingRemoval = !!(pendingRemovalSet == null ? void 0 : pendingRemovalSet.has(containerIndex));
-     const isProtected = !!key && !!(protectedKeys == null ? void 0 : protectedKeys.has(key)) && state.indexByKey.has(key);
+-    const isProtected = !!key && !!(protectedKeys == null ? void 0 : protectedKeys.has(key)) && state.indexByKey.has(key);
 -    if (isProtected) {
++    const isProtected = !!key && !!(protectedKeys == null ? void 0 : protectedKeys.has(key)) && waveIndex(state.indexByKey, key) !== void 0;
 +    if (isProtected || keepsRowsInSight && key !== void 0 && isContainerInSight(ctx, containerIndex, state.scroll)) {
 +      continue;
 +    }
@@ -63,22 +397,84 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
        continue;
      }
      if (stickyContainerPool.has(containerIndex)) {
-@@ -3868,7 +3897,7 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+@@ -3868,8 +3959,8 @@
        }
      } else if (key === void 0 || isPendingRemoval) {
        normalCandidates.push({ containerIndex, distance: Number.POSITIVE_INFINITY });
 -    } else if (!shouldAvoidAssignedContainerReuse) {
+-      const index = state.indexByKey.get(key);
 +    } else {
-       const index = state.indexByKey.get(key);
++      const index = waveIndex(state.indexByKey, key);
        if (index !== void 0 && (index < startBuffered || index > endBuffered)) {
          const distance = index < startBuffered ? startBuffered - index : index - endBuffered;
-@@ -4323,6 +4352,16 @@ function calculateItemsInView(ctx, params = {}) {
+         normalCandidates.push({ containerIndex, distance });
+@@ -3996,7 +4087,7 @@
+   const positions = state.positions;
+   for (let i = stickyArray.length - 1; i >= 0; i--) {
+     const stickyIndex = stickyArray[i];
+-    const stickyPos = positions[stickyIndex];
++    const stickyPos = waveTop(positions, stickyIndex);
+     if (stickyPos !== void 0 && scroll >= stickyPos) {
+       return i;
+     }
+@@ -4008,7 +4099,7 @@
+   let isActive = false;
+   for (const containerIndex of state.stickyContainerPool) {
+     const key = peek$(ctx, `containerItemKey${containerIndex}`);
+-    const itemIndex = key ? state.indexByKey.get(key) : void 0;
++    const itemIndex = key ? waveIndex(state.indexByKey, key) : void 0;
+     if (itemIndex === targetIndex) {
+       isActive = true;
+       break;
+@@ -4037,7 +4128,7 @@
+   const state = ctx.state;
+   for (const containerIndex of state.stickyContainerPool) {
+     const itemKey = peek$(ctx, `containerItemKey${containerIndex}`);
+-    const itemIndex = itemKey ? state.indexByKey.get(itemKey) : void 0;
++    const itemIndex = itemKey ? waveIndex(state.indexByKey, itemKey) : void 0;
+     if (itemIndex === void 0) continue;
+     if (isPinnedRenderIndex(itemIndex)) continue;
+     const arrayIdx = stickyArray.indexOf(itemIndex);
+@@ -4051,12 +4142,12 @@
+     const nextIndex = stickyArray[arrayIdx + 1];
+     let shouldRecycle = false;
+     if (nextIndex) {
+-      const nextPos = state.positions[nextIndex];
++      const nextPos = waveTop(state.positions, nextIndex);
+       shouldRecycle = nextPos !== void 0 && scroll > nextPos + drawDistance * 2;
+     } else {
+       const currentId = (_a3 = state.idCache[itemIndex]) != null ? _a3 : getId(state, itemIndex);
+       if (currentId) {
+-        const currentPos = state.positions[itemIndex];
++        const currentPos = waveTop(state.positions, itemIndex);
+         const currentSize = (_b = state.sizes.get(currentId)) != null ? _b : getItemSize(ctx, currentId, itemIndex, state.props.data[itemIndex]);
+         shouldRecycle = currentPos !== void 0 && scroll > currentPos + currentSize + drawDistance * 3;
+       }
+@@ -4126,7 +4217,7 @@
+   for (let i = startBuffered; i <= endBuffered && i < data.length; i++) {
+     const id = (_a3 = idCache[i]) != null ? _a3 : getId(state, i);
+     const size = (_b = sizes.get(id)) != null ? _b : getItemSize(ctx, id, i, data[i]);
+-    const top = positions[i];
++    const top = waveTop(positions, i);
+     if (top + size > scroll) {
+       return i;
+     }
+@@ -4155,7 +4246,7 @@
+   for (let i = startBuffered; i <= endBuffered && i < data.length; i++) {
+     const id = (_a3 = idCache[i]) != null ? _a3 : getId(state, i);
+     const size = (_b = sizes.get(id)) != null ? _b : getItemSize(ctx, id, i, data[i]);
+-    const top = positions[i];
++    const top = waveTop(positions, i);
+     const didPassVisibleEnd = trackVisibleRange(visibleRange, i, top, size, scroll, scrollBottom);
+     if (didPassVisibleEnd) {
+       break;
+@@ -4323,12 +4414,22 @@
      if (minIndexSizeChanged !== void 0) {
        state.minIndexSizeChanged = void 0;
      }
 +    // Wave: when most rows in sight go at once (another order), only the ones that take their place
 +    // are drawn with that change; the rest of the draw distance follows once those have faded in (#3358).
-+    if (dataChanged && state.props.recycleItems && state.props.positionComponentInternal && state.idsInView.filter((id) => indexByKey.get(id) === void 0).length * 2 > state.idsInView.length) {
++    if (dataChanged && state.props.recycleItems && state.props.positionComponentInternal && state.idsInView.filter((id) => waveIndex(indexByKey, id) === void 0).length * 2 > state.idsInView.length) {
 +      scrollBufferTop = scrollBufferBottom = Math.min(drawDistance, INITIAL_DRAW_DISTANCE) / 2;
 +      updateScrollRange();
 +      state.scheduledWork.timeout(() => {
@@ -89,7 +485,59 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
      let protectedContainerKeys;
      if (dataChanged && doMVCP && state.props.maintainVisibleContentPosition.data && state.didContainersLayout && state.idsInView.length > 0) {
        const shouldRestorePosition = state.props.maintainVisibleContentPosition.shouldRestorePosition;
-@@ -4590,6 +4629,10 @@ function calculateItemsInView(ctx, params = {}) {
+       protectedContainerKeys = /* @__PURE__ */ new Set();
+       for (const id of state.idsInView) {
+-        const index = indexByKey.get(id);
++        const index = waveIndex(indexByKey, id);
+         if (index === void 0) continue;
+         if (shouldRestorePosition && !shouldRestorePosition(data[index], index, data)) continue;
+         protectedContainerKeys.add(id);
+@@ -4348,10 +4449,11 @@
+     let startBuffered = null;
+     let startBufferedId = null;
+     let endBuffered = null;
+-    let loopStart = (_h = suppressInitialScrollSideEffects ? bootstrapInitialScrollState == null ? void 0 : bootstrapInitialScrollState.targetIndexSeed : void 0) != null ? _h : !dataChanged && startBufferedIdOrig ? indexByKey.get(startBufferedIdOrig) || 0 : 0;
++    let loopStart = (_h = suppressInitialScrollSideEffects ? bootstrapInitialScrollState == null ? void 0 : bootstrapInitialScrollState.targetIndexSeed : void 0) != null ? _h : !dataChanged && startBufferedIdOrig ? waveIndex(indexByKey, startBufferedIdOrig) || 0 : 0;
++    if (positions.wave) loopStart = waveStart(scrollTopBuffered, data.length, positions.wave.height);
+     for (let i = loopStart; i >= 0; i--) {
+       const id = (_i = idCache[i]) != null ? _i : getId(state, i);
+-      const top = positions[i];
++      const top = waveTop(positions, i);
+       const size = (_j = sizes.get(id)) != null ? _j : getItemSize(ctx, id, i, data[i]);
+       const bottom = top + size;
+       if (bottom > scrollTopBuffered) {
+@@ -4376,7 +4478,7 @@
+     for (let i = 0; i < prevNumContainers; i++) {
+       const key = peek$(ctx, `containerItemKey${i}`);
+       if (key !== void 0) {
+-        const index = indexByKey.get(key);
++        const index = waveIndex(indexByKey, key);
+         maxIndexRendered = Math.max(maxIndexRendered, index);
+       }
+     }
+@@ -4386,10 +4488,10 @@
+       startNoBuffer: null
+     };
+     const dataLength = data.length;
+-    for (let i = Math.max(0, loopStart); i < dataLength && (!foundEnd || i <= maxIndexRendered); i++) {
++    for (let i = Math.max(0, loopStart); i < dataLength && (!foundEnd || !positions.wave && i <= maxIndexRendered); i++) {
+       const id = (_k = idCache[i]) != null ? _k : getId(state, i);
+       const size = (_l = sizes.get(id)) != null ? _l : getItemSize(ctx, id, i, data[i]);
+-      const top = positions[i];
++      const top = waveTop(positions, i);
+       if (!foundEnd) {
+         trackVisibleRange(visibleRange, i, top, size, scroll, scrollBottom);
+         if (startBuffered === null && top + size > scrollTopBuffered) {
+@@ -4435,7 +4537,7 @@
+     if (dataChanged) {
+       for (let i = 0; i < numContainers; i++) {
+         const itemKey = peek$(ctx, `containerItemKey${i}`);
+-        if (!keyExtractor || itemKey && indexByKey.get(itemKey) === void 0) {
++        if (!keyExtractor || itemKey && waveIndex(indexByKey, itemKey) === void 0) {
+           pendingRemoval.push(i);
+         }
+       }
+@@ -4590,6 +4692,10 @@
            set$(ctx, `containerSticky${i}`, false);
            state.stickyContainerPool.delete(i);
          }
@@ -100,7 +548,16 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
          set$(ctx, `containerItemKey${i}`, void 0);
          set$(ctx, `containerItemIndex${i}`, void 0);
          set$(ctx, `containerItemData${i}`, void 0);
-@@ -4727,12 +4770,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
+@@ -4597,7 +4703,7 @@
+         set$(ctx, `containerColumn${i}`, -1);
+         set$(ctx, `containerSpan${i}`, 1);
+       } else {
+-        const itemIndex = indexByKey.get(itemKey);
++        const itemIndex = waveIndex(indexByKey, itemKey);
+         if (itemIndex !== void 0) {
+           didChangePositions = syncMountedContainer(ctx, i, itemIndex, {
+             scrollAdjustPending,
+@@ -4727,12 +4833,14 @@
      calculateItemsInView(ctx, { doMVCP: true });
    }
  }
@@ -119,7 +576,7 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
        set$(ctx, "otherAxisSize", otherAxisSize);
      }
    }
-@@ -4791,7 +4836,16 @@ function updateItemSizesBatch(ctx, measurements) {
+@@ -4791,10 +4899,19 @@
    var _a3;
    const state = ctx.state;
    const result = {};
@@ -136,8 +593,21 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
 +    const measurement = { ...measured, size };
      const ownsMeasuredItem = measurement.containerId === void 0 || peek$(ctx, `containerItemKey${measurement.containerId}`) === measurement.itemKey;
      if (ownsMeasuredItem) {
-       const index = state.indexByKey.get(measurement.itemKey);
-@@ -4833,7 +4887,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+-      const index = state.indexByKey.get(measurement.itemKey);
++      const index = waveIndex(state.indexByKey, measurement.itemKey);
+       const itemData = index === void 0 ? void 0 : (_a3 = state.props.data) == null ? void 0 : _a3[index];
+       const metadata = measurement.containerId !== void 0 && index !== void 0 && itemData !== void 0 ? resolveContainerItemMetadata(state, measurement.containerId, index, itemData) : void 0;
+       const nextResult = applyItemSize(ctx, measurement.itemKey, measurement.size, metadata);
+@@ -4814,7 +4931,7 @@
+     props: { getFixedItemSize, getItemType, horizontal, onItemSizeChanged, data, maintainScrollAtEnd }
+   } = state;
+   if (!data) return { didMeasureUserScrollAnchorResetItem };
+-  const index = state.indexByKey.get(itemKey);
++  const index = waveIndex(state.indexByKey, itemKey);
+   if (getFixedItemSize) {
+     if (index === void 0) {
+       return { didMeasureUserScrollAnchorResetItem };
+@@ -4833,7 +4950,7 @@
      }
      const size2 = resolvedMeasurementItem.fixedItemSize;
      if (size2 !== void 0 && size2 === sizesKnown.get(itemKey)) {
@@ -146,7 +616,7 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
        return { didMeasureUserScrollAnchorResetItem };
      }
    }
-@@ -4864,7 +4918,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4864,7 +4981,7 @@
    if (minIndexSizeChanged !== void 0) {
      state.minIndexSizeChanged = state.minIndexSizeChanged !== void 0 ? Math.min(state.minIndexSizeChanged, minIndexSizeChanged) : minIndexSizeChanged;
    }
@@ -155,7 +625,34 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
    if (didContainersLayout || checkAllSizesKnown(state, state.startBuffered, state.endBuffered)) {
      const canMaintainScrollAtEnd = shouldMaintainScrollAtEnd && !!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout);
      return {
-@@ -5793,17 +5847,20 @@ function ScrollAdjust() {
+@@ -4889,7 +5006,7 @@
+     props: { data, horizontal, getItemType, getFixedItemSize }
+   } = state;
+   if (!data) return 0;
+-  const index = indexByKey.get(itemKey);
++  const index = waveIndex(indexByKey, itemKey);
+   const itemData = data[index];
+   let itemType = resolvedMeasurementItem == null ? void 0 : resolvedMeasurementItem.itemType;
+   let fixedItemSize = resolvedMeasurementItem == null ? void 0 : resolvedMeasurementItem.fixedItemSize;
+@@ -4938,7 +5055,7 @@
+   var _a3;
+   const state = ctx.state;
+   const { data, getFixedItemSize } = state.props;
+-  const index = state.indexByKey.get(itemKey);
++  const index = waveIndex(state.indexByKey, itemKey);
+   let fixedItemSize;
+   if (data && getFixedItemSize && index !== void 0) {
+     const itemData = data[index];
+@@ -5033,7 +5150,7 @@
+   if (nextStickyIndex === void 0) {
+     return void 0;
+   }
+-  const nextStickyPosition = state.positions[nextStickyIndex];
++  const nextStickyPosition = waveTop(state.positions, nextStickyIndex);
+   if (nextStickyPosition === void 0) {
+     return void 0;
+   }
+@@ -5793,17 +5910,20 @@
    const ctx = useStateContext();
    const bias = 1e7;
    const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
@@ -179,7 +676,7 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
        }
      }
    );
-@@ -6279,7 +6336,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+@@ -6279,7 +6399,9 @@
      checkThresholds(ctx);
      if (state) {
        const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
@@ -190,7 +687,7 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -6348,6 +6407,10 @@ function onScroll(ctx, event) {
+@@ -6348,6 +6470,10 @@
      return;
    }
    state.lastNativeScroll = newScroll;
@@ -201,7 +698,7 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
    state.lastNativeScrollTime = Date.now();
    if (state.scrollingTo && state.scrollingTo.offset >= newScroll) {
      const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
-@@ -6710,6 +6773,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6710,6 +6836,7 @@
      const mode = (_a3 = options == null ? void 0 : options.mode) != null ? _a3 : "sizes";
      state.sizes.clear();
      state.sizesKnown.clear();
@@ -209,7 +706,7 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
      invalidateContainerFixedItemSizes(state);
      for (const key in state.averageSizes) {
        delete state.averageSizes[key];
-@@ -6717,9 +6781,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6717,10 +6844,11 @@
      state.minIndexSizeChanged = 0;
      state.scrollForNextCalculateItemsInView = void 0;
      state.pendingTotalSize = void 0;
@@ -219,9 +716,37 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
 +      state.totalSize = 0;
 +      set$(ctx, "totalSize", 0);
        state.indexByKey.clear();
++      state.indexByKey.wave = void 0;
        state.idCache.length = 0;
        state.positions.length = 0;
-@@ -6773,6 +6837,24 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+       state.columns.length = 0;
+@@ -6750,7 +6878,7 @@
+       end: state.endNoBuffer,
+       endBuffered: state.endBuffered,
+       getAverageItemSizes: () => getAverageItemSizes(state),
+-      indexByKey: (key) => state.indexByKey.get(key),
++      indexByKey: (key) => waveIndex(state.indexByKey, key),
+       isAtEnd: peek$(ctx, "isAtEnd"),
+       isAtStart: peek$(ctx, "isAtStart"),
+       isEndReached: state.isEndReached,
+@@ -6760,19 +6888,37 @@
+       isWithinMaintainScrollAtEndThreshold: peek$(ctx, "isWithinMaintainScrollAtEndThreshold"),
+       listen: (signalName, cb) => listen$(ctx, signalName, cb),
+       listenToPosition: (key, cb) => listenPosition$(ctx, key, cb),
+-      positionAtIndex: (index) => state.positions[index],
++      positionAtIndex: (index) => waveTop(state.positions, index),
+       positionByKey: (key) => {
+-        const index = state.indexByKey.get(key);
+-        return index === void 0 ? void 0 : state.positions[index];
++        const index = waveIndex(state.indexByKey, key);
++        return index === void 0 ? void 0 : waveTop(state.positions, index);
+       },
+       scroll: state.scroll,
+       scrollLength: state.scrollLength,
+       scrollVelocity: getScrollVelocity(state),
+-      sizeAtIndex: (index) => state.sizesKnown.get(getId(state, index)),
++      sizeAtIndex: (index) => state.positions.wave && waveTop(state.positions, index) !== void 0 ? state.positions.wave.height : state.sizesKnown.get(getId(state, index)),
+       sizes: state.sizesKnown,
        start: state.startNoBuffer,
        startBuffered: state.startBuffered
      }),
@@ -246,11 +771,130 @@ index b3c5a306b293f797a8b338adfca3060c0f6db22b..bf87866101a399edb2de11c3d1fdb313
      reportContentInset: (inset) => {
        const didChange = setContentInsetOverride(ctx, inset);
        updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
+@@ -6874,6 +7020,14 @@
+   }
+   if ((_b = config == null ? void 0 : config.keys) == null ? void 0 : _b.length) {
+     const keys = new Set(config.keys);
++    const fixed = keyExtractor.waveViewport;
++    if (fixed && fixed.data === data) {
++      for (const key of keys) {
++        const index = fixed.get(key);
++        if (index !== void 0) addIndex(result, dataLength, index);
++      }
++      keys.clear();
++    }
+     for (let i = 0; i < dataLength && keys.size > 0; i++) {
+       const key = keyExtractor(data[i], i);
+       if (keys.has(key)) {
+@@ -6904,7 +7058,7 @@
+     indexByKey,
+     props: { data, getItemType, renderItem }
+   } = state;
+-  const index = indexByKey.get(key);
++  const index = waveIndex(indexByKey, key);
+   if (index === void 0) {
+     return null;
+   }
+@@ -7306,12 +7460,20 @@
+   const previousNumColumnsProp = state.props.numColumns;
+   const didScrollAxisGapChange = !isFirstLocal && ctx.scrollAxisGap !== nextScrollAxisGap;
+   ctx.scrollAxisGap = nextScrollAxisGap;
++  const oldFixed = state.props.waveViewport;
++  const newFixed = keyExtractor.waveViewport;
++  const waveHeight = newFixed ? newFixed.height : keyExtractor.waveHeight;
++  const waveEpoch = newFixed ? newFixed.epoch : keyExtractor.waveEpoch;
++  const waveIndexed = !!newFixed;
++  const eligibilityChanged = !isFirstLocal && !!oldFixed !== waveIndexed;
++  const epochChanged = !isFirstLocal && state.props.waveEpoch !== waveEpoch;
++  const heightChanged = !isFirstLocal && state.props.waveHeight !== waveHeight;
+   state.didColumnsChange = numColumnsProp !== previousNumColumnsProp || didScrollAxisGapChange;
+   const previousDataLength = (_o = (_n = state.props.data) == null ? void 0 : _n.length) != null ? _o : 0;
+   const didDataReferenceChangeLocal = state.props.data !== dataProp;
+   const didDataKeyChangeLocal = state.props.dataKey !== dataKey;
+   const didDataVersionChangeLocal = state.props.dataVersion !== dataVersion;
+-  const didDataChangeLocal = didDataKeyChangeLocal || didDataVersionChangeLocal || didDataReferenceChangeLocal && checkStructuralDataChange(state, dataProp, state.props.data);
++  const didDataChangeLocal = eligibilityChanged || epochChanged || didDataKeyChangeLocal || didDataVersionChangeLocal || didDataReferenceChangeLocal && checkStructuralDataChange(state, dataProp, state.props.data);
+   const shouldResetFreshDataLayout = !isFirstLocal && didDataChangeLocal && state.hasHadNonEmptyData && (didDataKeyChangeLocal || previousDataLength === 0) && dataProp.length > 0;
+   if (didDataChangeLocal && !initialScrollAtEnd && state.didFinishInitialScroll && ((_p = state.initialScroll) == null ? void 0 : _p.viewPosition) === 1 && state.props.data.length > 0) {
+     clearPreservedInitialScrollTarget(state);
+@@ -7351,6 +7513,9 @@
+     horizontal: !!horizontal,
+     itemsAreEqual,
+     keyExtractor: useWrapIfItem(keyExtractor),
++    waveHeight,
++    waveEpoch,
++    waveViewport: keyExtractor.waveViewport,
+     maintainScrollAtEnd: maintainScrollAtEndConfig,
+     maintainScrollAtEndThreshold,
+     maintainVisibleContentPosition: maintainVisibleContentPositionConfig,
+@@ -7381,6 +7546,13 @@
+     stylePaddingTop: stylePaddingTopState,
+     useWindowScroll: useWindowScrollResolved
+   };
++  // Equal IDs skip layout. Release the previous order with the props, even on a new
++  // extractor for the same array. A pending structural or geometry reset needs its old anchor.
++  if (newFixed !== oldFixed && !heightChanged && !didDataChangeLocal && !state.didDataChange && !state.didColumnsChange &&
++      newFixed && newFixed.data === dataProp && oldFixed && state.positions.wave === oldFixed &&
++      state.indexByKey.wave === oldFixed) {
++    state.positions.wave = state.indexByKey.wave = newFixed;
++  }
+   state.refScroller = refScroller;
+   if (!isFirstLocal && previousAdaptiveRender && !experimental_adaptiveRender) {
+     resetAdaptiveRender(ctx);
+@@ -7391,7 +7563,7 @@
+       { length: Math.min(numColumnsProp, dataProp.length) },
+       (_, i) => getId(state, dataProp.length - 1 - i)
+     );
+-  }, [dataProp, dataKey, dataVersion, numColumnsProp]);
++  }, [dataProp, dataKey, dataVersion, numColumnsProp, waveEpoch]);
+   const initializeStateVars = (shouldAdjustPadding) => {
+     set$(ctx, "lastItemKeys", memoizedLastItemKeys);
+     set$(ctx, "numColumns", numColumnsProp);
+@@ -7572,7 +7744,15 @@
+     state.didColumnsChange = false;
+     state.didDataChange = false;
+     state.isFirst = false;
+-  }, [dataProp, dataKey, dataVersion, numColumnsProp, nextScrollAxisGap]);
++  }, [dataProp, dataKey, dataVersion, numColumnsProp, nextScrollAxisGap, waveEpoch, waveIndexed]);
++  // Wave's useLegendListRef reads the old first row in its parent layout effect,
++  // clears sizes and aligns it once. A child layout reset would move Android's
++  // maintained marker first. Only rebuild here if no parent handled the resize.
++  React2.useEffect(() => {
++    if (heightChanged && state.waveLayoutHeight !== waveHeight) {
++      checkResetContainers(ctx, dataProp, { didColumnsChange: true });
++    }
++  }, [waveHeight]);
+   React2.useLayoutEffect(() => {
+     var _a4;
+     set$(ctx, "extraData", extraData);
 diff --git a/react-native.mjs b/react-native.mjs
-index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb9503c569 100644
+index 40e87cda8c9bc79a889e5542f29af429a24b24d4..6a73a0587ccc9359e76ce34d1d8e5893ebaf499e 100644
 --- a/react-native.mjs
 +++ b/react-native.mjs
-@@ -1524,6 +1524,7 @@ function doScrollTo(ctx, params) {
+@@ -1038,7 +1038,7 @@
+ // src/core/calculateOffsetForIndex.ts
+ function calculateOffsetForIndex(ctx, index) {
+   const state = ctx.state;
+-  return index !== void 0 ? state.positions[index] || 0 : 0;
++  return index !== void 0 ? waveTop(state.positions, index) || 0 : 0;
+ }
+ 
+ // src/core/getStartOffsetAdjustment.ts
+@@ -1202,6 +1202,13 @@
+     props: { estimatedItemSize, getItemType },
+     scrollingTo
+   } = state;
++  // Total height already includes this cell. Never add its first measurement again.
++  const fixed = state.positions.wave;
++  if (fixed && index >= 0 && index < fixed.data.length) {
++    state.sizesKnown.set(key, fixed.height);
++    sizes.set(key, fixed.height);
++    return fixed.height;
++  }
+   const sizeKnown = state.sizesKnown.get(key);
+   if (sizeKnown !== void 0) {
+     return sizeKnown;
+@@ -1524,6 +1531,7 @@
    }
    if (!isAnimated) {
      state.scroll = offset;
@@ -258,7 +902,316 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
      checkFinishedScrollFallback(ctx);
    }
  }
-@@ -3813,6 +3814,25 @@ function getExpandedContainerPoolSize(dataLength, numContainers) {
+@@ -1667,7 +1675,7 @@
+     return void 0;
+   }
+   const isExpired = now > lock.expiresAt;
+-  const isMissing = state.indexByKey.get(lock.id) === void 0;
++  const isMissing = waveIndex(state.indexByKey, lock.id) === void 0;
+   if (isExpired || isMissing || !mvcpData) {
+     state.mvcpAnchorLock = void 0;
+     return void 0;
+@@ -1829,14 +1837,14 @@
+       }
+       targetId = getId(state, scrollTarget);
+     } else if (idsInView.length > 0 && state.didContainersLayout && !dataChanged) {
+-      targetId = idsInView.find((id) => indexByKey.get(id) !== void 0);
++      targetId = idsInView.find((id) => waveIndex(indexByKey, id) !== void 0);
+     }
+     if (dataChanged && idsInView.length > 0 && state.didContainersLayout) {
+       for (let i = 0; i < idsInView.length; i++) {
+         const id = idsInView[i];
+-        const index = indexByKey.get(id);
++        const index = waveIndex(indexByKey, id);
+         if (index !== void 0) {
+-          const position = positions[index];
++          const position = waveTop(positions, index);
+           if (position !== void 0) {
+             idsInViewWithPositions.push({ id, position });
+           }
+@@ -1844,9 +1852,9 @@
+       }
+     }
+     if (targetId !== void 0 && prevPosition === void 0) {
+-      const targetIndex = indexByKey.get(targetId);
++      const targetIndex = waveIndex(indexByKey, targetId);
+       if (targetIndex !== void 0) {
+-        prevPosition = positions[targetIndex];
++        prevPosition = waveTop(positions, targetIndex);
+       }
+     }
+     return () => {
+@@ -1857,7 +1865,7 @@
+       const data = state.props.data;
+       const shouldValidateLockedAnchor = isWeb && dataChanged && mvcpData && scrollTarget === void 0 && targetId !== void 0 && (anchorLock == null ? void 0 : anchorLock.id) === targetId && shouldRestorePosition !== void 0;
+       if (shouldValidateLockedAnchor && targetId !== void 0) {
+-        const index = indexByKey.get(targetId);
++        const index = waveIndex(indexByKey, targetId);
+         if (index !== void 0) {
+           const item = data[index];
+           skipTargetAnchor = item === void 0 || !shouldRestorePosition(item, index, data);
+@@ -1870,20 +1878,20 @@
+         if (targetId === void 0 || skipTargetAnchor) {
+           return true;
+         }
+-        const targetIndex = indexByKey.get(targetId);
+-        return targetIndex === void 0 || positions[targetIndex] === void 0;
++        const targetIndex = waveIndex(indexByKey, targetId);
++        return targetIndex === void 0 || waveTop(positions, targetIndex) === void 0;
+       })();
+       if (shouldUseFallbackVisibleAnchor) {
+         for (let i = 0; i < idsInViewWithPositions.length; i++) {
+           const { id, position } = idsInViewWithPositions[i];
+-          const index = indexByKey.get(id);
++          const index = waveIndex(indexByKey, id);
+           if (index !== void 0 && shouldRestorePosition) {
+             const item = data[index];
+             if (item === void 0 || !shouldRestorePosition(item, index, data)) {
+               continue;
+             }
+           }
+-          const newPosition = index !== void 0 ? positions[index] : void 0;
++          const newPosition = index !== void 0 ? waveTop(positions, index) : void 0;
+           if (newPosition !== void 0) {
+             positionDiff = newPosition - position;
+             anchorIdForLock = id;
+@@ -1893,8 +1901,8 @@
+         }
+       }
+       if (!skipTargetAnchor && targetId !== void 0 && prevPosition !== void 0) {
+-        const targetIndex = indexByKey.get(targetId);
+-        const newPosition = targetIndex !== void 0 ? positions[targetIndex] : void 0;
++        const targetIndex = waveIndex(indexByKey, targetId);
++        const newPosition = targetIndex !== void 0 ? waveTop(positions, targetIndex) : void 0;
+         if (newPosition !== void 0) {
+           const totalSize = getContentSize(ctx);
+           let diff = newPosition - prevPosition;
+@@ -2125,7 +2133,7 @@
+   let match;
+   while (low <= high) {
+     const mid = Math.floor((low + high) / 2);
+-    const top = state.positions[mid];
++    const top = waveTop(state.positions, mid);
+     if (top === void 0) {
+       high = mid - 1;
+     } else {
+@@ -2141,7 +2149,7 @@
+ }
+ function getItemBottom(ctx, index) {
+   var _a3;
+-  const top = ctx.state.positions[index];
++  const top = waveTop(ctx.state.positions, index);
+   if (top === void 0) {
+     return void 0;
+   }
+@@ -2160,7 +2168,7 @@
+   if (start === void 0) {
+     return void 0;
+   }
+-  if (targetIndex !== void 0 && state.positions[start] === void 0) {
++  if (targetIndex !== void 0 && waveTop(state.positions, start) === void 0) {
+     return { end: start, start };
+   }
+   if (targetIndex === void 0) {
+@@ -2170,8 +2178,8 @@
+     }
+   }
+   while (start > 0) {
+-    const top = state.positions[start];
+-    if (top === void 0 || top <= viewportStart || state.positions[start - 1] === void 0) {
++    const top = waveTop(state.positions, start);
++    if (top === void 0 || top <= viewportStart || waveTop(state.positions, start - 1) === void 0) {
+       break;
+     }
+     start--;
+@@ -2185,7 +2193,7 @@
+   }
+   let end = start;
+   while (end + 1 < dataLength) {
+-    const nextTop = state.positions[end + 1];
++    const nextTop = waveTop(state.positions, end + 1);
+     if (nextTop === void 0 || nextTop > viewportEnd) {
+       break;
+     }
+@@ -2426,7 +2434,7 @@
+   }
+   let hasMountedIndex = false;
+   for (const key of state.containerItemKeys.keys()) {
+-    const index = state.indexByKey.get(key);
++    const index = waveIndex(state.indexByKey, key);
+     if (index !== void 0 && index >= start && index <= end) {
+       hasMountedIndex = true;
+       const id = getId(state, index);
+@@ -2469,7 +2477,7 @@
+   let index = requestedStartIndex !== void 0 ? Math.max(0, Math.min(dataLength - 1, requestedStartIndex)) : 0;
+   while (index > 0) {
+     const previousIndex = index - 1;
+-    const previousPosition = positions[previousIndex];
++    const previousPosition = waveTop(positions, previousIndex);
+     if (previousPosition === void 0) {
+       index = previousIndex;
+       continue;
+@@ -2485,7 +2493,7 @@
+     index = previousIndex;
+   }
+   for (; index < dataLength; index++) {
+-    const position = positions[index];
++    const position = waveTop(positions, index);
+     if (position === void 0) {
+       continue;
+     }
+@@ -3137,6 +3145,7 @@
+ // src/core/resetLayoutCachesForDataChange.ts
+ function resetLayoutCachesForDataChange(state) {
+   state.indexByKey.clear();
++  state.indexByKey.wave = void 0;
+   state.idCache.length = 0;
+   state.positions.length = 0;
+   state.columns.length = 0;
+@@ -3208,7 +3217,7 @@
+   let didChangePosition = false;
+   let didRefreshData = false;
+   if (updateLayout) {
+-    const positionValue = positions[itemIndex];
++    const positionValue = waveTop(positions, itemIndex);
+     if (positionValue === void 0) {
+       set$(ctx, `containerPosition${containerIndex}`, POSITION_OUT_OF_VIEW);
+       return { didChangePosition: false, didRefreshData: false };
+@@ -3290,7 +3299,7 @@
+   const column = state.columns[rowStartIndex];
+   if (rowStartIndex > 0) {
+     const prevIndex = rowStartIndex - 1;
+-    const prevPosition = (_a3 = state.positions[prevIndex]) != null ? _a3 : 0;
++    const prevPosition = (_a3 = waveTop(state.positions, prevIndex)) != null ? _a3 : 0;
+     const prevRowStart = findRowStartIndex(state, numColumns, prevIndex);
+     const prevRowHeight = calculateRowMaxSize(ctx, prevRowStart, prevIndex, useAverageSize);
+     currentRowTop = prevPosition + prevRowHeight;
+@@ -3352,7 +3361,7 @@
+   } else {
+     const lastIndex = data.length - 1;
+     const lastId = getId(state, lastIndex);
+-    const lastPosition = positions[lastIndex];
++    const lastPosition = waveTop(positions, lastIndex);
+     if (lastId !== void 0 && lastPosition !== void 0) {
+       if (numColumns > 1) {
+         let rowStart = lastIndex;
+@@ -3394,10 +3403,57 @@
+   for (let i = 0; i < snapToIndices.length; i++) {
+     const idx = snapToIndices[i];
+     getId(state, idx);
+-    const logicalOffset = state.positions[idx];
++    const logicalOffset = waveTop(state.positions, idx);
+     snapToOffsets[i] = toNativeHorizontalOffset(state, logicalOffset, contentSize);
+   }
+   set$(ctx, "snapToOffsets", snapToOffsets);
++}
++
++// Wave: keep the caches themselves stable across the two halves of prepareMVCP.
++function waveTop(positions, index) {
++  const fixed = positions.wave;
++  if (!fixed) return positions[index];
++  return Number.isInteger(index) && index >= 0 && index < fixed.data.length ? index * fixed.height : void 0;
++}
++function waveIndex(map, key) {
++  return map.wave ? typeof key === "string" ? map.wave.get(key) : void 0 : map.get(key);
++}
++function waveStart(top, count, height) {
++  return Math.max(0, Math.min(count - 1, Math.floor(top / height)));
++}
++function waveLayout(ctx, columns) {
++  const state = ctx.state;
++  const { data, waveViewport: fixed, horizontal, overrideItemLayout, snapToIndices, anchoredEndSpace } = state.props;
++  const previous = state.positions.wave;
++  if (!fixed || fixed.data !== data || !data.length || columns !== 1 || horizontal || overrideItemLayout ||
++      snapToIndices || anchoredEndSpace || ctx.scrollAxisGap || !Number.isSafeInteger(fixed.height) || fixed.height <= 0) {
++    if (previous) {
++      state.positions.wave = state.indexByKey.wave = void 0;
++      state.indexByKey.clear();
++      state.positions.length = state.idCache.length = 0;
++      state.sizes.clear();
++      state.sizesKnown.clear();
++    }
++    return false;
++  }
++  // A structural reset detaches indexByKey.wave after prepareMVCP captured the old tops.
++  // An equal replacement can refresh the descriptor without discarding mounted keys.
++  const reset = !previous || previous.height !== fixed.height || state.indexByKey.wave !== previous || previous.epoch !== fixed.epoch;
++  state.positions.wave = state.indexByKey.wave = fixed;
++  if (reset) {
++    state.positions.length = state.idCache.length = 0;
++    state.indexByKey.clear();
++    if (!previous || previous.height !== fixed.height) {
++      state.sizes.clear();
++      state.sizesKnown.clear();
++    }
++    for (const key of ctx.positionListeners.keys()) {
++      const index = fixed.get(key);
++      if (index !== void 0) notifyPosition$(ctx, key, index * fixed.height);
++    }
++  }
++  addTotalSize(ctx, null, data.length * fixed.height);
++  return true;
+ }
+ 
+ // src/core/updateItemPositions.ts
+@@ -3417,6 +3473,7 @@
+ }) {
+   var _a3, _b, _c, _d, _e;
+   const state = ctx.state;
++  state.waveLayoutHeight = state.props.waveHeight;
+   const hasPositionListeners = ctx.positionListeners.size > 0;
+   const {
+     columns,
+@@ -3431,6 +3488,12 @@
+   const dataLength = data.length;
+   const numColumns = (_a3 = peek$(ctx, "numColumns")) != null ? _a3 : 1;
+   const hasColumns = numColumns > 1;
++  const wasFixed = positions.wave;
++  if (waveLayout(ctx, numColumns)) return;
++  if (wasFixed) {
++    startIndex = 0;
++    forceFullUpdate = true;
++  }
+   const indexByKeyForChecking = IS_DEV ? /* @__PURE__ */ new Map() : void 0;
+   const extraData = peek$(ctx, "extraData");
+   const layoutConfig = overrideItemLayout ? { span: 1 } : void 0;
+@@ -3467,7 +3530,7 @@
+     } else if (startIndex < dataLength) {
+       const prevIndex = startIndex - 1;
+       const prevId = getId(state, prevIndex);
+-      const prevPosition = (_c = positions[prevIndex]) != null ? _c : 0;
++      const prevPosition = (_c = waveTop(positions, prevIndex)) != null ? _c : 0;
+       const prevSize = (_d = sizesKnown.get(prevId)) != null ? _d : getItemSize(
+         ctx,
+         prevId,
+@@ -3518,7 +3581,7 @@
+       }
+       indexByKeyForChecking.set(id, i);
+     }
+-    if (currentRowTop !== positions[i]) {
++    if (currentRowTop !== waveTop(positions, i)) {
+       positions[i] = currentRowTop;
+       if (hasPositionListeners) {
+         notifyPosition$(ctx, id, currentRowTop);
+@@ -3635,7 +3698,7 @@
+   if (previousViewableItems) {
+     for (const viewToken of previousViewableItems) {
+       previousViewableKeys.add(viewToken.key);
+-      const currentIndex = state.indexByKey.get(viewToken.key);
++      const currentIndex = waveIndex(state.indexByKey, viewToken.key);
+       const currentItem = currentIndex !== void 0 ? data[currentIndex] : void 0;
+       const containerId = findContainerId(ctx, viewToken.key);
+       let isStillViewable = false;
+@@ -3716,7 +3779,7 @@
+   const viewAreaMode = viewAreaCoveragePercentThreshold != null;
+   const viewablePercentThreshold = viewAreaMode ? viewAreaCoveragePercentThreshold : itemVisiblePercentThreshold;
+   const scroll = scrollState - topPad;
+-  const position = state.positions[index];
++  const position = waveTop(state.positions, index);
+   const size = sizes.get(key) || 0;
+   if (position === void 0) {
+     const value2 = {
+@@ -3813,6 +3876,25 @@
  }
  
  // src/utils/findAvailableContainers.ts
@@ -284,7 +1237,7 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
  function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffered, pendingRemoval, getRequiredItemType, protectedKeys) {
    var _a3;
    const numNeeded = needNewContainers.length;
-@@ -3822,7 +3842,8 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+@@ -3822,7 +3904,8 @@
    const numContainers = peek$(ctx, "numContainers");
    const state = ctx.state;
    const { containerItemMetadata, stickyContainerPool } = state;
@@ -294,11 +1247,13 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
    const pendingRemovalSet = pendingRemoval.length > 0 ? new Set(pendingRemoval) : void 0;
    const requests = needNewContainers.map((itemIndex, order) => ({
      isSticky: state.props.stickyHeaderIndicesSet.has(itemIndex),
-@@ -3838,7 +3859,15 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+@@ -3837,8 +3920,16 @@
+   for (let containerIndex = 0; containerIndex < numContainers; containerIndex++) {
      const key = peek$(ctx, `containerItemKey${containerIndex}`);
      const isPendingRemoval = !!(pendingRemovalSet == null ? void 0 : pendingRemovalSet.has(containerIndex));
-     const isProtected = !!key && !!(protectedKeys == null ? void 0 : protectedKeys.has(key)) && state.indexByKey.has(key);
+-    const isProtected = !!key && !!(protectedKeys == null ? void 0 : protectedKeys.has(key)) && state.indexByKey.has(key);
 -    if (isProtected) {
++    const isProtected = !!key && !!(protectedKeys == null ? void 0 : protectedKeys.has(key)) && waveIndex(state.indexByKey, key) !== void 0;
 +    if (isProtected || keepsRowsInSight && key !== void 0 && isContainerInSight(ctx, containerIndex, state.scroll)) {
 +      continue;
 +    }
@@ -311,22 +1266,84 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
        continue;
      }
      if (stickyContainerPool.has(containerIndex)) {
-@@ -3847,7 +3876,7 @@ function findAvailableContainers(ctx, needNewContainers, startBuffered, endBuffe
+@@ -3847,8 +3938,8 @@
        }
      } else if (key === void 0 || isPendingRemoval) {
        normalCandidates.push({ containerIndex, distance: Number.POSITIVE_INFINITY });
 -    } else if (!shouldAvoidAssignedContainerReuse) {
+-      const index = state.indexByKey.get(key);
 +    } else {
-       const index = state.indexByKey.get(key);
++      const index = waveIndex(state.indexByKey, key);
        if (index !== void 0 && (index < startBuffered || index > endBuffered)) {
          const distance = index < startBuffered ? startBuffered - index : index - endBuffered;
-@@ -4302,6 +4331,16 @@ function calculateItemsInView(ctx, params = {}) {
+         normalCandidates.push({ containerIndex, distance });
+@@ -3975,7 +4066,7 @@
+   const positions = state.positions;
+   for (let i = stickyArray.length - 1; i >= 0; i--) {
+     const stickyIndex = stickyArray[i];
+-    const stickyPos = positions[stickyIndex];
++    const stickyPos = waveTop(positions, stickyIndex);
+     if (stickyPos !== void 0 && scroll >= stickyPos) {
+       return i;
+     }
+@@ -3987,7 +4078,7 @@
+   let isActive = false;
+   for (const containerIndex of state.stickyContainerPool) {
+     const key = peek$(ctx, `containerItemKey${containerIndex}`);
+-    const itemIndex = key ? state.indexByKey.get(key) : void 0;
++    const itemIndex = key ? waveIndex(state.indexByKey, key) : void 0;
+     if (itemIndex === targetIndex) {
+       isActive = true;
+       break;
+@@ -4016,7 +4107,7 @@
+   const state = ctx.state;
+   for (const containerIndex of state.stickyContainerPool) {
+     const itemKey = peek$(ctx, `containerItemKey${containerIndex}`);
+-    const itemIndex = itemKey ? state.indexByKey.get(itemKey) : void 0;
++    const itemIndex = itemKey ? waveIndex(state.indexByKey, itemKey) : void 0;
+     if (itemIndex === void 0) continue;
+     if (isPinnedRenderIndex(itemIndex)) continue;
+     const arrayIdx = stickyArray.indexOf(itemIndex);
+@@ -4030,12 +4121,12 @@
+     const nextIndex = stickyArray[arrayIdx + 1];
+     let shouldRecycle = false;
+     if (nextIndex) {
+-      const nextPos = state.positions[nextIndex];
++      const nextPos = waveTop(state.positions, nextIndex);
+       shouldRecycle = nextPos !== void 0 && scroll > nextPos + drawDistance * 2;
+     } else {
+       const currentId = (_a3 = state.idCache[itemIndex]) != null ? _a3 : getId(state, itemIndex);
+       if (currentId) {
+-        const currentPos = state.positions[itemIndex];
++        const currentPos = waveTop(state.positions, itemIndex);
+         const currentSize = (_b = state.sizes.get(currentId)) != null ? _b : getItemSize(ctx, currentId, itemIndex, state.props.data[itemIndex]);
+         shouldRecycle = currentPos !== void 0 && scroll > currentPos + currentSize + drawDistance * 3;
+       }
+@@ -4105,7 +4196,7 @@
+   for (let i = startBuffered; i <= endBuffered && i < data.length; i++) {
+     const id = (_a3 = idCache[i]) != null ? _a3 : getId(state, i);
+     const size = (_b = sizes.get(id)) != null ? _b : getItemSize(ctx, id, i, data[i]);
+-    const top = positions[i];
++    const top = waveTop(positions, i);
+     if (top + size > scroll) {
+       return i;
+     }
+@@ -4134,7 +4225,7 @@
+   for (let i = startBuffered; i <= endBuffered && i < data.length; i++) {
+     const id = (_a3 = idCache[i]) != null ? _a3 : getId(state, i);
+     const size = (_b = sizes.get(id)) != null ? _b : getItemSize(ctx, id, i, data[i]);
+-    const top = positions[i];
++    const top = waveTop(positions, i);
+     const didPassVisibleEnd = trackVisibleRange(visibleRange, i, top, size, scroll, scrollBottom);
+     if (didPassVisibleEnd) {
+       break;
+@@ -4302,12 +4393,22 @@
      if (minIndexSizeChanged !== void 0) {
        state.minIndexSizeChanged = void 0;
      }
 +    // Wave: when most rows in sight go at once (another order), only the ones that take their place
 +    // are drawn with that change; the rest of the draw distance follows once those have faded in (#3358).
-+    if (dataChanged && state.props.recycleItems && state.props.positionComponentInternal && state.idsInView.filter((id) => indexByKey.get(id) === void 0).length * 2 > state.idsInView.length) {
++    if (dataChanged && state.props.recycleItems && state.props.positionComponentInternal && state.idsInView.filter((id) => waveIndex(indexByKey, id) === void 0).length * 2 > state.idsInView.length) {
 +      scrollBufferTop = scrollBufferBottom = Math.min(drawDistance, INITIAL_DRAW_DISTANCE) / 2;
 +      updateScrollRange();
 +      state.scheduledWork.timeout(() => {
@@ -337,7 +1354,59 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
      let protectedContainerKeys;
      if (dataChanged && doMVCP && state.props.maintainVisibleContentPosition.data && state.didContainersLayout && state.idsInView.length > 0) {
        const shouldRestorePosition = state.props.maintainVisibleContentPosition.shouldRestorePosition;
-@@ -4569,6 +4608,10 @@ function calculateItemsInView(ctx, params = {}) {
+       protectedContainerKeys = /* @__PURE__ */ new Set();
+       for (const id of state.idsInView) {
+-        const index = indexByKey.get(id);
++        const index = waveIndex(indexByKey, id);
+         if (index === void 0) continue;
+         if (shouldRestorePosition && !shouldRestorePosition(data[index], index, data)) continue;
+         protectedContainerKeys.add(id);
+@@ -4327,10 +4428,11 @@
+     let startBuffered = null;
+     let startBufferedId = null;
+     let endBuffered = null;
+-    let loopStart = (_h = suppressInitialScrollSideEffects ? bootstrapInitialScrollState == null ? void 0 : bootstrapInitialScrollState.targetIndexSeed : void 0) != null ? _h : !dataChanged && startBufferedIdOrig ? indexByKey.get(startBufferedIdOrig) || 0 : 0;
++    let loopStart = (_h = suppressInitialScrollSideEffects ? bootstrapInitialScrollState == null ? void 0 : bootstrapInitialScrollState.targetIndexSeed : void 0) != null ? _h : !dataChanged && startBufferedIdOrig ? waveIndex(indexByKey, startBufferedIdOrig) || 0 : 0;
++    if (positions.wave) loopStart = waveStart(scrollTopBuffered, data.length, positions.wave.height);
+     for (let i = loopStart; i >= 0; i--) {
+       const id = (_i = idCache[i]) != null ? _i : getId(state, i);
+-      const top = positions[i];
++      const top = waveTop(positions, i);
+       const size = (_j = sizes.get(id)) != null ? _j : getItemSize(ctx, id, i, data[i]);
+       const bottom = top + size;
+       if (bottom > scrollTopBuffered) {
+@@ -4355,7 +4457,7 @@
+     for (let i = 0; i < prevNumContainers; i++) {
+       const key = peek$(ctx, `containerItemKey${i}`);
+       if (key !== void 0) {
+-        const index = indexByKey.get(key);
++        const index = waveIndex(indexByKey, key);
+         maxIndexRendered = Math.max(maxIndexRendered, index);
+       }
+     }
+@@ -4365,10 +4467,10 @@
+       startNoBuffer: null
+     };
+     const dataLength = data.length;
+-    for (let i = Math.max(0, loopStart); i < dataLength && (!foundEnd || i <= maxIndexRendered); i++) {
++    for (let i = Math.max(0, loopStart); i < dataLength && (!foundEnd || !positions.wave && i <= maxIndexRendered); i++) {
+       const id = (_k = idCache[i]) != null ? _k : getId(state, i);
+       const size = (_l = sizes.get(id)) != null ? _l : getItemSize(ctx, id, i, data[i]);
+-      const top = positions[i];
++      const top = waveTop(positions, i);
+       if (!foundEnd) {
+         trackVisibleRange(visibleRange, i, top, size, scroll, scrollBottom);
+         if (startBuffered === null && top + size > scrollTopBuffered) {
+@@ -4414,7 +4516,7 @@
+     if (dataChanged) {
+       for (let i = 0; i < numContainers; i++) {
+         const itemKey = peek$(ctx, `containerItemKey${i}`);
+-        if (!keyExtractor || itemKey && indexByKey.get(itemKey) === void 0) {
++        if (!keyExtractor || itemKey && waveIndex(indexByKey, itemKey) === void 0) {
+           pendingRemoval.push(i);
+         }
+       }
+@@ -4569,6 +4671,10 @@
            set$(ctx, `containerSticky${i}`, false);
            state.stickyContainerPool.delete(i);
          }
@@ -348,7 +1417,16 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
          set$(ctx, `containerItemKey${i}`, void 0);
          set$(ctx, `containerItemIndex${i}`, void 0);
          set$(ctx, `containerItemData${i}`, void 0);
-@@ -4706,12 +4749,14 @@ function runOrScheduleMVCPRecalculate(ctx) {
+@@ -4576,7 +4682,7 @@
+         set$(ctx, `containerColumn${i}`, -1);
+         set$(ctx, `containerSpan${i}`, 1);
+       } else {
+-        const itemIndex = indexByKey.get(itemKey);
++        const itemIndex = waveIndex(indexByKey, itemKey);
+         if (itemIndex !== void 0) {
+           didChangePositions = syncMountedContainer(ctx, i, itemIndex, {
+             scrollAdjustPending,
+@@ -4706,12 +4812,14 @@
      calculateItemsInView(ctx, { doMVCP: true });
    }
  }
@@ -367,7 +1445,7 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
        set$(ctx, "otherAxisSize", otherAxisSize);
      }
    }
-@@ -4770,7 +4815,16 @@ function updateItemSizesBatch(ctx, measurements) {
+@@ -4770,10 +4878,19 @@
    var _a3;
    const state = ctx.state;
    const result = {};
@@ -384,8 +1462,21 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
 +    const measurement = { ...measured, size };
      const ownsMeasuredItem = measurement.containerId === void 0 || peek$(ctx, `containerItemKey${measurement.containerId}`) === measurement.itemKey;
      if (ownsMeasuredItem) {
-       const index = state.indexByKey.get(measurement.itemKey);
-@@ -4812,7 +4866,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+-      const index = state.indexByKey.get(measurement.itemKey);
++      const index = waveIndex(state.indexByKey, measurement.itemKey);
+       const itemData = index === void 0 ? void 0 : (_a3 = state.props.data) == null ? void 0 : _a3[index];
+       const metadata = measurement.containerId !== void 0 && index !== void 0 && itemData !== void 0 ? resolveContainerItemMetadata(state, measurement.containerId, index, itemData) : void 0;
+       const nextResult = applyItemSize(ctx, measurement.itemKey, measurement.size, metadata);
+@@ -4793,7 +4910,7 @@
+     props: { getFixedItemSize, getItemType, horizontal, onItemSizeChanged, data, maintainScrollAtEnd }
+   } = state;
+   if (!data) return { didMeasureUserScrollAnchorResetItem };
+-  const index = state.indexByKey.get(itemKey);
++  const index = waveIndex(state.indexByKey, itemKey);
+   if (getFixedItemSize) {
+     if (index === void 0) {
+       return { didMeasureUserScrollAnchorResetItem };
+@@ -4812,7 +4929,7 @@
      }
      const size2 = resolvedMeasurementItem.fixedItemSize;
      if (size2 !== void 0 && size2 === sizesKnown.get(itemKey)) {
@@ -394,7 +1485,7 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
        return { didMeasureUserScrollAnchorResetItem };
      }
    }
-@@ -4843,7 +4897,7 @@ function applyItemSize(ctx, itemKey, sizeObj, resolvedMeasurementItem) {
+@@ -4843,7 +4960,7 @@
    if (minIndexSizeChanged !== void 0) {
      state.minIndexSizeChanged = state.minIndexSizeChanged !== void 0 ? Math.min(state.minIndexSizeChanged, minIndexSizeChanged) : minIndexSizeChanged;
    }
@@ -403,7 +1494,34 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
    if (didContainersLayout || checkAllSizesKnown(state, state.startBuffered, state.endBuffered)) {
      const canMaintainScrollAtEnd = shouldMaintainScrollAtEnd && !!(maintainScrollAtEnd == null ? void 0 : maintainScrollAtEnd.onItemLayout);
      return {
-@@ -5772,17 +5826,20 @@ function ScrollAdjust() {
+@@ -4868,7 +4985,7 @@
+     props: { data, horizontal, getItemType, getFixedItemSize }
+   } = state;
+   if (!data) return 0;
+-  const index = indexByKey.get(itemKey);
++  const index = waveIndex(indexByKey, itemKey);
+   const itemData = data[index];
+   let itemType = resolvedMeasurementItem == null ? void 0 : resolvedMeasurementItem.itemType;
+   let fixedItemSize = resolvedMeasurementItem == null ? void 0 : resolvedMeasurementItem.fixedItemSize;
+@@ -4917,7 +5034,7 @@
+   var _a3;
+   const state = ctx.state;
+   const { data, getFixedItemSize } = state.props;
+-  const index = state.indexByKey.get(itemKey);
++  const index = waveIndex(state.indexByKey, itemKey);
+   let fixedItemSize;
+   if (data && getFixedItemSize && index !== void 0) {
+     const itemData = data[index];
+@@ -5012,7 +5129,7 @@
+   if (nextStickyIndex === void 0) {
+     return void 0;
+   }
+-  const nextStickyPosition = state.positions[nextStickyIndex];
++  const nextStickyPosition = waveTop(state.positions, nextStickyIndex);
+   if (nextStickyPosition === void 0) {
+     return void 0;
+   }
+@@ -5772,17 +5889,20 @@
    const ctx = useStateContext();
    const bias = 1e7;
    const [scrollAdjust, scrollAdjustUserOffset] = useArr$(["scrollAdjust", "scrollAdjustUserOffset"]);
@@ -427,7 +1545,7 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
        }
      }
    );
-@@ -6258,7 +6315,9 @@ function handleLayout(ctx, layoutParam, setCanRender) {
+@@ -6258,7 +6378,9 @@
      checkThresholds(ctx);
      if (state) {
        const crossAxisPadding = state.props.horizontal ? (state.props.stylePaddingTop || 0) + (state.props.stylePaddingBottom || 0) : (state.props.stylePaddingLeft || 0) + (state.props.stylePaddingRight || 0);
@@ -438,7 +1556,7 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
      }
      if (IS_DEV && measuredLength === 0) {
        warnDevOnce(
-@@ -6327,6 +6386,10 @@ function onScroll(ctx, event) {
+@@ -6327,6 +6449,10 @@
      return;
    }
    state.lastNativeScroll = newScroll;
@@ -449,7 +1567,7 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
    state.lastNativeScrollTime = Date.now();
    if (state.scrollingTo && state.scrollingTo.offset >= newScroll) {
      const maxOffset = clampScrollOffset(ctx, newScroll, state.scrollingTo);
-@@ -6689,6 +6752,7 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6689,6 +6815,7 @@
      const mode = (_a3 = options == null ? void 0 : options.mode) != null ? _a3 : "sizes";
      state.sizes.clear();
      state.sizesKnown.clear();
@@ -457,7 +1575,7 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
      invalidateContainerFixedItemSizes(state);
      for (const key in state.averageSizes) {
        delete state.averageSizes[key];
-@@ -6696,9 +6760,9 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+@@ -6696,10 +6823,11 @@
      state.minIndexSizeChanged = 0;
      state.scrollForNextCalculateItemsInView = void 0;
      state.pendingTotalSize = void 0;
@@ -467,9 +1585,37 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
 +      state.totalSize = 0;
 +      set$(ctx, "totalSize", 0);
        state.indexByKey.clear();
++      state.indexByKey.wave = void 0;
        state.idCache.length = 0;
        state.positions.length = 0;
-@@ -6752,6 +6816,24 @@ function createImperativeHandle(ctx, scheduleImperativeScrollCommit) {
+       state.columns.length = 0;
+@@ -6729,7 +6857,7 @@
+       end: state.endNoBuffer,
+       endBuffered: state.endBuffered,
+       getAverageItemSizes: () => getAverageItemSizes(state),
+-      indexByKey: (key) => state.indexByKey.get(key),
++      indexByKey: (key) => waveIndex(state.indexByKey, key),
+       isAtEnd: peek$(ctx, "isAtEnd"),
+       isAtStart: peek$(ctx, "isAtStart"),
+       isEndReached: state.isEndReached,
+@@ -6739,19 +6867,37 @@
+       isWithinMaintainScrollAtEndThreshold: peek$(ctx, "isWithinMaintainScrollAtEndThreshold"),
+       listen: (signalName, cb) => listen$(ctx, signalName, cb),
+       listenToPosition: (key, cb) => listenPosition$(ctx, key, cb),
+-      positionAtIndex: (index) => state.positions[index],
++      positionAtIndex: (index) => waveTop(state.positions, index),
+       positionByKey: (key) => {
+-        const index = state.indexByKey.get(key);
+-        return index === void 0 ? void 0 : state.positions[index];
++        const index = waveIndex(state.indexByKey, key);
++        return index === void 0 ? void 0 : waveTop(state.positions, index);
+       },
+       scroll: state.scroll,
+       scrollLength: state.scrollLength,
+       scrollVelocity: getScrollVelocity(state),
+-      sizeAtIndex: (index) => state.sizesKnown.get(getId(state, index)),
++      sizeAtIndex: (index) => state.positions.wave && waveTop(state.positions, index) !== void 0 ? state.positions.wave.height : state.sizesKnown.get(getId(state, index)),
+       sizes: state.sizesKnown,
        start: state.startNoBuffer,
        startBuffered: state.startBuffered
      }),
@@ -494,6 +1640,102 @@ index 40e87cda8c9bc79a889e5542f29af429a24b24d4..87a87e6e4e551cc78ff2ca6a45371bbb
      reportContentInset: (inset) => {
        const didChange = setContentInsetOverride(ctx, inset);
        updateScroll(ctx, state.scroll, true, { markHasScrolled: false });
+@@ -6853,6 +6999,14 @@
+   }
+   if ((_b = config == null ? void 0 : config.keys) == null ? void 0 : _b.length) {
+     const keys = new Set(config.keys);
++    const fixed = keyExtractor.waveViewport;
++    if (fixed && fixed.data === data) {
++      for (const key of keys) {
++        const index = fixed.get(key);
++        if (index !== void 0) addIndex(result, dataLength, index);
++      }
++      keys.clear();
++    }
+     for (let i = 0; i < dataLength && keys.size > 0; i++) {
+       const key = keyExtractor(data[i], i);
+       if (keys.has(key)) {
+@@ -6883,7 +7037,7 @@
+     indexByKey,
+     props: { data, getItemType, renderItem }
+   } = state;
+-  const index = indexByKey.get(key);
++  const index = waveIndex(indexByKey, key);
+   if (index === void 0) {
+     return null;
+   }
+@@ -7285,12 +7439,20 @@
+   const previousNumColumnsProp = state.props.numColumns;
+   const didScrollAxisGapChange = !isFirstLocal && ctx.scrollAxisGap !== nextScrollAxisGap;
+   ctx.scrollAxisGap = nextScrollAxisGap;
++  const oldFixed = state.props.waveViewport;
++  const newFixed = keyExtractor.waveViewport;
++  const waveHeight = newFixed ? newFixed.height : keyExtractor.waveHeight;
++  const waveEpoch = newFixed ? newFixed.epoch : keyExtractor.waveEpoch;
++  const waveIndexed = !!newFixed;
++  const eligibilityChanged = !isFirstLocal && !!oldFixed !== waveIndexed;
++  const epochChanged = !isFirstLocal && state.props.waveEpoch !== waveEpoch;
++  const heightChanged = !isFirstLocal && state.props.waveHeight !== waveHeight;
+   state.didColumnsChange = numColumnsProp !== previousNumColumnsProp || didScrollAxisGapChange;
+   const previousDataLength = (_o = (_n = state.props.data) == null ? void 0 : _n.length) != null ? _o : 0;
+   const didDataReferenceChangeLocal = state.props.data !== dataProp;
+   const didDataKeyChangeLocal = state.props.dataKey !== dataKey;
+   const didDataVersionChangeLocal = state.props.dataVersion !== dataVersion;
+-  const didDataChangeLocal = didDataKeyChangeLocal || didDataVersionChangeLocal || didDataReferenceChangeLocal && checkStructuralDataChange(state, dataProp, state.props.data);
++  const didDataChangeLocal = eligibilityChanged || epochChanged || didDataKeyChangeLocal || didDataVersionChangeLocal || didDataReferenceChangeLocal && checkStructuralDataChange(state, dataProp, state.props.data);
+   const shouldResetFreshDataLayout = !isFirstLocal && didDataChangeLocal && state.hasHadNonEmptyData && (didDataKeyChangeLocal || previousDataLength === 0) && dataProp.length > 0;
+   if (didDataChangeLocal && !initialScrollAtEnd && state.didFinishInitialScroll && ((_p = state.initialScroll) == null ? void 0 : _p.viewPosition) === 1 && state.props.data.length > 0) {
+     clearPreservedInitialScrollTarget(state);
+@@ -7330,6 +7492,9 @@
+     horizontal: !!horizontal,
+     itemsAreEqual,
+     keyExtractor: useWrapIfItem(keyExtractor),
++    waveHeight,
++    waveEpoch,
++    waveViewport: keyExtractor.waveViewport,
+     maintainScrollAtEnd: maintainScrollAtEndConfig,
+     maintainScrollAtEndThreshold,
+     maintainVisibleContentPosition: maintainVisibleContentPositionConfig,
+@@ -7360,6 +7525,13 @@
+     stylePaddingTop: stylePaddingTopState,
+     useWindowScroll: useWindowScrollResolved
+   };
++  // Equal IDs skip layout. Release the previous order with the props, even on a new
++  // extractor for the same array. A pending structural or geometry reset needs its old anchor.
++  if (newFixed !== oldFixed && !heightChanged && !didDataChangeLocal && !state.didDataChange && !state.didColumnsChange &&
++      newFixed && newFixed.data === dataProp && oldFixed && state.positions.wave === oldFixed &&
++      state.indexByKey.wave === oldFixed) {
++    state.positions.wave = state.indexByKey.wave = newFixed;
++  }
+   state.refScroller = refScroller;
+   if (!isFirstLocal && previousAdaptiveRender && !experimental_adaptiveRender) {
+     resetAdaptiveRender(ctx);
+@@ -7370,7 +7542,7 @@
+       { length: Math.min(numColumnsProp, dataProp.length) },
+       (_, i) => getId(state, dataProp.length - 1 - i)
+     );
+-  }, [dataProp, dataKey, dataVersion, numColumnsProp]);
++  }, [dataProp, dataKey, dataVersion, numColumnsProp, waveEpoch]);
+   const initializeStateVars = (shouldAdjustPadding) => {
+     set$(ctx, "lastItemKeys", memoizedLastItemKeys);
+     set$(ctx, "numColumns", numColumnsProp);
+@@ -7551,7 +7723,15 @@
+     state.didColumnsChange = false;
+     state.didDataChange = false;
+     state.isFirst = false;
+-  }, [dataProp, dataKey, dataVersion, numColumnsProp, nextScrollAxisGap]);
++  }, [dataProp, dataKey, dataVersion, numColumnsProp, nextScrollAxisGap, waveEpoch, waveIndexed]);
++  // Wave's useLegendListRef reads the old first row in its parent layout effect,
++  // clears sizes and aligns it once. A child layout reset would move Android's
++  // maintained marker first. Only rebuild here if no parent handled the resize.
++  useEffect(() => {
++    if (heightChanged && state.waveLayoutHeight !== waveHeight) {
++      checkResetContainers(ctx, dataProp, { didColumnsChange: true });
++    }
++  }, [waveHeight]);
+   useLayoutEffect(() => {
+     var _a4;
+     set$(ctx, "extraData", extraData);
 diff --git a/reanimated.js b/reanimated.js
 index f1265fad74189591b5aae86cf2e3a31f9c0fdb02..9f12d5cf75efbd82866a658c06b9b5c21c1539f1 100644
 --- a/reanimated.js

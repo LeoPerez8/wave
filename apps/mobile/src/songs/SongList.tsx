@@ -62,6 +62,10 @@ export type SongListProps<T> = Omit<
   SongRowsOptions<T> & {
     readonly ref?: Ref<LegendListRef> | undefined;
     readonly spine?: Spine | undefined;
+    /** Only for lists of two-line summaries and loading rows. Read the live page when pooling. */
+    readonly hasSummary?: (item: T) => boolean;
+    /** Candidate in the exact, unique summary order. Validate against the live motion key. */
+    readonly cellIndex?: ((key: string) => number | undefined) | undefined;
     readonly renderSlot?: ((props: LegendListRenderItemProps<T>) => ReactNode) | undefined;
     readonly slotType?: ((item: T) => string) | undefined;
     /** A slot's fixed height (default one row); undefined lets it size itself. */
@@ -166,10 +170,38 @@ function DiscHead({
 /** Search's lead song (#2372): larger text grows past its cover, so the row sizes itself. */
 const isLead = (entry: SongListEntry): boolean => entry.state?.leading?.kind === "lead";
 
+// Create the extractor and its metadata together, outside the compiled component.
+// A callback already held by LegendList must keep the descriptor it was given.
+function summaryKey<T>(
+  listKey: (item: T, index: number) => string,
+  epoch: (key: string) => string,
+  height: number,
+  data: readonly T[],
+  cellIndex: SongListProps<T>["cellIndex"],
+) {
+  const waveViewport = cellIndex && {
+    data,
+    height,
+    epoch,
+    get(key: string) {
+      const index = cellIndex(key);
+      if (index === undefined || index < 0 || index >= data.length) return undefined;
+      return listKey(data[index]!, index) === key ? index : undefined;
+    },
+  };
+  return Object.assign((item: T, index: number) => listKey(item, index), {
+    waveEpoch: epoch,
+    waveHeight: height,
+    waveViewport,
+  });
+}
+
 /** The list owns subscriptions. Recycled leaves receive primitive display props and stable actions. */
 export function SongList<T>({
   ref,
   data: ordered,
+  hasSummary,
+  cellIndex,
   rowLookup,
   keyExtractor,
   song,
@@ -360,15 +392,22 @@ export function SongList<T>({
   // A song is another row in another order (`useOrderFade`); the slots among them stay.
   const listKey = useCallback(
     (item: T, index: number) => {
+      if (hasSummary) return turned(keyExtractor(item, index));
       const key = (album ? albumCellKey : keyExtractor)(item, index);
       return song(item) === null ? key : turned(key);
     },
-    [album, albumCellKey, keyExtractor, song, turned],
+    [album, albumCellKey, hasSummary, keyExtractor, song, turned],
   );
   const { alwaysRender } = list;
   const kept = useMemo(
     () => alwaysRender?.keys && { ...alwaysRender, keys: alwaysRender.keys.map(turned) },
     [alwaysRender, turned],
+  );
+  const rowHeight = twoLineRowHeight(fontScale);
+  const visibleCellIndex = given === ordered && data === ordered ? cellIndex : undefined;
+  const viewportKey = useMemo(
+    () => (hasSummary ? summaryKey(listKey, turned, rowHeight, given, visibleCellIndex) : listKey),
+    [given, hasSummary, listKey, rowHeight, turned, visibleCellIndex],
   );
   const listView = (
     <List
@@ -397,13 +436,14 @@ export function SongList<T>({
         )
       }
       ListFooterComponent={given === data ? ListFooterComponent : null}
-      keyExtractor={listKey}
+      keyExtractor={viewportKey}
       renderItem={row}
       extraData={state}
       recycleItems
       {...(slides ? { itemLayoutAnimation: slide ?? itemLayoutAnimation } : {})}
-      estimatedItemSize={twoLineRowHeight(fontScale)}
+      estimatedItemSize={rowHeight}
       getItemType={(item) => {
+        if (hasSummary) return hasSummary(item) ? "librarySong" : "loadingRow";
         const entry = song(item);
         if (entry === null) return `slot:${slotType?.(item) ?? "custom"}`;
         if (isLead(entry)) return "leadSong";
@@ -421,6 +461,7 @@ export function SongList<T>({
         return recycleType;
       }}
       getFixedItemSize={(item, index) => {
+        if (hasSummary) return rowHeight;
         const entry = song(item);
         return entry === null
           ? slotSize === undefined
