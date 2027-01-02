@@ -115,6 +115,59 @@ class FileBeatTest {
     }
   }
 
+  /**
+   * How far off, in ms, a tail is placed after Android's own seek in a fragmented file: it cuts
+   * each index entry to whole microseconds, adds them up, and takes the priming out of the sum,
+   * which has it out already when the index [leavesOut] it. Null when the edge is refused.
+   */
+  private fun androidError(rate: Int, timescale: Int, priming: Int, fragments: Int, leavesOut: Boolean = true,
+    durationCountsPriming: Boolean = false): Double? {
+    val per = 430L
+    val packets = fragments * per - 100
+    fun ticks(samples: Long) = Math.round(samples * timescale / rate.toDouble())
+    fun us(ticks: Long) = ticks * 1_000_000 / timescale
+    val out = ticks(priming.toLong())
+    val durationUs = us(ticks(packets * 1024 - 100 - if (durationCountsPriming) 0 else priming))
+    var total = 0L
+    var fragment = 0
+    while (true) {
+      val entry = ticks((fragment + 1) * per * 1024) - ticks(fragment * per * 1024) - if (leavesOut && fragment == 0) out else 0
+      if (total + us(entry) > durationUs - 30_500_000 + us(out)) break
+      total += us(entry)
+      fragment++
+    }
+    var packet = fragment * per
+    val from = total * timescale / 1_000_000 - ticks(packet * 1024) - out
+    fun time(at: Long) = if (at < packets) us(ticks(at * 1024) + from) else TrackClock.END
+    val clock = TrackClock("audio/mp4a-latm", rate, durationUs, 0, 0, us(-out))
+    val start = clock.tailStart(time(packet)) { time(++packet) }
+    for (k in packet until packets) clock.fed(time(k))
+    return clock.tailOriginMs(start, (packets - packet) * 1024, rate)?.minus((packet * 1024 - priming) * 1000.0 / rate)
+  }
+
+  @Test fun aLongSongsDriftingIndexStillTellsThePriming() {
+    // A minute to two hours, in samples or whole milliseconds, with the priming in the index or not.
+    for (rate in listOf(44100, 48000)) for (timescale in listOf(rate, 1000)) for (priming in listOf(1024, 1600, 2112, 3280)) {
+      for (fragments in listOf(7, 110, 360, 720)) for (leavesOut in listOf(true, false)) {
+        val case = "$rate $timescale $priming $fragments $leavesOut"
+        val off = androidError(rate, timescale, priming, fragments, leavesOut)
+        assertNotNull(case, off)
+        assertEquals(case, 0.0, off!!, if (timescale == 1000) 2.0 else 1.0)
+      }
+    }
+  }
+
+  @Test fun aSeekTooFarOffTheGridIsRefused() {
+    // Over four hours the index has drifted too far to trust.
+    assertNull(androidError(44100, 44100, 1600, 1600))
+  }
+
+  @Test fun aSeekToTheFirstFragmentLacksNothing() {
+    for (priming in listOf(1024, 1600)) for (counts in listOf(false, true)) {
+      assertEquals(0.0, androidError(44100, 44100, priming, 4, durationCountsPriming = counts)!!, 1.0)
+    }
+  }
+
   @Test fun anM4aIsPlacedTheSameWhetherItsDurationCountsThePriming() {
     val whole = us(packets * 1024)
     for (dropped in listOf(0, 1024)) for (durationUs in listOf(playedUs, whole, whole - 900, playedUs + 900)) {

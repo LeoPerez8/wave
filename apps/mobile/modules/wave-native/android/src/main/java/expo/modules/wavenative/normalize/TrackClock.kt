@@ -20,7 +20,7 @@ internal class TrackClock(
   private val aac = mime == "audio/mp4a-latm"
   private var lastUs = END
   private var packetUs = 0L
-  private var earlyUs = 0L
+  private var landedUs = END
 
   /** Player time of the first PCM frame when the file is decoded from its start. */
   val startMs: Double
@@ -42,7 +42,7 @@ internal class TrackClock(
     val target = durationUs - WINDOW_US - PREROLL_US
     val lowest = if (firstUs == END) 0L else minOf(0L, firstUs)
     var at = landed
-    earlyUs = target - landed
+    landedUs = landed
     if (at in maxOf(lowest, target - SKIP_US) until target - EARLY_US) while (at in lowest until target) at = next()
     check(at in maxOf(lowest, target - EARLY_US)..durationUs) { "Tail seek landed outside the window" }
     return at
@@ -62,28 +62,47 @@ internal class TrackClock(
    */
   private fun aacOriginMs(startUs: Long, frames: Long, pcmRate: Int): Double? {
     if (packetUs <= 0) return null
-    val packet = (packetUs * rate / 1_000_000.0).roundToLong()
+    // Times in whole milliseconds make a packet look up to 5% longer or shorter.
+    val heard = packetUs * rate / 1_000_000.0
+    val packet = PACKETS.minBy { abs(it - heard) }.takeIf { abs(it - heard) < it * .06 } ?: heard.roundToLong()
     // An extractor that leaves the edit list alone times the priming from zero.
     val primed = if (firstUs < 0) 0 else delay
     val shiftMs = primed * 1000.0 / rate
-    val again = if (primingLeftOutTwice(startUs, packet)) firstUs / 1000.0 else 0.0
+    val again = (missingUs(startUs, packet) ?: return null) / 1000.0
     val end = lastUs / 1000.0 + (packet - padding) * 1000.0 / rate - shiftMs - again
     val origin = end - frames * 1000.0 / pcmRate
     return origin.takeIf { abs(it - (startUs / 1000.0 - shiftMs - again)) <= 150 }
   }
 
   /**
-   * A download's index leaves the priming out of its fragments' times already, and Android takes
-   * it out again after a seek past the first one (MPEG4Extractor's fragmentedRead). Its samples
-   * are then off the grid of packets that starts at [firstUs]. Priming of whole packets hides that:
-   * there, the song ends short of its duration. A plain M4A may too, but its seek lands on target.
+   * What the times after the seek lack: 0, or [firstUs], or null when it can't be told, and no edge
+   * is better than one 36 ms off. A download's index leaves the priming out of its fragments' times
+   * already, and Android takes it out again after a seek past the first (MPEG4Extractor's
+   * fragmentedRead). The samples are then off the grid of packets that starts at [firstUs].
+   *
+   * Android also cuts each index entry to whole microseconds, so a long song drifts off the grid: by
+   * a sample in 20 fragments at most, so nearly two hours before [DRIFT]. Priming close to whole packets hides it
+   * all; then a song whose times lack it ends short of its duration. A plain M4A may end short too
+   * when its duration counts the priming, but its seek lands within a packet of the target.
    */
-  private fun primingLeftOutTwice(startUs: Long, packet: Long): Boolean {
-    if (firstUs !in (END + 1)..-1) return false
-    fun onGrid(us: Long) = ((us * rate / 1_000_000.0).roundToLong() + 2).mod(packet) <= 4
-    if (!onGrid(startUs - 2 * firstUs)) return false
-    if (!onGrid(startUs - firstUs)) return true
-    return earlyUs > packetUs && lastUs + packet * 1_000_000 / rate < durationUs - 10
+  private fun missingUs(startUs: Long, packet: Long): Long? {
+    if (firstUs !in (END + 1)..-1 || landedUs == firstUs) return 0
+    fun offGrid(us: Long) = (us * rate / 1_000_000.0).roundToLong().mod(packet).let { minOf(it, packet - it) }
+    // A file timed in milliseconds rounds every time here.
+    val coarse = firstUs % 1000 == 0L
+    if (offGrid(firstUs) > 4 * DRIFT) {
+      val once = offGrid(startUs - firstUs)
+      val twice = offGrid(startUs - 2 * firstUs)
+      if (minOf(once, twice) > if (coarse) 3 * DRIFT else DRIFT) return null
+      return if (twice < once) firstUs else 0
+    }
+    if (durationUs - WINDOW_US - PREROLL_US - landedUs <= packetUs) return 0
+    val shortUs = durationUs - lastUs - packet * 1_000_000 / rate
+    return when {
+      shortUs > (if (coarse) 1000 else 10 + landedUs / 5_000_000) -> firstUs
+      shortUs > (if (coarse) -1000 else 10) -> null
+      else -> 0
+    }
   }
 
   companion object {
@@ -91,6 +110,12 @@ internal class TrackClock(
     const val END = Long.MIN_VALUE
     const val WINDOW_US = 30_000_000L
     const val PREROLL_US = 500_000L
+
+    /** Samples in an AAC packet, without and with SBR. */
+    private val PACKETS = longArrayOf(960, 1024, 1920, 2048).toList()
+
+    /** How far, in samples, a seek's time may be off the packets' grid. */
+    private const val DRIFT = 32L
 
     /** How early a seek may land and still be decoded from there. */
     private const val EARLY_US = 1_500_000L

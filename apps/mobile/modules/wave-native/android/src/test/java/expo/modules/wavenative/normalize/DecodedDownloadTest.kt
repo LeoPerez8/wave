@@ -25,7 +25,8 @@ import org.mockito.Mockito.withSettings
 /**
  * A download read from the file to the edge, through the real [FileBeat], [FileLoudness] and
  * [FilePcm]: only Android's extractor and decoder are stand-ins. YouTube's files leave 1,600
- * samples out by their edit list, which the extractor follows and the decoder isn't told of. After a
+ * samples out by their edit list, which the extractor follows. The decoder is told of them, as on the
+ * Redmi, or not, as with an edit list whose length the header doesn't match. After a
  * seek past the first fragment the extractor leaves them out twice, as the Redmi's does.
  */
 class DecodedDownloadTest {
@@ -41,11 +42,16 @@ class DecodedDownloadTest {
   private var packet = 0
   private var leftOut = priming
 
+  /** Whether the decoder is told of the priming, and drops it. */
+  private var told = false
+
   private fun format(): MediaFormat = mock(MediaFormat::class.java, withSettings().stubOnly()).also { format ->
     `when`(format.getString(MediaFormat.KEY_MIME)).thenReturn("audio/mp4a-latm")
     `when`(format.getInteger(MediaFormat.KEY_SAMPLE_RATE)).thenReturn(rate)
     `when`(format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)).thenReturn(1)
-    `when`(format.getInteger(anyString(), anyInt())).thenAnswer { it.getArgument<Int>(1) }
+    `when`(format.getInteger(anyString(), anyInt())).thenAnswer {
+      if (told && it.getArgument<String>(0) == MediaFormat.KEY_ENCODER_DELAY) priming else it.getArgument<Int>(1)
+    }
     `when`(format.containsKey(MediaFormat.KEY_DURATION)).thenReturn(true)
     `when`(format.getLong(MediaFormat.KEY_DURATION)).thenReturn(seconds * 1_000_000L)
     `when`(format.getLong(anyString(), anyLong())).thenReturn(seconds * 1_000_000L)
@@ -70,11 +76,12 @@ class DecodedDownloadTest {
     }.`when`(extractor).seekTo(anyLong(), anyInt())
   }
 
-  /** Hands back each packet whole, the priming too: a click every 500 ms of player time, 250 ms in. */
+  /** Hands back each packet whole, the priming too unless it was [told] of it: a click every 500 ms of player time, 250 ms in. */
   private fun decoder(): MediaCodec {
     val format = format()
     val codec = mock(MediaCodec::class.java, withSettings().stubOnly())
     val waiting = ArrayDeque<Pair<Int, Int>>()
+    var drop = if (told) priming else 0
     `when`(codec.outputFormat).thenReturn(format)
     `when`(codec.dequeueInputBuffer(anyLong())).thenReturn(0)
     `when`(codec.getInputBuffer(anyInt())).thenReturn(ByteBuffer.allocate(1024))
@@ -85,9 +92,11 @@ class DecodedDownloadTest {
     `when`(codec.dequeueOutputBuffer(any(MediaCodec.BufferInfo::class.java), anyLong())).thenAnswer {
       val next = waiting.firstOrNull() ?: return@thenAnswer MediaCodec.INFO_TRY_AGAIN_LATER
       val info = it.getArgument<MediaCodec.BufferInfo>(0)
-      info.offset = 0
+      val dropped = minOf(drop, 1024)
+      drop -= dropped
+      info.offset = 2 * dropped
       info.flags = next.second
-      info.size = if (next.second == MediaCodec.BUFFER_FLAG_END_OF_STREAM) 0 else 2048
+      info.size = if (next.second == MediaCodec.BUFFER_FLAG_END_OF_STREAM) 0 else 2048 - info.offset
       0
     }
     `when`(codec.getOutputBuffer(anyInt())).thenAnswer {
@@ -117,18 +126,23 @@ class DecodedDownloadTest {
 
   private val path get() = folder.newFile().path
 
-  @Test fun anEndIsPlacedByThePacketsTheDecoderWasGiven() {
+  private fun toldOrNot(check: () -> Unit) = listOf(false, true).forEach {
+    told = it
+    check()
+  }
+
+  @Test fun anEndIsPlacedByThePacketsTheDecoderWasGiven() = toldOrNot {
     val edge = onThePhone { FileBeat.measure(path, true) { false } }
     assertEquals("$edge", 74_750.0, edge!!.beatMs!!, 4.0)
     assertTrue("$edge", edge.confidence >= .75)
   }
 
-  @Test fun aStartLeavesOutThePriming() {
+  @Test fun aStartLeavesOutThePriming() = toldOrNot {
     val edge = onThePhone { FileBeat.measure(path, false) { false } }
     assertEquals("$edge", 250.0, edge!!.beatMs!!, 4.0)
   }
 
-  @Test fun theLoudnessReadGivesBothEndsTheSamePlace() {
+  @Test fun theLoudnessReadGivesBothEndsTheSamePlace() = toldOrNot {
     val edges = WholeEdges(true, true)
     val outcome = onThePhone { FileLoudness.measure(path, { false }, edges) }
     assertTrue("$outcome", outcome is FileLoudness.Outcome.Measured)
