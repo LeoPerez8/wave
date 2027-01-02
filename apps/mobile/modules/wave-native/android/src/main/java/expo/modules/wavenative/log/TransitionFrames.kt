@@ -19,6 +19,7 @@ class TransitionFrames(
   private var previous = 0.0
   private var count = 0
   private var longest = 0.0
+  private var interval = 0.0
   private var cancel: (() -> Unit)? = null
   private var motionFrom: Double? = null
   // Each gap's start, length and lateness: the motion's mark comes from JS, after frames past it.
@@ -32,6 +33,7 @@ class TransitionFrames(
     previous = at
     count = 0
     longest = 0.0
+    interval = 0.0
     schedule(nextId)
   }
 
@@ -52,7 +54,9 @@ class TransitionFrames(
   private fun sample(at: Double) {
     if (at < previous) return
     val gap = at - previous
-    val late = lateFrame(gap, intervalMs())
+    // The display may have changed its rate: ask only when a gap doesn't fit the one known (#2874).
+    if (!(gap >= interval * 0.75 && gap <= interval * 1.25)) interval = intervalMs()
+    val late = lateFrame(gap, interval)
     if (late) {
       count++
     }

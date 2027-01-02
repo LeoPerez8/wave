@@ -51,6 +51,10 @@ declare class WaveAppLogModule extends NativeModule<WaveAppLogEvents> {
    */
   awaitTimingUiFrame?(id: number, atMs: number): void;
   takeTimingHitches?(): number[];
+  /** Times the frames of every list that moves from now on (#2874). Missing in older builds. */
+  watchScrollRuns?(): void;
+  /** The scrolled runs since the last call, as Core's `scrollTimings` reads them. */
+  takeScrollRuns?(): Float64Array | readonly number[];
   /**
    * How many ms of [fromMs]..[toMs] (performance.now()'s clock) Wave's process was suspended or off
    * screen, by the freeze watchdog's own thread (#2735). Missing in older builds.

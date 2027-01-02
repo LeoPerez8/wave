@@ -14,7 +14,7 @@ import { WaveAppLog } from "@/native/waveAppLog";
 import { online } from "@/native/waveNative";
 import { PERF_ENABLED, perfMark, registerInputLoad } from "@/perf/perf";
 
-import { interactionCounter, showInteractionSurface } from "./interactionCounts";
+import { interactionCounter, scrollDrags, showInteractionSurface } from "./interactionCounts";
 import { createTransitionFrames } from "./transitionFrames";
 import { createLinkTapMonitor } from "./linkTapMonitor";
 import { menuPress as menuRowPress } from "./menuPress";
@@ -39,6 +39,10 @@ const session = createTimingSession({
   }),
   build: timingBuild,
   interactions: interactionCounter,
+  scrolls: () => {
+    const runs = WaveAppLog?.takeScrollRuns?.();
+    return runs === undefined ? null : scrollDrags.take(runs);
+  },
   later: (ms, run) => {
     setTimeout(run, ms);
   },
@@ -377,6 +381,7 @@ const timingMotionStarted = (id: number, atMs: number): void => {
 let frameCollection: ReturnType<typeof createTransitionFrames> | null = null;
 /** Root lifetime only. The subscription is idle; frame callbacks are tap-scoped. */
 export const startTimingFrameCollection = (): (() => void) => {
+  WaveAppLog?.watchScrollRuns?.();
   const frames = createTransitionFrames({
     now: () => performance.now(),
     request: (callback) => requestAnimationFrame(callback),

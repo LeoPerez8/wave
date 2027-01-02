@@ -65,6 +65,25 @@ class TransitionFramesTest {
     assertEquals(FrameTotals(1, 20.0), frames.stop(1, 36.0))
   }
 
+  @Test fun theDisplaysRateIsAskedOnlyWhenAGapDoesNotFitTheOneKnown() {
+    var hz = 60
+    var asked = 0
+    var callback: ((Double) -> Unit)? = null
+    val frames = TransitionFrames({ asked++; 1000.0 / hz }) { next ->
+      callback = next
+      ({ callback = null })
+    }
+    frames.start(1, 0.0)
+    listOf(16.7, 33.3, 50.0).forEach { callback!!(it) }
+    assertEquals(1, asked)
+    // At 60 Hz 20 ms is on time; the display went to 120 Hz, where it is late.
+    hz = 120
+    callback!!(58.3)
+    callback!!(78.3)
+    assertEquals(3, asked)
+    assertEquals(1, frames.stop(1, 78.3)!!.count)
+  }
+
   @Test fun aMotionStartedLateCountsOnlyTheGapsThatBeganAtOrAfterIt() {
     var callback: ((Double) -> Unit)? = null
     val frames = TransitionFrames({ 1000.0 / 120 }) { next ->

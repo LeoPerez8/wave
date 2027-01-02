@@ -13,6 +13,7 @@ import {
   speedSummaryLine,
   timingSplit,
   type InteractionCounter,
+  type ScrollTiming,
   type TimedInteraction,
   type TimingFrames,
   type TimingKind,
@@ -70,6 +71,8 @@ interface Ports {
   readonly later: (ms: number, run: () => void) => void;
   /** Counts what isn't timed (#2786); without it the summary leaves the interactions out. */
   readonly interactions?: InteractionCounter;
+  /** Each scroll since the last summary, or null where nothing times them (#2874). */
+  readonly scrolls?: () => readonly ScrollTiming[] | null;
 }
 interface Pending {
   id: number;
@@ -796,6 +799,7 @@ export const createTimingSession = (ports: Ports) => {
       if (lastSummary !== null && now - lastSummary < TIMING_BUDGETS.summaryIntervalMs) return;
       const interactions = ports.interactions?.take();
       if (measurements.length === 0 && !interactions?.length) return;
+      const scrolls = ports.scrolls?.() ?? null;
       write(
         speedSummaryLine({
           since,
@@ -806,6 +810,7 @@ export const createTimingSession = (ports: Ports) => {
           hitches,
           lostTaps,
           ...(interactions === undefined ? {} : { interactions }),
+          ...(scrolls === null ? {} : { scrolls }),
         }),
       );
       lastSummary = now;
