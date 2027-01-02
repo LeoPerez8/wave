@@ -17,6 +17,11 @@ export const versionHistoryEn = {
   /** The note under Beta tester. */
   betaTesterNote:
     "Get new versions before everyone else. They can have problems. When you turn this off, this phone keeps its version until the stable one catches up.",
+  /** Confirmation before this phone leaves beta and follows stable updates. */
+  switchToStableTitle: "Switch to stable updates?",
+  switchToStableMessage:
+    "Stable updates are released to everyone after beta testing. If the stable version is older than the one installed, this phone keeps its current version until a compatible stable update is available. No music or other data is deleted.",
+  switchToStableAction: "Switch to Stable",
   /** The heading of the section that holds Send logs to Leo, at the top of the page. */
   logsHead: "Logs",
   sendLogs: "Send logs to Leo",

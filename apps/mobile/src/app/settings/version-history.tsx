@@ -25,7 +25,7 @@ import {
 } from "@/settings/SettingsPage";
 import { setSendLogs, useSendLogs } from "@/settings/sendLogs";
 import { useUpdateUnderWay } from "@/updates/appUpdates";
-import { setBetaTester } from "@/updates/betaTester";
+import { switchBetaTester } from "@/updates/betaTesterSwitch";
 import { useFollowedChannel } from "@/updates/followedChannel";
 import { RUNNING_VERSION } from "@/updates/runningVersion";
 import { setShowWhatsNew, useShowWhatsNew } from "@/updates/showWhatsNew";
@@ -132,7 +132,7 @@ function UpdatesSection() {
           <SettingsSwitch
             label={strings.versionHistory.betaTester}
             value={channel === "ti"}
-            onValueChange={setBetaTester}
+            onValueChange={(on) => void switchBetaTester(on)}
           />
           <Hairline />
           <SettingsNote>{strings.versionHistory.betaTesterNote}</SettingsNote>

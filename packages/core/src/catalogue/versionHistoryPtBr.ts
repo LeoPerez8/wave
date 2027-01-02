@@ -12,6 +12,10 @@ export const versionHistoryPtBr: typeof versionHistoryEn = {
   betaTester: "Beta tester",
   betaTesterNote:
     "Receba as versões novas antes de todo mundo. Elas podem ter problemas. Ao desligar, este celular fica na versão atual até a estável alcançar.",
+  switchToStableTitle: "Voltar para uma versão estável",
+  switchToStableMessage:
+    "As atualizações estáveis são liberadas para todo mundo depois dos testes beta. Se a versão estável for mais antiga que a instalada, este celular mantém a versão atual até haver uma atualização estável compatível. Nenhuma música ou outro dado será apagado.",
+  switchToStableAction: "Voltar para estável",
   logsHead: "Logs",
   sendLogs: "Enviar logs para o Leo",
   sendLogsNote:
