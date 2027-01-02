@@ -3,6 +3,7 @@ package expo.modules.wavenative.log
 import android.app.ActivityManager.RunningAppProcessInfo
 import expo.modules.wavenative.download.DownloadCounts
 import java.io.File
+import java.io.InputStream
 
 /**
  * How a session's end reaches the app log (#331). An uncaught exception is
@@ -10,7 +11,8 @@ import java.io.File
  * leaves a mark; the next launch starts with a line saying the previous session
  * ended in a crash ([reportPrevious]). That launch also writes what Android
  * recorded about sessions that ended badly since the last launch
- * (`ApplicationExitInfo`): crashes Wave couldn't see itself (native ones), ANRs
+ * (`ApplicationExitInfo`): crashes Wave couldn't see itself (native ones, with
+ * where they happened, [NativeCrash]), ANRs
  * with the main thread's stack, a failed start, and every other end but the
  * user's and a package update (#449): a low-memory kill, a signal, a freeze…
  * Each with Wave's memory and what it was doing, where Android recorded them, and
@@ -46,8 +48,9 @@ class SessionRecord(private val folder: File) {
    * [status] is the signal that killed it ([ExitReason.SIGNALED]) or the status it
    * exited with ([ExitReason.EXIT_SELF]). [pssKb] and [rssKb] are Wave's last memory
    * Android knew of (0: not recorded), [importance] what Wave was doing
-   * (`RunningAppProcessInfo.IMPORTANCE_*`, 0: not recorded). [trace] reads an ANR's
-   * thread dump, only for the records that get reported.
+   * (`RunningAppProcessInfo.IMPORTANCE_*`, 0: not recorded). [tombstone] opens a native
+   * crash's tombstone and [trace] reads an ANR's thread dump, only for the records that
+   * get reported.
    */
   class Exit(
     val at: Long,
@@ -57,6 +60,7 @@ class SessionRecord(private val folder: File) {
     val pssKb: Long = 0,
     val rssKb: Long = 0,
     val importance: Int = 0,
+    val tombstone: () -> InputStream? = { null },
     val trace: () -> String? = { null },
   )
 
@@ -153,11 +157,15 @@ class SessionRecord(private val folder: File) {
       ExitReason.OTHER -> if (ordinary(exit)) return null else "$session was closed by Android ($record)"
       ExitReason.USER_REQUESTED, ExitReason.USER_STOPPED, ExitReason.PACKAGE_UPDATED -> return null
     }
-    val described = listOfNotNull(if (exit.description.isNullOrBlank()) what else "$what: ${exit.description}", state(exit), downloads())
+    val described = listOfNotNull(if (exit.description.isNullOrBlank()) what else "$what: ${exit.description}", state(exit), downloads(), nativeCrash(exit))
       .joinToString("\n")
     val mainThread = exit.trace()?.let(::mainThreadStack) ?: return described
     return "$described\nMain thread:\n$mainThread"
   }
+
+  /** Where a native crash happened, null for any other end or when Android kept no readable tombstone. */
+  private fun nativeCrash(exit: Exit): String? =
+    if (exit.reason != ExitReason.CRASH_NATIVE) null else runCatching { exit.tombstone()?.use { NativeCrash.read(it) } }.getOrNull()
 
   /** "Wave was on screen; PSS 312 MB, RSS 401 MB": what Android recorded of Wave at the end, null when nothing. */
   private fun state(exit: Exit): String? {

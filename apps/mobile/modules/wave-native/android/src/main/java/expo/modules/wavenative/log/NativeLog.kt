@@ -186,6 +186,7 @@ object NativeLog {
         pssKb = info.pss,
         rssKb = info.rss,
         importance = info.importance,
+        tombstone = { info.traceInputStream },
       ) {
         if (info.reason == ApplicationExitInfo.REASON_ANR) readTrace(info) else null
       }
