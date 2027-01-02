@@ -144,12 +144,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export const ARTIST_PHOTO_RETRY_MS: Readonly<Record<Exclude<ArtistPhotoOutcome, "found">, number>> =
   { unmatched: 7 * DAY_MS, failed: DAY_MS };
 
-const isDue = (check: ArtistPhotoCheck | undefined, now: number): boolean => {
-  if (check === undefined) return true;
-  if (check.outcome === "found") return false;
-  const since = now - check.checkedAt;
-  return since >= 0 && since >= ARTIST_PHOTO_RETRY_MS[check.outcome];
-};
+/** When an artist's photo is looked up again after [check]; never for a found one. */
+export const artistPhotoRetryAt = (check: ArtistPhotoCheck): number =>
+  check.outcome === "found" ? Infinity : check.checkedAt + ARTIST_PHOTO_RETRY_MS[check.outcome];
+
+const isDue = (check: ArtistPhotoCheck | undefined, now: number): boolean =>
+  check === undefined || now >= artistPhotoRetryAt(check);
 
 /**
  * The artists whose photo to look up now, in the order given, with the name to

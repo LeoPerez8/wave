@@ -40,13 +40,13 @@ beforeEach(async () => {
     .run();
 });
 
-const due = () => selectArtistPhotoLookups(db, now).map((artist) => artist.key);
+const due = () => selectArtistPhotoLookups(db, now).due.map((artist) => artist.key);
 
 describe("artist photo lookups", () => {
   test("every artist is due at first, except 'Various Artists', with the name to search", () => {
     assert.deepEqual(due().toSorted(), ["björk", "pixies", "radiohead"]);
     assert.equal(
-      selectArtistPhotoLookups(db, now).find((artist) => artist.key === "radiohead")?.query,
+      selectArtistPhotoLookups(db, now).due.find((artist) => artist.key === "radiohead")?.query,
       "Radiohead",
     );
   });
@@ -110,7 +110,7 @@ describe("artist photo lookups", () => {
     addTrack(old, { title: "Airbag", artist: "radiohead" });
     await migrateTestDatabase(old);
     assert.deepEqual(
-      selectArtistPhotoLookups(old, now).map((artist) => artist.key),
+      selectArtistPhotoLookups(old, now).due.map((artist) => artist.key),
       ["radiohead"],
     );
   });

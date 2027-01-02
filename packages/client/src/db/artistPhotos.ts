@@ -3,7 +3,8 @@
  * (Core's `artistPhotoLookups`), each lookup's outcome, and the saved files.
  * Kept free of Expo so the store tests run it against a real SQLite.
  */
-import { artistPhotoLookups, type ArtistPhotoCheck } from "@wave/core";
+import { artistPhotoLookups, artistPhotoRetryAt, type ArtistPhotoCheck } from "@wave/core";
+import { max } from "drizzle-orm";
 
 import type { LibraryDatabase } from "./database.ts";
 import * as schema from "./schema.ts";
@@ -36,8 +37,28 @@ export type ArtistPhotoRecord =
     })
   | (ArtistPhotoCheck & { readonly outcome: "unmatched" | "failed" });
 
-/** The library's artists whose photo is due at [now], in the Library's order. */
-export const selectArtistPhotoLookups = (db: LibraryDatabase, now: number): ArtistPhotoLookup[] => {
+/** What a run over the artists' photos starts from. */
+export interface ArtistPhotoLookups {
+  /** The library's artists whose photo is due, in the Library's order. */
+  readonly due: readonly ArtistPhotoLookup[];
+  /** When the first of the others is due again (a miss's retry time); Infinity for none. */
+  readonly retryAt: number;
+  /** The newest artist these were chosen from (`selectNewestArtist`). */
+  readonly newestArtist: number;
+}
+
+/**
+ * The id of the artist added last, 0 for none. Ids are never given twice, so none was added since
+ * an earlier answer unless this one is higher.
+ */
+export const selectNewestArtist = (db: LibraryDatabase): number =>
+  db
+    .select({ id: max(schema.artists.id) })
+    .from(schema.artists)
+    .get()?.id ?? 0;
+
+/** The library's artists whose photo is due at [now], and when the next ones are. */
+export const selectArtistPhotoLookups = (db: LibraryDatabase, now: number): ArtistPhotoLookups => {
   const { artists, artistPhotos } = schema;
   const checks = new Map<string, ArtistPhotoCheck>(
     db
@@ -55,7 +76,15 @@ export const selectArtistPhotoLookups = (db: LibraryDatabase, now: number): Arti
     .from(artists)
     .orderBy(artists.sort, artists.id)
     .all();
-  return artistPhotoLookups(library, checks, now);
+  const due = artistPhotoLookups(library, checks, now);
+  const dueKeys = new Set(due.map(({ key }) => key));
+  let retryAt = Infinity;
+  for (const { key } of library) {
+    const check = checks.get(key);
+    if (check !== undefined && !dueKeys.has(key))
+      retryAt = Math.min(retryAt, artistPhotoRetryAt(check));
+  }
+  return { due, retryAt, newestArtist: selectNewestArtist(db) };
 };
 
 /** Records how [artistKey]'s lookup went, replacing any earlier one. */
