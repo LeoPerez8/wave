@@ -33,7 +33,7 @@ export const monthsBefore = (now: number, months: number) => {
 };
 
 /** A string's hash, an unsigned 32-bit number (FNV-1a): the daily draw. */
-const hash = (text: string): number => {
+export const hash = (text: string): number => {
   let value = 0x81_1c_9d_c5;
   for (let index = 0; index < text.length; index++) {
     value ^= text.charCodeAt(index);
