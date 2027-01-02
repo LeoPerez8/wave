@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { mock, test } from "node:test";
-import { createElement } from "react";
+import { createElement, type Context } from "react";
 import type { SharedValue } from "react-native-reanimated";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 
@@ -34,6 +34,10 @@ interface Store<T> {
 interface Scope {
   renders: Record<string, number>;
   shown: Record<string, unknown>;
+  /** Which Now Playing screen is in front (`PartyCoverScreen`). */
+  coverScreen?: Context<"player" | "queue">;
+  /** Whether each of the player's fades moves, by what it holds. */
+  fades: Record<string, unknown>;
   sheetShown: boolean;
   sheetListeners: Set<() => void>;
   playback: Store<PlaybackState>;
@@ -62,6 +66,7 @@ const scope = (): Scope => {
   return (global[SCOPE_KEY] ??= {
     renders: {},
     shown: {},
+    fades: {},
     sheetShown: false,
     sheetListeners: new Set(),
     playback: { state: idle, listeners: new Set() },
@@ -88,12 +93,18 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
 >([import.meta.resolve("./PlayerView.tsx"), import.meta.resolve("./CoverPress.tsx")], {
   ...nativeStubs(),
   "@/motion/Liquid": stubModule(`
-    export const LiquidSwap = ({ children, fill }) => {
+    export const LiquidSwap = ({ children, fill, order }) => {
       globalThis.${SCOPE_KEY}.shown.playerCoverFill = fill;
+      globalThis.${SCOPE_KEY}.shown.coverOrder = order;
       return children;
     };
   `),
-  "@/motion/Crossfade": stubModule("export const Crossfade = ({ children }) => children ?? null;"),
+  "@/motion/Crossfade": stubModule(`
+    export const Crossfade = ({ active, swapKey, children }) => {
+      globalThis.${SCOPE_KEY}.fades[swapKey] = active;
+      return children ?? null;
+    };
+  `),
   "./albumDeparture": stubModule(
     "export const AlbumDeparture = () => null, flyToAlbum = () => {};",
   ),
@@ -106,6 +117,7 @@ const [{ PlayerView }, { CoverPress }] = await loadWithStubs<
   "@/party/party": stubModule(`
       import { createContext } from ${react};
       export const PartyCoverScreen = createContext("player");
+      ${shared}.coverScreen = PartyCoverScreen;
       export const useParty = () => null;
     `),
   "react-native-reanimated": stubModule(`
@@ -646,4 +658,93 @@ test("a streamed song's album line opens its album, and is plain text with no al
   assert.deepEqual(await tapAlbum("MPREb_c"), ["vidC", "MPREb_c"]);
   assert.equal(await tapAlbum(null), undefined);
   assert.equal(await tapAlbum("MPREb_c", true), undefined);
+});
+
+/** Now Playing open on song a, playing. */
+const openOnSongA = async () => {
+  const s = scope();
+  s.sheetShown = true;
+  s.shown = {};
+  s.fades = {};
+  const item = song("a");
+  s.playback.state = { ...idle, status: "ready", isPlaying: true, playWhenReady: true, item };
+  s.queue.state = { entries, index: 0, context: { kind: "allSongs" } };
+  s.networkSignal.state = { signal: "playing", backOnline: false };
+  s.starLookup.state = {};
+  s.favorites.state = new Set();
+  const player = createElement(PlayerView, { item, details: null });
+  const on = (screen: "player" | "queue") =>
+    createElement(s.coverScreen!.Provider, { value: screen }, player);
+  let renderer!: ReactTestRenderer;
+  await act(() => {
+    renderer = create(on("player"));
+  });
+  s.renders = {};
+  return {
+    s,
+    renderer,
+    turnTo: (screen: "player" | "queue") => act(() => renderer.update(on(screen))),
+  };
+};
+
+test("a turn to the Queue and back renders the fades and not the player (#3451)", async () => {
+  const { s, renderer, turnTo } = await openOnSongA();
+  try {
+    assert.equal(s.fades["a"], true);
+    await turnTo("queue");
+    assert.equal(s.fades["a"], false, "behind the Queue the next song just lands");
+    assert.equal(s.fades["none"], false);
+    await turnTo("player");
+    assert.equal(s.fades["a"], true);
+    assert.equal(s.renders.PlayerView ?? 0, 0);
+  } finally {
+    await act(() => renderer.unmount());
+  }
+});
+
+test("what the player doesn't show of playback, the network or the queue renders it zero times (#3451)", async () => {
+  const { s, renderer } = await openOnSongA();
+  const rendersFor = async (change: () => void) => {
+    s.renders = {};
+    await act(change);
+    return s.renders.PlayerView ?? 0;
+  };
+  const report = (change: Partial<PlaybackState>) => () =>
+    emit(s.playback, { ...s.playback.state, ...change });
+  try {
+    const counts = {
+      pause: await rendersFor(report({ isPlaying: false, playWhenReady: false })),
+      play: await rendersFor(report({ isPlaying: true, playWhenReady: true })),
+      buffering: await rendersFor(report({ status: "buffering", loadingSince: 1 })),
+      ready: await rendersFor(report({ status: "ready", loadingSince: null })),
+      backOnline: await rendersFor(() =>
+        emit(s.networkSignal, { signal: "playing", backOnline: true }),
+      ),
+      songAddedBefore: await rendersFor(() =>
+        emit(s.queue, {
+          ...s.queue.state,
+          entries: [{ key: "z", trackId: "9" }, ...entries],
+          index: 1,
+        }),
+      ),
+    };
+    assert.deepEqual(counts, {
+      pause: 0,
+      play: 0,
+      buffering: 0,
+      ready: 0,
+      backOnline: 0,
+      songAddedBefore: 0,
+    });
+    assert.equal(s.shown.coverOrder, 1, "the cover still knows its place in the queue");
+    // What it shows still renders it.
+    assert.equal(
+      await rendersFor(() => emit(s.networkSignal, { signal: "slow", backOnline: false })),
+      1,
+    );
+    assert.equal(await rendersFor(report({ status: "idle", error: "boom" })), 1);
+    assert.ok(typeof s.shown.notice === "string" && s.shown.notice.length > 0);
+  } finally {
+    await act(() => renderer.unmount());
+  }
 });

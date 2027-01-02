@@ -261,8 +261,11 @@ const traceAsync = async <A>(
     promise = read();
   });
   // The write stamp (#1588: `databaseWrites`, one pragma row) is the main connection's own count
-  // of its writes, so it's read there; it reads no Library data.
-  const stamps = queries.filter((query) => query.sql.includes("pragma_data_version")).length;
+  // of its writes, so it's read there; it reads no Library data. So is a list's mark (#3458:
+  // `markShuffleWrites`), the last row of a TEMP log only that connection has.
+  const stamps = queries.filter((query) =>
+    /pragma_data_version|\bshuffle_writes?\b|\bshuffle_write_\d/.test(query.sql),
+  ).length;
   return { result: await promise, mainStatements: queries.length - stamps };
 };
 

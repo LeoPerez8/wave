@@ -159,7 +159,7 @@ export interface CollectionStore {
 }
 
 /** The albums', artists' and genres' part of the Library store, over its shared reads and writes. */
-export const collectionStore = ({ attempt }: LibraryStoreAccess): CollectionStore => {
+export const collectionStore = ({ attempt, markedList }: LibraryStoreAccess): CollectionStore => {
   return {
     listAlbums: attempt("list albums", (db) => selectAlbums(db, undefined)),
 
@@ -169,7 +169,7 @@ export const collectionStore = ({ attempt }: LibraryStoreAccess): CollectionStor
     artistNamesForLink: (after) =>
       attempt("read artist link names", (db) => selectArtistNamesForLink(db, after)),
 
-    listArtists: attempt("list artists", (db) => listArtistsSync(db)),
+    listArtists: markedList(attempt("list artists", (db) => listArtistsSync(db))),
 
     listArtistsPage: (page) =>
       attempt("list artists", (db) => selectArtists(db, { page, scope: "files" })),

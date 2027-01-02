@@ -35,6 +35,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
   type ReactNode,
   lazy,
   Suspense,
@@ -79,7 +80,7 @@ import { useFollowWhileShown } from "./closedFollow";
 import { CoverPress } from "./CoverPress";
 import { CoverSwap } from "./CoverSwap";
 import { MotionSlot, enterContent, leaveContent } from "@/motion/MotionSlot";
-import { PartyCoverScreen, useParty } from "@/party/party";
+import { PartyCoverScreen, useParty, type PartyOn } from "@/party/party";
 import { MINI_ART } from "@/playback/miniPlayerShape";
 import { networkSignalState } from "@/playback/networkSignal";
 import { playbackState, type PlaybackState } from "@/playback/Player";
@@ -244,7 +245,6 @@ function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: Artwork
 
   const qr = shown && party?.qrShown === true;
   useTurnsToQueue(!qr);
-  const moving = useContext(PartyCoverScreen) === "player" && !reduceMotion;
   const cover = (
     <Animated.View
       // With the gestures on, the press around it is what screen readers read.
@@ -332,22 +332,55 @@ function NowPlayingArtwork({ song, uri, signal, streamed, shown, step }: Artwork
             cover
           )}
         </View>
-        <LayoutAnimationConfig skipEntering>
-          {qr && (
-            <Suspense fallback={null}>
-              <Animated.View
-                className="absolute inset-0"
-                entering={moving ? enterContent : undefined}
-                exiting={moving ? leaveContent : undefined}
-              >
-                <PartyQrCover party={party} size={size} />
-              </Animated.View>
-            </Suspense>
-          )}
-        </LayoutAnimationConfig>
+        <QrLayer party={qr ? party : null} size={size} />
       </Carried>
     </View>
   );
+}
+
+/** The party's QR code over the cover. It follows the turn itself, so the artwork doesn't. */
+function QrLayer({ party, size }: { party: PartyOn | null; size: number }) {
+  const reduceMotion = useReducedMotion();
+  const moving = useContext(PartyCoverScreen) === "player" && !reduceMotion;
+  return (
+    <LayoutAnimationConfig skipEntering>
+      {party !== null && (
+        <Suspense fallback={null}>
+          <Animated.View
+            className="absolute inset-0"
+            entering={moving ? enterContent : undefined}
+            exiting={moving ? leaveContent : undefined}
+          >
+            <PartyQrCover party={party} size={size} />
+          </Animated.View>
+        </Suspense>
+      )}
+    </LayoutAnimationConfig>
+  );
+}
+
+/**
+ * `Crossfade` and `MotionSlot` while the player is in front: behind the Queue or a closed sheet
+ * the next song just lands. Each follows the turn itself, so a turn renders these frames and not
+ * the player whose words they hold (#3451).
+ */
+function PlayerCrossfade(props: Omit<ComponentProps<typeof Crossfade>, "active">) {
+  const active = useContext(PartyCoverScreen) === "player";
+  return <Crossfade {...(props as ComponentProps<typeof Crossfade>)} active={active} />;
+}
+
+function PlayerSlot(props: Omit<ComponentProps<typeof MotionSlot>, "active">) {
+  return <MotionSlot {...props} active={useContext(PartyCoverScreen) === "player"} />;
+}
+
+/** `CoverSwap` at the song's place in the queue, which an edit before it moves with no new song. */
+function QueuedCoverSwap(props: Omit<ComponentProps<typeof CoverSwap>, "order">) {
+  const order = useFollowWhileShown(
+    queueState.subscribe,
+    () => queueState.get().index,
+    props.shown,
+  );
+  return <CoverSwap {...props} order={order} />;
 }
 
 type LinkProps = {
@@ -589,19 +622,22 @@ export function PlayerView({ item, details }: Props) {
   useSongDrawn("player", item.id);
   const gestures = useCoverGestures();
   const step = useSharedValue(1);
-  const queueIndex = useFollowWhileShown(queueState.subscribe, () => queueState.get().index, shown);
   const adder = usePlayingAdder(shown);
   const artist = details?.artist ?? item.artist ?? strings.playbackText.unknownArtist;
   const ytMusic = useYtMusicEnabled();
   const streamedCover = useStreamedCover(item.id, shown, ytMusic);
   const album =
     details?.album ?? item.album ?? streamedCover?.albumName ?? strings.playbackText.unknownAlbum;
-  const failure = useFollowWhileShown(playbackState.subscribe, playbackState.get, shown);
-  const visible = useContext(PartyCoverScreen) === "player";
-  const notice = playerNotice(playerTrouble(failure), strings);
-  const { signal } = useFollowWhileShown(
+  // Only what the player draws of each: playing, pausing and buffering change neither (#3451).
+  const notice = useFollowWhileShown(
+    playbackState.subscribe,
+    () => playerNotice(playerTrouble(playbackState.get()), strings),
+    shown,
+    strings,
+  );
+  const signal = useFollowWhileShown(
     networkSignalState.subscribe,
-    networkSignalState.get,
+    () => networkSignalState.get().signal,
     shown,
   );
   const secondary = useThemeColor("secondary");
@@ -711,8 +747,7 @@ export function PlayerView({ item, details }: Props) {
       : streamedTo?.kind === "choose"
         ? { targets: streamedTo.targets }
         : null;
-  // Behind the Queue or a closed sheet the next song just lands.
-  const swaps = { active: visible, swapKey: item.id, duration: MOTION_MS.artworkSwap } as const;
+  const swaps = { swapKey: item.id, duration: MOTION_MS.artworkSwap } as const;
   const artistCredit =
     shown && credits ? (
       <ArtistStack key={item.id} label={spoken ?? artist} fallback={direct} {...credits}>
@@ -730,7 +765,7 @@ export function PlayerView({ item, details }: Props) {
       <View className="flex-1">
         <CoverShadow step={gestures ? step : undefined} />
         <MorphingPart part="cover" step={gestures ? step : undefined} style={{ flex: 1 }}>
-          <CoverSwap song={item.id} order={queueIndex} shown={shown}>
+          <QueuedCoverSwap song={item.id} shown={shown}>
             <NowPlayingArtwork
               song={item.id}
               shown={shown}
@@ -739,7 +774,7 @@ export function PlayerView({ item, details }: Props) {
               streamed={streamedCover}
               step={step}
             />
-          </CoverSwap>
+          </QueuedCoverSwap>
         </MorphingPart>
       </View>
       <View style={{ gap: CELL }}>
@@ -747,7 +782,7 @@ export function PlayerView({ item, details }: Props) {
           <View className="min-w-0 flex-1 flex-row items-center">
             {/* Shrinks to the space the chevron leaves: the title scrolls inside it. */}
             <MorphingPart part="title" style={{ flexShrink: 1, minWidth: 0 }}>
-              <Crossfade {...swaps}>
+              <PlayerCrossfade {...swaps}>
                 <Carried
                   part="title"
                   song={item.id}
@@ -765,7 +800,7 @@ export function PlayerView({ item, details }: Props) {
                     textStyle={titleStyle}
                   />
                 </Carried>
-              </Crossfade>
+              </PlayerCrossfade>
             </MorphingPart>
             {relatedChevron && (
               <ArrivingPart when="credits">
@@ -789,24 +824,23 @@ export function PlayerView({ item, details }: Props) {
         {/* Who added the song ends the artist line, in the star's column; the artist shrinks first. */}
         <View className="flex-row items-center" style={{ gap: CELL }}>
           <MorphingPart part="artist" className="min-w-0 flex-1">
-            <Crossfade {...swaps}>{artistCredit}</Crossfade>
+            <PlayerCrossfade {...swaps}>{artistCredit}</PlayerCrossfade>
           </MorphingPart>
           <ArrivingPart
             when="credits"
             className="items-center"
             style={adder === undefined ? NO_ADDER : { width: ADDER_COLUMN }}
           >
-            <Crossfade
+            <PlayerCrossfade
               opaque
-              active={visible}
               swapKey={adder === undefined ? "none" : `${adder.name} ${adder.photoUrl ?? ""}`}
             >
               {adder && <MemberCircle initial={adder.initial} photoUrl={adder.photoUrl} />}
-            </Crossfade>
+            </PlayerCrossfade>
           </ArrivingPart>
         </View>
         <ArrivingPart when="album">
-          <MotionSlot active={visible} swapKey={notice ?? `album ${item.id}`}>
+          <PlayerSlot swapKey={notice ?? `album ${item.id}`}>
             {notice === null ? (
               <MetaLink
                 label={album}
@@ -830,7 +864,7 @@ export function PlayerView({ item, details }: Props) {
                 </Text>
               </View>
             )}
-          </MotionSlot>
+          </PlayerSlot>
         </ArrivingPart>
       </View>
     </View>

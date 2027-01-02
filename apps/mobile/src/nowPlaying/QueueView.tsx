@@ -259,10 +259,8 @@ const UP_NEXT_PER_FRAME = 4;
 /** Legend List's default draw distance below the screen, which it fills with rows too. */
 const DRAW_DISTANCE = 250;
 
-/** What the sticky bar draws its slice of the Now Playing ground from. */
+/** Where the sticky bar's slice of the Now Playing ground sits. */
 type Ground = {
-  /** The ground's colours (`useBackgroundColors`). */
-  readonly colors: GroundColors;
   /** The list's top on the sheet, where the bar sticks. */
   readonly top: SharedValue<number>;
   readonly heads: Heads;
@@ -303,12 +301,22 @@ const placeOnList = (place: BarPlace, { scroll, first, second, aside }: Heads) =
 const BarGroundContext = createContext<Ground | null>(null);
 
 /**
+ * The ground's colours (`useBackgroundColors`), past the list too: every turn to the Queue and every
+ * new cover changes them, and only the bars' slices draw them (#3451).
+ */
+const GroundColoursContext = createContext<GroundColors | null>(null);
+
+function GroundSlice() {
+  return <Background colors={use(GroundColoursContext)!} />;
+}
+
+/**
  * The ground behind the sticky bar while it sticks: the sheet's gradient
  * where the bar sits, so the rows scrolling under it don't show through.
  * Elsewhere nothing passes under the bar, which shows the sheet's own.
  */
 function BarGround({ place, ground }: { place: BarPlace; ground: Ground }) {
-  const { colors, top, heads } = ground;
+  const { top, heads } = ground;
   const { height } = useWindowDimensions();
   const style = useAnimatedStyle(() => {
     const { first, second, scroll, aside } = heads;
@@ -325,7 +333,7 @@ function BarGround({ place, ground }: { place: BarPlace; ground: Ground }) {
       className="absolute left-0 right-0 top-0"
       style={[{ height }, style]}
     >
-      <Background colors={colors} />
+      <GroundSlice />
     </Animated.View>
   );
 }
@@ -904,6 +912,7 @@ type UpNextListProps = {
 export const UpNextList = memo(function UpNextList({
   active = true,
   visible = active,
+  ground,
   ...pane
 }: UpNextListProps) {
   const reduceMotion = useReducedMotion();
@@ -932,16 +941,18 @@ export const UpNextList = memo(function UpNextList({
   );
   const { rows, turning } = useCoveredOrder(shown, shown.orders, { moves, turn: hold.turn });
   return (
-    <UpNextRows
-      {...pane}
-      queue={rows.queue}
-      reshuffles={rows.reshuffles}
-      orders={rows.orders}
-      hold={hold}
-      turning={turning}
-      active={active}
-      visible={visible}
-    />
+    <GroundColoursContext value={ground}>
+      <UpNextRows
+        {...pane}
+        queue={rows.queue}
+        reshuffles={rows.reshuffles}
+        orders={rows.orders}
+        hold={hold}
+        turning={turning}
+        active={active}
+        visible={visible}
+      />
+    </GroundColoursContext>
   );
 });
 
@@ -950,14 +961,13 @@ const UpNextRows = memo(function UpNextRows({
   active,
   visible,
   bottomInset: paneInset,
-  ground,
   paneTop,
   queue,
   reshuffles,
   orders,
   hold,
   turning,
-}: Required<UpNextListProps> & {
+}: Required<Omit<UpNextListProps, "ground">> & {
   queue: QueueState;
   reshuffles: number;
   /** The changes so far that came under a picture. */
@@ -1449,10 +1459,7 @@ const UpNextRows = memo(function UpNextRows({
     () => ({ scroll, first: firstHead, second: secondHead, aside: headingSeat.ui, travel }),
     [scroll, firstHead, secondHead, headingSeat, travel],
   );
-  const barGround = useMemo<Ground>(
-    () => ({ colors: ground, top: groundTop, heads }),
-    [ground, groundTop, heads],
-  );
+  const barGround = useMemo<Ground>(() => ({ top: groundTop, heads }), [groundTop, heads]);
 
   // The Queue stays mounted between showings (NowPlayingSheet's `QueuePane`),
   // hidden in an `Activity` that tears these effects down and sets them up
@@ -1530,6 +1537,9 @@ const UpNextRows = memo(function UpNextRows({
     return () => clearTimeout(timer);
   }, [batchLoading, batchAt]);
   const revealPicks = openingStatus?.phase === "refining" && motion;
+  // Only the opening line, the requests and a batch's new songs move by it: without any of them a
+  // turn of the pages draws no row again (#3451).
+  const rowMotion = motion && (openingStatus !== null || requests.length > 0 || batchAt !== null);
   const renderItem = useCallback(
     ({ item }: { item: QueueRow }) => {
       if (item.kind === "historyHead") return <SectionHead label={strings.playbackText.history} />;
@@ -1543,7 +1553,7 @@ const UpNextRows = memo(function UpNextRows({
           <SeatedRow
             seat={headingSeat}
             style={openingShift}
-            exiting={motion ? leaveContent : undefined}
+            exiting={rowMotion ? leaveContent : undefined}
           >
             <MagicOpeningLine
               key={`${item.status.sessionId}:${language}`}
@@ -1556,13 +1566,13 @@ const UpNextRows = memo(function UpNextRows({
         );
       if (item.kind === "requests")
         return (
-          <Animated.View exiting={motion ? leaveContent : undefined}>
+          <Animated.View exiting={rowMotion ? leaveContent : undefined}>
             <Suspense fallback={null}>
               <PartyRequestsSection
                 waiting={requests}
                 height={rowHeight}
                 arriving={requestsArriving}
-                moving={motion}
+                moving={rowMotion}
               />
             </Suspense>
           </Animated.View>
@@ -1588,7 +1598,7 @@ const UpNextRows = memo(function UpNextRows({
         newKeys !== null && item.entry.contextIndex === null && Number(item.entry.key) >= newKeys;
       const arrival = justAdded
         ? enterQueuedSong
-        : motion &&
+        : rowMotion &&
             (revealPicks || (batchAt !== null && item.index >= batchAt)) &&
             item.entry.contextIndex !== null
           ? enterContent
@@ -1642,7 +1652,7 @@ const UpNextRows = memo(function UpNextRows({
       revealPicks,
       newKeys,
       batchAt,
-      motion,
+      rowMotion,
       statusLines,
       rowHeight,
     ],
@@ -1665,7 +1675,7 @@ const UpNextRows = memo(function UpNextRows({
       requests,
       requestsArriving,
       rowHeight,
-      motion,
+      rowMotion,
       newKeys,
     }),
     [
@@ -1678,7 +1688,7 @@ const UpNextRows = memo(function UpNextRows({
       requests,
       requestsArriving,
       rowHeight,
-      motion,
+      rowMotion,
       newKeys,
     ],
   );
