@@ -323,6 +323,35 @@ test("a row that slid out to leave is back in place once another takes its view"
   }
 });
 
+// A row's slot can be reused after a swipe that did not slide it out (#2364).
+test("a recycled row starts in place after a swipe left its offset on the slot", async () => {
+  let renderer: ReactTestRenderer | undefined;
+  const row = (rowKey: string) =>
+    createElement(
+      SwipeableRow,
+      { swipe, rowKey } as unknown as RowProps,
+      createElement("text", null, rowKey),
+    );
+  const place = () =>
+    renderer!.root
+      .findAll((node) => node.type === "view" && node.props.style?.transform !== undefined)
+      .at(-1)!.props.style.transform[0].translateX;
+  await act(() => {
+    renderer = create(row("song:1"));
+  });
+  try {
+    await act(() =>
+      rowViews(renderer!)[0]!.props.onLayout({ nativeEvent: { layout: { width: 300 } } }),
+    );
+    await act(() => scope.__wavePan!.onUpdate({ translationX: -200 }));
+    assert.equal(place(), -200, "the row follows the swipe before the slot is reused");
+    await act(() => renderer!.update(row("song:2")));
+    assert.equal(place(), 0, "the reused slot starts unswiped for the next song");
+  } finally {
+    await act(() => renderer?.unmount());
+  }
+});
+
 test("a row that couldn't leave slides back, and one that did stays out", async () => {
   for (const left of [true, false]) {
     let renderer: ReactTestRenderer | undefined;
