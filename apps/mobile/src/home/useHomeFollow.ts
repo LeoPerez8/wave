@@ -184,7 +184,7 @@ const useHomeFollowState = (reading: boolean) => {
       .runPromise(LibraryStore)
       .then((store) => {
         if (active)
-          stopHistory = store.listeningHistoryVersion.subscribe(() => {
+          stopHistory = store.homeFollowVersion.subscribe(() => {
             if (sight.visible()) refresh();
           });
       })

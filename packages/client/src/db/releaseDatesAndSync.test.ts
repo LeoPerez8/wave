@@ -25,6 +25,7 @@ import {
   selectUnkeyedReleaseVideos,
 } from "./releaseDates.ts";
 import { linkSongs } from "./songs.ts";
+import { mHomeFollowRevision } from "./homeFollowRevision.ts";
 import { mLibraryCleanup } from "./libraryCleanup.ts";
 import { mSongListRevision, settleSongList, songListDue } from "./songListRevision.ts";
 import {
@@ -203,6 +204,7 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
         "genre_artist_answers",
         "genre_changes",
         "genre_pairs",
+        "home_follow_state",
         "library_cleanup",
         "playlist_timeline_actions",
         "playlist_timeline_cursors",
@@ -218,10 +220,11 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
       triggers.filter((name) => !names(db, "trigger").includes(name)),
       [],
     );
-    // Every one of the song list's and the clean-up's triggers stands after the last migration.
+    // Every one of the song list's and the clean-up's and Home's triggers stands after the last migration.
     for (const [prefix, migration] of [
       ["song_list_", mSongListRevision],
       ["library_cleanup_", mLibraryCleanup],
+      ["home_follow_", mHomeFollowRevision],
     ] as const)
       assert.equal(triggersOf(db, prefix).length, migration.match(/CREATE TRIGGER/gu)?.length);
     assert.deepEqual(db.all(sql`PRAGMA foreign_key_check`), []);

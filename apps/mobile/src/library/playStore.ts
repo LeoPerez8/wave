@@ -20,6 +20,8 @@ import {
   endPlay,
   type RecordedPlay,
 } from "@wave/client/db/playHistory";
+import type { LibraryDatabase } from "@wave/client/db/database";
+import { homeFollowRevision } from "@wave/client/db/homeFollowRevision";
 import { removedPlaysAmong, removePlays, restorePlays } from "@wave/client/db/playRemovals";
 import {
   latestListeningHistory,
@@ -146,6 +148,12 @@ export interface PlayStore {
   /** Changes after every committed listening write, including progress and each sync page. */
   readonly listeningHistoryVersion: Pick<ExternalStore<number>, "get" | "subscribe">;
   /**
+   * Moves when a history write, or anything written before it, changed what Home's follow cards
+   * are read from (`homeFollowRevision`, and the UTC day): a play's first count, not each save of it
+   * (#3461).
+   */
+  readonly homeFollowVersion: Pick<ExternalStore<number>, "get" | "subscribe">;
+  /**
    * The lowest play id the history writes since `listeningHistoryVersion` was [version] may
    * have changed (#1622): 0 when any may have (a sync, or a version too old to tell),
    * `Number.MAX_SAFE_INTEGER` when they only added plays after every play on record, null
@@ -155,8 +163,19 @@ export interface PlayStore {
 }
 
 /** What a write to the plays tells the rest of the store: one per store, passed to each subject that changes them. */
-export const playChanges = () => {
+export const playChanges = (db: LibraryDatabase) => {
   const listeningHistoryVersion = makeExternalStore(0);
+  const homeFollowVersion = makeExternalStore(0);
+  const homeRevision = (): string | null => {
+    try {
+      const { listening, follows } = homeFollowRevision(db);
+      // The UTC day too: a release is out at its UTC midnight (Core's `followFeed`).
+      return `${listening}:${follows}:${new Date().toISOString().slice(0, 10)}`;
+    } catch {
+      return null;
+    }
+  };
+  let homeReadAt = homeRevision();
   // The lowest play id each recent history write may have changed, by the version it made
   // (`listeningHistoryChangedFrom`, #1622); 0: any play.
   const historyChanges: { readonly version: number; readonly from: number }[] = [];
@@ -164,6 +183,11 @@ export const playChanges = () => {
     historyChanges.push({ version: listeningHistoryVersion.get() + 1, from });
     if (historyChanges.length > 64) historyChanges.shift();
     listeningHistoryVersion.update((value) => value + 1);
+    const revision = homeRevision();
+    // Unread, it may have changed.
+    if (revision !== null && revision === homeReadAt) return;
+    homeReadAt = revision;
+    homeFollowVersion.update((value) => value + 1);
   };
   const listeningHistoryChangedFrom = (version: number): number | null => {
     if (version >= listeningHistoryVersion.get()) return null;
@@ -183,6 +207,7 @@ export const playChanges = () => {
   const countedPlaysVersion = () => playsVersion;
   return {
     listeningHistoryVersion,
+    homeFollowVersion,
     listeningHistoryChangedFrom,
     historyChanged,
     countedPlaysChanged,
@@ -198,6 +223,7 @@ export const playStore = (
   { db, attempt, writeAttempt }: LibraryStoreAccess,
   {
     listeningHistoryVersion,
+    homeFollowVersion,
     listeningHistoryChangedFrom,
     historyChanged,
     countedPlaysChanged,
@@ -243,6 +269,7 @@ export const playStore = (
 
   return {
     listeningHistoryVersion,
+    homeFollowVersion,
     listeningHistoryChangedFrom,
     songPlayedBefore: (play) =>
       attempt("read whether a song was played before", (db) => songPlayedBefore(db, play)),

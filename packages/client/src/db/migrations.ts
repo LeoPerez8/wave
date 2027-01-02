@@ -15,6 +15,7 @@ import { mPlayRemovals } from "./playRemovalsMigration.ts";
 import { recoverLeftCredits } from "./leftCredits.ts";
 import { repairMergedDuplicates } from "./duplicateSongs.ts";
 import { linkPlaylistItemSongs, mPlaylistItemSongs } from "./playlistItemSongs.ts";
+import { mHomeFollowRevision } from "./homeFollowRevision.ts";
 import { mLibraryCleanup } from "./libraryCleanup.ts";
 import { mSongListRevision } from "./songListRevision.ts";
 import { buildSongs, mSongs } from "./songsMigration.ts";
@@ -2517,6 +2518,12 @@ export default {
       { idx: 120, when: 1_802_174_400_000, tag: "0120_legacy_removal_songs", breakpoints: true },
       { idx: 121, when: 1_802_260_800_000, tag: "0121_artwork_refs", breakpoints: true },
       { idx: 122, when: 1_802_347_200_000, tag: "0122_library_cleanup", breakpoints: true },
+      {
+        idx: 123,
+        when: 1_802_433_600_000,
+        tag: "0123_home_follow_revision",
+        breakpoints: true,
+      },
     ],
   },
   migrations: {
@@ -2643,5 +2650,6 @@ export default {
     m0120,
     m0121,
     m0122: mLibraryCleanup,
+    m0123: mHomeFollowRevision,
   },
 };

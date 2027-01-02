@@ -118,7 +118,7 @@ const make = Effect.gen(function* () {
   opening.mark("recording titles");
   opening.end();
 
-  const changes = playChanges();
+  const changes = playChanges(db);
   const songList = lastSongList();
 
   return LibraryStore.of({

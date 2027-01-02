@@ -14,6 +14,7 @@ import {
   keyFollowArtists,
   type FollowReleaseCache,
 } from "@wave/client/db/followReleases";
+import { homeFollowRevision } from "@wave/client/db/homeFollowRevision";
 import type { FollowRelease, FollowedArtist, FollowLevel } from "@wave/core";
 import {
   selectFollow,
@@ -94,6 +95,13 @@ export interface FollowStore {
 
 /** The follows' part of the Library store, over its shared reads and writes. */
 export const followStore = ({ db, attempt, writeAttempt }: LibraryStoreAccess): FollowStore => {
+  // What the last few lists of releases read, by the releases asked about (#3461): Home's visit
+  // and the check after it ask again each time, and mostly nothing they read has changed.
+  const heard = new Map<
+    string,
+    { readonly revision: number; readonly answer: ReturnType<typeof followReleaseListening> }
+  >();
+  const KEPT_LISTS = 4;
   return {
     followShowCache: attempt("read shows", (db) => readFollowShows(db)),
     saveFollowShows: (row) => writeAttempt("save shows", () => saveFollowShows(db, row)),
@@ -114,7 +122,23 @@ export const followStore = ({ db, attempt, writeAttempt }: LibraryStoreAccess): 
         Effect.asVoid,
       ),
     followReleaseListening: (releases) =>
-      attempt("read release listening", (db) => followReleaseListening(db, releases)),
+      Effect.suspend(() => {
+        const asked = JSON.stringify(releases);
+        return attempt("read release listening", (db) => {
+          // Read first: a write while the rest is read leaves the answer stale, never wrongly kept.
+          const revision = homeFollowRevision(db).listening;
+          const kept = heard.get(asked);
+          if (kept?.revision === revision) return kept;
+          return { revision, answer: followReleaseListening(db, releases) };
+        }).pipe(
+          Effect.map((read) => {
+            heard.delete(asked);
+            heard.set(asked, read);
+            if (heard.size > KEPT_LISTS) heard.delete(heard.keys().next().value!);
+            return read.answer;
+          }),
+        );
+      }),
     listFollows: attempt("list follows", (db) => selectFollows(db)),
     countFollows: attempt("count follows", (db) => countFollows(db)),
     getFollow: (name) => attempt("read follow", (db) => selectFollow(db, name)),
