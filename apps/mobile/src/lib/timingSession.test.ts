@@ -1005,6 +1005,27 @@ test("a touch a scroll took over has no lift: its step counts from the touch (#1
   assert.match(h.lines[0]!, /from \/: response 70 ms, .*from the touch\)/);
 });
 
+test("a swipe still counts from its touch, and its line adds the finger's lift (#3449)", () => {
+  const h = setup();
+  h.at(100);
+  h.session.touch(100);
+  h.at(150);
+  h.session.touchEnded();
+  h.at(160);
+  const id = h.session.beginTouched("pop", "/playlists");
+  h.session.fingerLifted(id, 158);
+  h.session.fingerLifted(id + 1, 159);
+  finishPop(h, id, 400);
+  const [line] = h.lines;
+  const [, response] = /response (\d+) ms, .*from the touch\)/.exec(line!)!;
+  assert.match(
+    line!,
+    new RegExp(
+      `from the finger's lift at \\+58 ms: response ${Number(response) - 58} ms, first frame \\d+ ms$`,
+    ),
+  );
+});
+
 test("a later touch's lift isn't the step's (#1600)", () => {
   const h = setup();
   h.at(100);

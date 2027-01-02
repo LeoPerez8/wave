@@ -249,6 +249,9 @@ const awaitFirstFrame = (id: number): void => {
   }
 };
 
+/** The finger that swiped [id]'s step in lifted at [atMs]: JS doesn't hear that from a gesture. */
+export const timingFingerLifted = session.fingerLifted;
+
 /**
  * The UI thread made [id]'s switch at [atMs], a worklet's frame timestamp (Choreographer's clock,
  * as `timingMotionStarted`'s), with no commit to count from (#1600): Android's frame timing answers

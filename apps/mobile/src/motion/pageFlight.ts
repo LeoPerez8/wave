@@ -1,4 +1,5 @@
 import { makeExternalStore } from "@wave/client/externalStore";
+import { flightPage } from "@wave/core";
 import { useLocalSearchParams } from "expo-router";
 import { useSyncExternalStore } from "react";
 
@@ -47,7 +48,13 @@ export const startPageFlight = (
   if (opensUnseen()) return undefined;
   const key = `page:${++count}`;
   opening = undefined;
-  startFlight(key, { ...plan, lead, opensPage: true, landWithin: MOUNTS_WITHIN_MS });
+  startFlight(key, {
+    ...plan,
+    lead,
+    opensPage: true,
+    page: flightPage(subject),
+    landWithin: MOUNTS_WITHIN_MS,
+  });
   if (flights.get().get(key)?.parts[lead]?.fromRect === undefined) {
     endFlight(key);
     return undefined;

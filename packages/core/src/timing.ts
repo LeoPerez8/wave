@@ -152,6 +152,11 @@ export interface TimingTap {
   /** Set when [firstFrameMs] is the frame on screen (#1569): JS's frame after the commit. */
   readonly jsFirstFrameMs?: number;
   readonly settledMs: number;
+  /**
+   * From the zero to the lift of the gesture that made it, for one counted from its touch: a swipe's
+   * own travel. Its line then also gives the milestones from the lift.
+   */
+  readonly fingerLiftMs?: number;
   readonly background?: readonly string[];
   readonly offline?: boolean;
   readonly longestJsBlockMs?: number;
@@ -244,6 +249,13 @@ const rendersText = (renders: readonly TimingRender[] | undefined): string => {
   return `; renders over ${SLOW_RENDER_MS} ms: ${names}`;
 };
 
+/** "; from the finger's lift at +312 ms: response 9 ms, first frame 41 ms", after the older numbers. */
+const fromLiftText = ({ zero, fingerLiftMs, responseMs, firstFrameMs }: TimingTap): string => {
+  if (zero !== "touch" || fingerLiftMs === undefined || !(fingerLiftMs >= 0)) return "";
+  const since = (ms: number) => timingDuration(Math.max(0, ms - fingerLiftMs));
+  return `; from the finger's lift at +${timingDuration(fingerLiftMs)}: response ${since(responseMs)}, first frame ${since(firstFrameMs)}`;
+};
+
 export const slowTapLine = (tap: TimingTap): string | null => {
   if (!timingBudgetExceeded(tap)) return null;
   const budget = TIMING_BUDGETS[tap.kind];
@@ -267,7 +279,7 @@ export const slowTapLine = (tap: TimingTap): string | null => {
     ...(tap.offline ? ["offline"] : []),
     `longest JS block ${timingDuration(tap.longestJsBlockMs ?? 0)}`,
   ].join("; ");
-  return `Slow ${KIND_NAMES[tap.kind]} to ${tap.to} from ${tap.from}: ${split}response ${timingDuration(tap.responseMs)}, first frame ${firstFrameText(tap.firstFrameMs, tap.jsFirstFrameMs)}, settled ${timingDuration(tap.settledMs)} (budget ${limits}${zero}); ${context}${rendersText(tap.renders)}`;
+  return `Slow ${KIND_NAMES[tap.kind]} to ${tap.to} from ${tap.from}: ${split}response ${timingDuration(tap.responseMs)}, first frame ${firstFrameText(tap.firstFrameMs, tap.jsFirstFrameMs)}, settled ${timingDuration(tap.settledMs)} (budget ${limits}${zero}); ${context}${rendersText(tap.renders)}${fromLiftText(tap)}`;
 };
 
 /**
