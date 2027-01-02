@@ -210,7 +210,10 @@ export const openArtist = (id: number, known?: ArtistRow | null, from?: DetailOp
   readAhead("artist", id);
   open("artist", id, known, withFlight(integratedQuery(from), artistPageSubject(id)));
 };
-export const openGenre = (id: number, known?: GenreRow | null): void => open("genre", id, known);
+export const openGenre = (id: number, known?: GenreRow | null): void => {
+  readAhead("genre", id);
+  open("genre", id, known);
+};
 export const openPlaylist = (id: number, known?: PlaylistRow | null): void => {
   readAhead("playlist", id);
   open("playlist", id, known, withFlight("", playlistPageSubject(id)));

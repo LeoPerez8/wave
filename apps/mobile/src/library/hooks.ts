@@ -1,4 +1,5 @@
 import {
+  librarySongSort,
   longListBurstPace,
   type CollectionKind,
   type FavoriteEntry,
@@ -25,6 +26,7 @@ import type { AlbumSongCount } from "@wave/client/db/songOrder";
 import type { HomePlays, HomeSections } from "@wave/client/db/playHistory";
 import { scanState, type ScanState } from "./LibraryScan";
 import { scanBannerScan } from "./scanBanner";
+import { genreOpeningQuery } from "./genreOpening";
 import { homeReads } from "./homeReads";
 import { LibraryStore, type LibraryStoreError } from "./LibraryStore";
 import {
@@ -58,6 +60,7 @@ import {
   useLibraryQuery,
   type LibraryQuery,
 } from "./sharedQueries";
+import { settingSongSortNow } from "./songSort";
 
 export { libraryQuery, useLibraryQuery } from "./sharedQueries";
 
@@ -523,6 +526,10 @@ export const playlistQuery = (id: number): LibraryQuery<PlaylistDetail | null> =
   );
 
 readsAhead("playlist", (id) => keepRecentlyOpened(playlistQuery(id)));
+// The page's own query (`GenreSongList.tsx`), in the sort it opens in.
+readsAhead("genre", (id) =>
+  keepRecentlyOpened(genreOpeningQuery(id, librarySongSort(settingSongSortNow("genre")))),
+);
 
 /** Library › Favorites' query: re-read when a star or a song changes. */
 export const favoriteEntriesQuery = storeQuery(
