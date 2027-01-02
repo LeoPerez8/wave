@@ -274,6 +274,20 @@ const beforeTransactions = (db: TestDatabase, times: number, edit: () => void) =
   }) as typeof transaction;
 };
 
+test("a tag edit saved while the very first link reads is left to the next link", () =>
+  withStore(async (db, store) => {
+    const { playlistId } = createPlaylist(db, "Drive", [streamed("a", "Lucky")], 0);
+    await scanSave(store, file("x", "Something"));
+    beforeTransactions(
+      db,
+      1,
+      () => void Effect.runSync(store.saveTagEdit([file("x", "Lucky")], [])),
+    );
+    assert.equal(await link(store), 0);
+    assert.equal(await quietScan(store), 1);
+    assert.deepEqual(sources(db, playlistId), ["library"]);
+  }));
+
 test("a whole link whose playlists keep changing reads again off the thread, then leaves it to the next scan", () =>
   withStore(async (db) => {
     const store = await loadLibraryStore(root, db, { offThreadReads: true });

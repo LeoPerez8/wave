@@ -38,7 +38,9 @@ until a link sees it, so a scan cut short loses none, and a scan that changed no
 one waits). It reads everything the first time in each release (row -2), while titles aren't all
 kept, and past 500 unseen songs. `linkChanged.test.ts` compares it with the whole link over random
 edits. Any new write of a song's title, artist credit, length or file outside `saveBatch` calls
-`noteUnlinkedSongs`.
+`noteUnlinkedSongs`. Accepted gap: after a rollback to a release from before #3459, a song saved
+there that no link sees stays unlinked when the same newer version comes back, until the next
+release's first link.
 
 ## Measurements
 

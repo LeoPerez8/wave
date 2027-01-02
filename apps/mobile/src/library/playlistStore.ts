@@ -96,6 +96,7 @@ import {
   linkChangedPlaylistEntries,
   linkedFilesStand,
   markPlaylistsLinked,
+  notePlaylistLinkStart,
   selectPlaylistEntriesRevision,
   selectPlaylistLinkScope,
   selectUnlinkedSongs,
@@ -663,6 +664,7 @@ export const playlistStore = ({
     // song saved in between stays for the next link.
     linkPlaylistEntries: (release) =>
       Effect.gen(function* () {
+        yield* writeAttempt("start linking playlist entries", () => notePlaylistLinkStart(db));
         for (let tries = LINK_TRIES; ; tries--) {
           const { revision, scope } = yield* attempt(
             "read what changed since the last link",

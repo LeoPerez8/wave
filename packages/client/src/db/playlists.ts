@@ -984,8 +984,8 @@ export const selectUnlinkedSongs = (
 /**
  * Notes that [trackIds] were saved without linking entries to them, in the save's transaction.
  * Every write of what a link reads of a song with a file (its title, artist credit, length or
- * file) links, as `saveBatch` can, or calls this. Nothing to note until a link has run: the first
- * one reads everything.
+ * file) links, as `saveBatch` can, or calls this. Nothing to note until a link has started
+ * (`notePlaylistLinkStart`): the first one reads everything.
  */
 export const noteUnlinkedSongs = (db: LibraryDatabase, trackIds: readonly number[]): void => {
   if (trackIds.length === 0) return;
@@ -1001,6 +1001,18 @@ export const noteUnlinkedSongs = (db: LibraryDatabase, trackIds: readonly number
     SELECT ${sql.raw(String(UNLINKED_SONG))} - value, ${save}
     FROM json_each(${JSON.stringify(trackIds)}) WHERE true
     ON CONFLICT (playlist_id) DO UPDATE SET revision = excluded.revision`);
+};
+
+/**
+ * Has saves noted from now on (`noteUnlinkedSongs`), before a link reads: one that lands while
+ * the very first link reads waits for the next. Until that link is done, [LINKED_RELEASE] holds
+ * -1, no release's number, so it still reads everything.
+ */
+export const notePlaylistLinkStart = (db: LibraryDatabase): void => {
+  db.insert(schema.playlistRevisions)
+    .values({ playlistId: LINKED_RELEASE, revision: -1 })
+    .onConflictDoNothing()
+    .run();
 };
 
 /** Forgets the songs a link has seen ([songs]), but for those saved again since it read them. */
