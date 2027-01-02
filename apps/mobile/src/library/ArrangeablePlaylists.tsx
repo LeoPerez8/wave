@@ -1,3 +1,4 @@
+import { rowIcon } from "@/components/rowIcon";
 import { usePageListOffset } from "@/lib/useListScroll";
 import IconGripVertical from "@tabler/icons-react-native/IconGripVertical";
 import {
@@ -45,6 +46,8 @@ import {
 } from "./listDrag";
 import type { PlaylistRow } from "@wave/client";
 import { moveShownPlaylist } from "./playlistOrder";
+
+const RowGripVertical = rowIcon(IconGripVertical);
 
 /** The handle's touch target across: 48 dp, the handle drawn at its end. */
 const GRIP_TARGET = grid.stateCell + CELL * 2;
@@ -167,7 +170,7 @@ const ArrangeableCell = memo(function ArrangeableCell({
             {list ? (
               renderListMenu(playlist)
             ) : (
-              <IconGripVertical
+              <RowGripVertical
                 size={ICON.settings.size}
                 color={look.grip}
                 strokeWidth={ICON.button.stroke}

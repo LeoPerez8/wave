@@ -1,3 +1,4 @@
+import { rowIcon } from "@/components/rowIcon";
 import { useRenderCost } from "@/lib/renderCost";
 import { LibraryInvites } from "@/collaboration/LibraryInvites";
 import { useScreenContent } from "@/lib/screenTiming";
@@ -72,6 +73,8 @@ import { Crossfade } from "@/motion/Crossfade";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { motionDuration, timingConfig, useReducedMotion } from "@/motion/motionDuration";
 import { MOTION_MS } from "@wave/core";
+
+const RowDotsVertical = rowIcon(IconDotsVertical);
 const PlaylistViewportExperiment =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" &&
   process.env.EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT === "1"
@@ -343,7 +346,7 @@ export function PlaylistsList({ empty }: { empty: string }) {
   const renderListMenu = useCallback(
     (playlist: PlaylistRow) => (
       <IconButton
-        icon={IconDotsVertical}
+        icon={RowDotsVertical}
         style={{ alignItems: "flex-end" }}
         label={`${menuLabel}, ${playlist.name}`}
         verbatim

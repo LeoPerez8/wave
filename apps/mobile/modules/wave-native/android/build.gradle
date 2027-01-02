@@ -34,6 +34,17 @@ configurations {
   }
 }
 
+// IconPainter calls classes react-native-svg keeps to its package (#3487), which a release may change.
+// Any other version stops the build here, before an APK exists.
+def svgPainted = '15.15.5'
+def svgInstalled = new groovy.json.JsonSlurper()
+  .parse(project(':react-native-svg').file('../package.json')).version
+if (svgInstalled != svgPainted) {
+  throw new GradleException("react-native-svg is $svgInstalled, but IconPainter.kt was checked with " +
+    "$svgPainted and uses its private PathParser and ViewBox. Set svgPainted to the new version in " +
+    "wave-native/android/build.gradle and merge only if IconPainterTest passes: it compares the pixels.")
+}
+
 dependencies {
   // The Kotlin shared with Wave desktop (#1144): the YT Music client, downloads and
   // tags, with jaudiotagger, innertubex (GPL-3.0, from JitPack), ktor and kotlinx.serialization.
@@ -53,6 +64,9 @@ dependencies {
   compileOnly 'com.facebook.react:react-android'
   // How a page closes, which only its patch has (PageClose). The app provides it.
   compileOnly project(':react-native-screens')
+  // Row icons paint with its path parser (IconPainter). The app provides it.
+  compileOnly project(':react-native-svg')
+  testImplementation project(':react-native-svg')
   // ktor's OkHttp 5 replaces React Native's OkHttp 4 app-wide, but not React Native's
   // okhttp-urlconnection 4 cookie jar, which calls OkHttp 4 internals: any fetch to a host that
   // set a cookie (Deezer) then killed the app (#119). The BOM moves every OkHttp module to 5.

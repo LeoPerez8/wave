@@ -10,6 +10,7 @@ import { CELL, grid } from "../grid";
 import { Mosaic } from "../Mosaic";
 import { TileCheck, useCheck } from "../CheckCell";
 import { usePlaylistSource, type OpensPlaylist } from "../playlistFlight";
+import { rowIcon } from "@/components/rowIcon";
 import { useLocalisation } from "@/localisation/localisation";
 import { MotionMark, usePresences, type Presence } from "@/motion/MotionPresence";
 import { FadesUnderNext } from "@/motion/Crossfade";
@@ -19,6 +20,9 @@ import { useThemeColor } from "@/theme/useThemeColor";
 
 import { CAPTION_TOP, CardDetail, CardRow, CardTile, CardTitle, ChangedDot } from "./CardParts";
 import { coverTop, ROW_SLEEVES, TILE_SLEEVES } from "./sleeves";
+
+const RowPin = rowIcon(IconPin);
+const RowUsers = rowIcon(IconUsers);
 
 /** The playlist's mosaic in a row: 48dp. */
 const THUMB = grid.rowCover;
@@ -146,12 +150,12 @@ function DetailGlyphs({ pin, people }: { pin: Mark; people: Mark }) {
     <>
       {pin && (
         <MotionMark key="pin" at={pin} space={DETAIL_GLYPH} gap={CELL / 2}>
-          <IconPin {...glyph} color={accent} />
+          <RowPin {...glyph} color={accent} />
         </MotionMark>
       )}
       {people && (
         <MotionMark key="people" at={people} space={DETAIL_GLYPH} gap={CELL / 2}>
-          <IconUsers {...glyph} color={secondary} />
+          <RowUsers {...glyph} color={secondary} />
         </MotionMark>
       )}
     </>
