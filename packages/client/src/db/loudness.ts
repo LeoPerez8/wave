@@ -13,7 +13,7 @@
 import { knownGain, type AlbumLoudness, type SongLoudness } from "@wave/core";
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
-import { keepBeatEdge } from "./beatEdges.ts";
+import { keepBeatEdge, measuredEdge } from "./beatEdges.ts";
 import { decodedValues } from "./offThreadReads.ts";
 import { chunks } from "./chunks.ts";
 import type { LibraryDatabase } from "./database.ts";
@@ -223,12 +223,22 @@ export const selectAlbumLoudness = (db: LibraryDatabase, id: number): AlbumLoudn
 /**
  * Every Library file Wave should measure, oldest first: what the charging job
  * works through (`selectSongsToMeasure` reads the same for the queue's songs).
+ * An end kept as [failed] is left out, as this native build would fail again. It is asked for once
+ * more with the song's loudness ([normalize]: that is being measured), whose read of the whole file
+ * can give an end its own window can't.
  */
-export const selectLibraryToMeasure = (db: LibraryDatabase, method?: number): SongToMeasure[] => {
+export const selectLibraryToMeasure = (
+  db: LibraryDatabase,
+  method?: number,
+  failed?: string,
+  normalize = false,
+): SongToMeasure[] => {
   if (method !== undefined) {
+    const settled = sql`(${measuredEdge(sql`e.result`)} OR (e.result = ${failed ?? ""}
+      AND NOT (${Number(normalize)} AND ${toMeasure})))`;
     const missing = (tail: number) => sql`NOT EXISTS (SELECT 1 FROM beat_edges AS e
       WHERE e.track_id = ${t.id} AND e.tail = ${tail} AND e.method = ${method}
-      AND e.size_bytes = ${t.sizeBytes} AND e.modified_at = ${t.modifiedAt})`;
+      AND e.size_bytes = ${t.sizeBytes} AND e.modified_at = ${t.modifiedAt} AND ${settled})`;
     const tasks = sql<number>`(CASE WHEN ${toMeasure} THEN 1 ELSE 0 END
       + CASE WHEN ${missing(0)} THEN 2 ELSE 0 END
       + CASE WHEN ${missing(1)} THEN 4 ELSE 0 END)`.as("tasks");
