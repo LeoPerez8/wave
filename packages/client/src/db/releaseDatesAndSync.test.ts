@@ -25,6 +25,7 @@ import {
   selectUnkeyedReleaseVideos,
 } from "./releaseDates.ts";
 import { linkSongs } from "./songs.ts";
+import { mLibraryCleanup } from "./libraryCleanup.ts";
 import { mSongListRevision, settleSongList, songListDue } from "./songListRevision.ts";
 import {
   addTrack,
@@ -142,8 +143,8 @@ const names = (db: TestDatabase, type: "table" | "trigger" | "index") =>
     )
     .map(({ name }) => name);
 
-const songListTriggers = (db: TestDatabase) =>
-  names(db, "trigger").filter((name) => name.startsWith("song_list_"));
+const triggersOf = (db: TestDatabase, prefix: string) =>
+  names(db, "trigger").filter((name) => name.startsWith(prefix));
 
 test("an install at 2.23.3's last migration gets these with its Library, answers and history as they were", async () => {
   // `migrateDatabase` skips a migration no later than the last applied one.
@@ -202,6 +203,7 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
         "genre_artist_answers",
         "genre_changes",
         "genre_pairs",
+        "library_cleanup",
         "playlist_timeline_actions",
         "playlist_timeline_cursors",
         "playlist_timeline_hidden",
@@ -216,8 +218,12 @@ test("an install at 2.23.3's last migration gets these with its Library, answers
       triggers.filter((name) => !names(db, "trigger").includes(name)),
       [],
     );
-    // Every one of the song list's triggers stands after the last migration.
-    assert.equal(songListTriggers(db).length, mSongListRevision.match(/CREATE TRIGGER/gu)?.length);
+    // Every one of the song list's and the clean-up's triggers stands after the last migration.
+    for (const [prefix, migration] of [
+      ["song_list_", mSongListRevision],
+      ["library_cleanup_", mLibraryCleanup],
+    ] as const)
+      assert.equal(triggersOf(db, prefix).length, migration.match(/CREATE TRIGGER/gu)?.length);
     assert.deepEqual(db.all(sql`PRAGMA foreign_key_check`), []);
     assert.deepEqual(db.all(sql`PRAGMA integrity_check`), [{ integrity_check: "ok" }]);
 
