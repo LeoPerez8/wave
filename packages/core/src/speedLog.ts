@@ -81,7 +81,7 @@ export const createTally = (title: string, mark = ""): Tally => {
   };
 };
 
-/** Detail lines a minute may hold, and at once after a quiet one. */
+/** Detail lines any 60 seconds may hold. */
 const SPEED_LINES_A_MINUTE = 20;
 
 export interface LineBudget {
@@ -91,22 +91,22 @@ export interface LineBudget {
   readonly take: (since: string) => string | null;
 }
 
-/** A budget of [perMinute] lines, refilled evenly as [now] goes on. */
+/** A budget of [perMinute] lines in any 60 seconds: a line goes once the one that many before it is that old. */
 // not UI text: the app log's line
 export const createLineBudget = (
   now: () => number,
   perMinute = SPEED_LINES_A_MINUTE,
 ): LineBudget => {
-  let left = perMinute;
-  let filledAt = now();
+  /** When each of the last [perMinute] lines went; the next one takes the oldest's slot. */
+  const wentAt = new Float64Array(perMinute).fill(Number.NEGATIVE_INFINITY);
+  let oldest = 0;
   const dropped = new Map<string, number>();
   return {
     allows: (kind) => {
       const at = now();
-      left = Math.min(perMinute, left + (Math.max(0, at - filledAt) * perMinute) / 60_000);
-      filledAt = at;
-      if (left >= 1) {
-        left--;
+      if (at - wentAt[oldest]! >= 60_000) {
+        wentAt[oldest] = at;
+        oldest = (oldest + 1) % perMinute;
         return true;
       }
       dropped.set(kind, (dropped.get(kind) ?? 0) + 1);

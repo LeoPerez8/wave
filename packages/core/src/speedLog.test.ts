@@ -34,9 +34,10 @@ describe("the budget of speed lines (#3390)", () => {
     const allowed = Array.from({ length: 50 }, () => budget.allows("JS block"));
     assert.equal(allowed.filter(Boolean).length, 20);
     assert.equal(budget.allows("library read"), false);
-    now += 3000;
-    assert.equal(budget.allows("JS block"), true);
+    now = 59_999;
     assert.equal(budget.allows("JS block"), false);
+    now = 60_000;
+    assert.equal(budget.allows("JS block"), true);
     assert.equal(
       budget.take("14:02"),
       "Speed lines dropped since 14:02: 32 (JS block 31, library read 1)",
@@ -44,13 +45,16 @@ describe("the budget of speed lines (#3390)", () => {
     assert.equal(budget.take("14:02"), null);
   });
 
-  test("an hour of trouble writes at most a minute's lines each minute", () => {
+  test("no 60 seconds hold more than the budget, and all of it is used", () => {
     let now = 0;
     const budget = createLineBudget(() => now);
-    let written = 0;
-    for (; now < 3_600_000; now += 100) if (budget.allows("JS block")) written++;
-    assert.ok(written <= 61 * 20, String(written));
-    assert.ok(written >= 59 * 20, String(written));
+    const went: number[] = [];
+    // Bursts and quiet stretches, so the window slides over both.
+    for (; now < 600_000; now += now % 70_000 < 40_000 ? 100 : 7_000)
+      if (budget.allows("JS block")) went.push(now);
+    for (const from of went)
+      assert.ok(went.filter((at) => at >= from && at < from + 60_000).length <= 20);
+    assert.ok(went.length >= 9 * 20, String(went.length));
   });
 });
 

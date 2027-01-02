@@ -6,11 +6,13 @@ import { createLogBatches } from "./logBatches.ts";
 const setup = () => {
   let now = 0;
   let inUse = false;
+  let moving = false;
   let due: { at: number; run: () => void } | null = null;
   const written: number[] = [];
   const batches = createLogBatches({
     now: () => now,
     inUse: () => inUse,
+    moving: () => moving,
     write: () => written.push(now),
     later: (ms, run) => {
       const mine = { at: now + ms, run };
@@ -24,6 +26,7 @@ const setup = () => {
     batches,
     written,
     use: (next: boolean) => void (inUse = next),
+    move: (next: boolean) => void (inUse = moving = next),
     /** Time goes on to [to], running what comes due. */
     until: (to: number) => {
       while (due !== null && due.at <= to) {
@@ -59,7 +62,7 @@ test("a batch due while Wave is in use waits for it to rest (#3390)", () => {
   assert.deepEqual(written, [3500]);
 });
 
-test("a batch is held ten seconds at most, and a hundred entries ask at once", () => {
+test("a batch waits ten seconds at most for the quiet, and a hundred entries ask at once", () => {
   const { batches, written, until, use } = setup();
   use(true);
   batches.added(1);
@@ -72,6 +75,29 @@ test("a batch is held ten seconds at most, and a hundred entries ask at once", (
   for (let waiting = 1; waiting <= 100; waiting++) batches.added(waiting);
   until(20_001);
   assert.deepEqual(written, [10_000, 20_000]);
+});
+
+test("a finger or a transition holds a batch however long it lasts, until its end is surely lost", () => {
+  const { batches, written, until, move } = setup();
+  batches.added(1);
+  move(true);
+  until(45_000);
+  assert.deepEqual(written, []);
+  move(false);
+  until(46_000);
+  assert.deepEqual(written, [45_500]);
+  batches.added(1);
+  move(true);
+  until(120_000);
+  assert.deepEqual(written, [45_500, 106_000]);
+});
+
+test("a flood under a finger is written before it fills the memory", () => {
+  const { batches, written, until, move } = setup();
+  move(true);
+  for (let waiting = 1; waiting <= 1_000; waiting++) batches.added(waiting);
+  until(1000);
+  assert.deepEqual(written, [0]);
 });
 
 test("entries taken by something that couldn't wait leave no batch behind", () => {

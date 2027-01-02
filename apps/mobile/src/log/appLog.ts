@@ -82,9 +82,14 @@ let writing: Promise<void> = Promise.resolve();
 let fileBytes = 0;
 
 let inUse: () => boolean = () => false;
-/** Entries wait while [busy]: a touch, a transition or the quiet after one (`backgroundWork.ts`). */
-export const holdAppLogWhile = (busy: () => boolean): void => {
+let moving: () => boolean = () => false;
+/**
+ * Entries wait while [busy], a touch, a transition or the quiet after one, and however long that
+ * lasts while [inMotion], a finger down or a transition running (`backgroundWork.ts`).
+ */
+export const holdAppLogWhile = (busy: () => boolean, inMotion: () => boolean): void => {
   inUse = busy;
+  moving = inMotion;
 };
 
 const takePending = (collect = false): string | null => {
@@ -130,6 +135,7 @@ export const flushAppLogNow = (): void => {
 const batches = createLogBatches({
   write: () => void flushAppLog(),
   inUse: () => SPEED_LOG !== "today" && inUse(),
+  moving: () => SPEED_LOG !== "today" && moving(),
   now: () => performance.now(),
   later: (ms, run) => {
     const timer = setTimeout(run, ms);

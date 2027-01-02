@@ -3,9 +3,11 @@
 The speed log (tag `WaveTiming`) has to cost less than the slowness it looks for. Its rules:
 
 1. Keep numbers in memory of a fixed size. Write text only for something slow.
-2. Write while nothing moves. A batch waits for the finger, the transition and the quiet after it, asks
-   again every 500 ms, and waits 10 s at most. A fatal error is written at once.
-3. Write at most 20 detail lines a minute. The rest are counted by kind.
+2. Write while nothing moves. A batch waits for the finger, the transition and the quiet after it, and
+   asks again every 500 ms. After 10 s it stops waiting for the quiet, never for the finger or the
+   transition, unless one lasts a minute (its end was lost) or 1,000 entries wait. A fatal error is
+   written at once.
+3. Write at most 20 detail lines in any 60 seconds. The rest are counted by kind.
 4. Add no render, no message from the UI thread to JS in an animation, and no work on each frame
    outside a transition.
 
@@ -32,6 +34,29 @@ Android once, and again only when a gap doesn't fit it, where it was read on eve
 
 Replaying a phone's log through the new rules wrote 67% fewer speed lines and 40% fewer bytes,
 before the counting lines below are added.
+
+## What it asks of the phone
+
+Counted on the real modules with a pretend phone at 125 frames a second
+(`apps/mobile/src/log/speedLogRig.ts`). These are counts, not times. `Today` is Wave 3.14's log.
+
+| Case                                     | What                    | Off | Today   | New     |
+| ---------------------------------------- | ----------------------- | --- | ------- | ------- |
+| A tap, 500 ms transition                 | Calls from JS to native | 1   | 64      | 9       |
+|                                          | JS frame callbacks      | 1   | 61      | 61      |
+|                                          | Lines                   | 0   | 1       | 0       |
+| A slow tap, 670 ms transition            | Calls from JS to native | 1   | 85      | 12      |
+|                                          | Lines (bytes)           | 0   | 4 (679) | 2 (511) |
+| A 10 s scroll, a 60 ms block each second | Writes during it        | 0   | 3       | 0       |
+|                                          | Lines                   | 0   | 10      | 0       |
+| A minute with a block each second        | Lines                   | 0   | 60      | 15      |
+
+`speedLogBudget.test.ts` holds the log to it: in a 25 s scroll no native call, frame callback or
+write; at rest nothing runs; 59 slow blocks in a minute write 20 lines and count 39 as dropped.
+
+Two limits. The JS frame callbacks of a transition stay, as the summary, `field_timing.py` and the
+older runs all read the JS count. And JS doesn't hear the lift of a finger a list took over, so it takes
+it as down for 3 s: a longer drag without a new touch may see one write, off the JS thread.
 
 ## Measuring it on the emulator
 

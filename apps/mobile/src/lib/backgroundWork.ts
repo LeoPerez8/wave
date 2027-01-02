@@ -180,8 +180,6 @@ const work = createBackgroundWork({
     countSlice(name, durationMs);
   },
 });
-// The log writes its batches as background work runs: after the finger and the motion it started.
-holdAppLogWhile(() => !work.quiet());
 installWhenFreeScheduler((run, name) => work.whenFree(named(name, run)));
 
 /** Whether a finger is on Wave now, from the same root touches (Home's snapshot holds its swap). */
@@ -192,6 +190,12 @@ export const fingerDown = createFingerDown({
     return () => clearTimeout(timer);
   },
 });
+
+// The log writes its batches as background work runs: after the finger and the motion it started.
+holdAppLogWhile(
+  () => !work.quiet(),
+  () => fingerDown.isDown() || work.transitionInFlight(),
+);
 
 // A finger down on a row with a long-press menu holds every slice, frame-paced work too, until it
 // lifts or the menu draws its first frame (#1652): no job lands between the touch and the menu.
