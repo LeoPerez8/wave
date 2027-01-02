@@ -68,6 +68,9 @@ rest are added up as `others`.
   tap) or stopped. The phone's own audio delay comes after that. `Unheard` had no answer in 15 s. One over a second has its own line: `Slow sound: skip, streamed, 1.4 s from the tap to playing`.
 - A seek isn't timed, as the player doesn't say when its sound is back.
 
+`Speed since` ends with what its `unknown` touches were: `unknown that a control felt: 9 of 13 on /`. The
+other 4 were taps nothing answered.
+
 Lines that changed:
 
     JS blocked 320 ms on /library by rendering untimed components: StatsPage > Chart, Row; 40 ms after a touch; during push

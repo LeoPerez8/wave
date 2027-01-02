@@ -20,7 +20,7 @@ interface ReadTimingOptions {
 }
 
 /** A read that held JS this long gets a line; a shorter slow one is counted (#3390). */
-export const READ_DETAIL_MS = 50;
+const READ_DETAIL_MS = 50;
 
 /**
  * The store's read boundary: `read` times a read run on the JS thread, `held`

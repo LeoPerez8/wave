@@ -39,9 +39,9 @@ const addTo = (to: Tallied, from: Tallied): void => {
  * (23 soon after a touch); rendering SongList on /songs 12 in 860 ms, longest 96 ms (7 soon after
  * a touch); …", longest in all first. [mark] is what a marked one is called.
  */
+// not UI text: the app log's line
 export const createTally = (title: string, mark = ""): Tally => {
   const labels = new Map<string, Tallied>();
-  // not UI text: the app log's line
   const numbers = ({ count, ms, marked }: Tallied): string =>
     `${count} in ${timingDuration(ms)}${marked > 0 ? ` (${marked} ${mark})` : ""}`;
   return {
@@ -82,7 +82,7 @@ export const createTally = (title: string, mark = ""): Tally => {
 };
 
 /** Detail lines a minute may hold, and at once after a quiet one. */
-export const SPEED_LINES_A_MINUTE = 20;
+const SPEED_LINES_A_MINUTE = 20;
 
 export interface LineBudget {
   /** Whether a line of [kind] may be written now; one that may not is counted. */
@@ -92,6 +92,7 @@ export interface LineBudget {
 }
 
 /** A budget of [perMinute] lines, refilled evenly as [now] goes on. */
+// not UI text: the app log's line
 export const createLineBudget = (
   now: () => number,
   perMinute = SPEED_LINES_A_MINUTE,
@@ -132,9 +133,9 @@ const ASK_NAMES: Readonly<Record<SoundAsk, string>> = {
 };
 
 /** Past this from the tap, sound that hadn't followed gets a line of its own. */
-export const SLOW_SOUND_MS = 1000;
+const SLOW_SOUND_MS = 1000;
 /** A tap nothing answered by then is counted as unheard. */
-export const SOUND_WAIT_MS = 15_000;
+const SOUND_WAIT_MS = 15_000;
 /** How many waits of a kind are kept for its median and p90; later ones write over the oldest. */
 const SOUND_SAMPLES = 64;
 
@@ -164,6 +165,7 @@ export interface SoundWaits {
  * hears before the phone's own audio delay. Asking and answering add numbers; only a slow one
  * makes a line.
  */
+// not UI text: the app log's line
 export const createSoundWaits = (ports: {
   readonly now: () => number;
   readonly write: (line: string) => void;
@@ -214,7 +216,7 @@ export const createSoundWaits = (ports: {
     take: (since) => {
       expire();
       const parts = [...samples].map(([name, { ms, count }]) => {
-        const sorted = ms.toSorted((a, b) => a - b);
+        const sorted = [...ms].sort((a, b) => a - b);
         const at = (share: number) => sorted[Math.ceil(sorted.length * share) - 1]!;
         return `${name} ${count}: median ${timingDuration(at(0.5))} p90 ${timingDuration(at(0.9))}`;
       });
@@ -234,6 +236,7 @@ export interface BackgroundRuns {
 }
 
 /** Counts background jobs' runs, and those that changed something. */
+// not UI text: the app log's line
 export const createBackgroundRuns = (): BackgroundRuns => {
   const jobs = new Map<string, { runs: number; changed: number }>();
   return {

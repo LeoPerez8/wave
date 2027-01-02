@@ -16,7 +16,6 @@ export type CountedKind =
   | "switch"
   | "songTap"
   | "drag"
-  | "button"
   | "unknown";
 
 /** Each kind's name in the app log. */
@@ -31,7 +30,6 @@ export const COUNTED_KIND_NAMES: Readonly<Record<CountedKind, string>> = {
   switch: "switch",
   songTap: "song tap",
   drag: "drag",
-  button: "button",
   unknown: "unknown",
 };
 
@@ -39,6 +37,8 @@ export interface InteractionCount {
   readonly kind: CountedKind;
   readonly screen: string;
   readonly count: number;
+  /** How many of an unknown's touches a control felt (#3390); the rest answered nothing. */
+  readonly felt?: number;
 }
 
 /** What a timed step came from: its touch, if one made it, and the screen it began on. */
@@ -60,8 +60,8 @@ const DRAG_DISTANCE = 8;
  * handler, a swipe let go), so it stays open until the next touch, or until its grace after a
  * lift; one a gesture took over has its lift unheard, so it waits for the next touch. A timed step
  * takes it whole; else the first kind to claim it counts; else it's a drag if it was taken over or
- * lifted away from its start, a button if a control felt it (#3390), and unknown if not: a tap
- * nothing answered.
+ * lifted away from its start, and unknown if not. An unknown one says whether a control felt it
+ * (#3390), or nothing answered.
  */
 export interface InteractionCounter {
   /** The screen (a route's pattern) or surface in front, for what begins from now on. */
@@ -74,7 +74,7 @@ export interface InteractionCounter {
   readonly touchTaken: () => void;
   /** The open touch was a [kind]; with none open (a screen reader's action), one is counted. */
   readonly claim: (kind: CountedKind) => void;
-  /** A control with no kind of its own felt the open touch. Anything else it turns out to be wins. */
+  /** A control felt the open touch, which matters only if it stays unknown. */
   readonly pressed: () => void;
   /** When the open touch lifted, or began if it's still down; null with none open. */
   readonly touchAt: () => number | null;
@@ -114,6 +114,8 @@ export const createInteractionCounter = (now: () => number): InteractionCounter 
   let claimed: CountedKind | null = null;
   // Bounded by the kinds and the route patterns.
   const totals = new Map<string, Map<CountedKind, number>>();
+  /** The unknown touches a control felt, by screen. */
+  const felt = new Map<string, number>();
 
   const add = (kind: CountedKind, on: string): void => {
     let kinds = totals.get(on);
@@ -121,8 +123,11 @@ export const createInteractionCounter = (now: () => number): InteractionCounter 
     kinds.set(kind, (kinds.get(kind) ?? 0) + 1);
   };
   const settle = (): void => {
-    if (open && !timed)
-      add(claimed ?? (dragged ? "drag" : pressed ? "button" : "unknown"), touchScreen);
+    if (open && !timed) {
+      add(claimed ?? (dragged ? "drag" : "unknown"), touchScreen);
+      if (claimed === null && !dragged && pressed)
+        felt.set(touchScreen, (felt.get(touchScreen) ?? 0) + 1);
+    }
     open = false;
   };
   const live = (): boolean => endedAt === null || now() - endedAt < TOUCH_GRACE_MS;
@@ -191,9 +196,18 @@ export const createInteractionCounter = (now: () => number): InteractionCounter 
     },
     take: () => {
       const counts = [...totals].flatMap(([on, kinds]) =>
-        [...kinds].map(([kind, count]) => ({ kind, screen: on, count })),
+        [...kinds].map(([kind, count]) => {
+          const pressedOn = kind === "unknown" ? felt.get(on) : undefined;
+          return {
+            kind,
+            screen: on,
+            count,
+            ...(pressedOn === undefined ? {} : { felt: pressedOn }),
+          };
+        }),
       );
       totals.clear();
+      felt.clear();
       return counts.sort((a, b) => b.count - a.count);
     },
   };

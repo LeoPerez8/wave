@@ -47,7 +47,7 @@ export const countInteraction = (kind: CountedKind): void => {
   interactionCounter.claim(kind);
   counted?.(kind);
 };
-/** A control felt the finger's touch: with no kind of its own, it counts as a button. */
+/** A control felt the finger's touch: if it stays unknown, it wasn't a tap on nothing (#3390). */
 export const countPressed = (): void => interactionCounter.pressed();
 /** A field's text changed under the keyboard, which is no touch on Wave. */
 export const countTyping = (): void => interactionCounter.count("typing");

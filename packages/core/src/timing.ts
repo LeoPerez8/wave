@@ -488,6 +488,11 @@ const interactionParts = (
     parts.push(
       `counted only ${untimed}: ${counted.map(({ kind, screen, count }) => `${COUNTED_KIND_NAMES[kind]} on ${screen} ${count}`).join(", ")}`,
     );
+  const unknown = counted.filter(({ kind }) => kind === "unknown");
+  const felt = unknown.flatMap(({ screen, count, felt: pressed }) =>
+    pressed === undefined ? [] : [`${pressed} of ${count} on ${screen}`],
+  );
+  if (felt.length > 0) parts.push(`unknown that a control felt: ${felt.join(", ")}`);
   return parts;
 };
 
@@ -606,7 +611,7 @@ export const missedFramesLine = (
 };
 
 /** A gap this long on either thread is a stutter to notice; shorter ones only count (#3390). */
-export const STUTTER_MS = 100;
+const STUTTER_MS = 100;
 
 /** Whether a transition's late frames on either thread are worth a line of their own. */
 export const stuttered = (lanes: LaneFrames): boolean =>

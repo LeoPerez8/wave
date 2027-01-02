@@ -26,6 +26,21 @@ const tap: TimingTap = {
   settledMs: 1300,
 };
 
+test("the summary says how many unknown touches a control felt (#3390)", () => {
+  const line = speedSummaryLine({
+    since: 0,
+    version: "1",
+    commit: "abc",
+    taps: [],
+    screens: [],
+    interactions: [
+      { kind: "unknown", screen: "/", count: 13, felt: 9 },
+      { kind: "unknown", screen: "/songs", count: 2 },
+    ],
+  });
+  assert.match(line ?? "", /unknown on \/songs 2; unknown that a control felt: 9 of 13 on \/$/);
+});
+
 describe("navigation timing budgets", () => {
   test("a push at or under either budget writes nothing; one millisecond over is slow", () => {
     assert.equal(timingBudgetExceeded(tap), false);
