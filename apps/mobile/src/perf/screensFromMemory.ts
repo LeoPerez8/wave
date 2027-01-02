@@ -468,5 +468,6 @@ export const NOT_LOCAL_SCREENS: Record<string, string> = {
   "app/settings/community-looks.tsx":
     "Community Looks: other accounts' published Looks from the sync service, shown from the last page loaded until it answers.",
   "app/dev/glass.tsx": "A developer glass test screen that draws no Library data at all.",
+  "app/dev/row-icons.tsx": "The row icons' pixel check, in measuring builds only; no Library data.",
   "app/+native-intent.tsx": "Routes a link from outside the app into a screen; it draws nothing.",
 };

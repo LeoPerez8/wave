@@ -11,6 +11,7 @@ import {
 } from "react";
 import { AccessibilityInfo, useWindowDimensions, View } from "react-native";
 
+import { rowIcon } from "@/components/rowIcon";
 import { Text } from "@/components/Text";
 import { MotionSlot } from "@/motion/MotionSlot";
 import { CELL, grid, twoLineRowHeight } from "@/catalog/grid";
@@ -38,6 +39,9 @@ import {
   createPlaylistSuggestionsVisit,
   type PlaylistSuggestionsVisit,
 } from "./playlistSuggestionsVisit";
+
+const RowPlus = rowIcon(IconPlus);
+const RowX = rowIcon(IconX);
 
 const offerKey = (song: PlaylistRecommendationSlot): string => song.key;
 
@@ -258,7 +262,7 @@ export function PlaylistRecommendations({
           </RowInsetContext>
         </View>
         <IconButton
-          icon={IconPlus}
+          icon={RowPlus}
           label={text.addRecommendation(song.track.title)}
           disabled={state.loading}
           onPress={() => {
@@ -266,7 +270,7 @@ export function PlaylistRecommendations({
           }}
         />
         <IconButton
-          icon={IconX}
+          icon={RowX}
           label={text.dismissRecommendation(song.track.title)}
           disabled={state.loading}
           onPress={() => {

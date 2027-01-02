@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 
+import { rowIcon } from "@/components/rowIcon";
 import { Text } from "@/components/Text";
 import { useLocalisation } from "@/localisation/localisation";
 import { motionDuration, timingConfig } from "@/motion/motionDuration";
@@ -14,6 +15,8 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { CheckSpace, useRowCheck } from "./CheckCell";
 import { BAR, INDENT, PART_GAP, THIN } from "./genreBars";
 import { CELL } from "./grid";
+
+const RowChevronDown = rowIcon(IconChevronDown);
 
 type Props = SelectableRowProps & {
   name: string;
@@ -97,7 +100,7 @@ export function GenreBarRow({
               <View style={{ width: ICON.small.size }}>
                 {open !== null && (
                   <Turned owner={name} open={open}>
-                    <IconChevronDown
+                    <RowChevronDown
                       size={ICON.small.size}
                       color={accent}
                       strokeWidth={ICON.small.stroke}

@@ -1,3 +1,4 @@
+import { rowIcon } from "@/components/rowIcon";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import Animated from "react-native-reanimated";
 import { MotionMark, usePresences, type Presence } from "@/motion/MotionPresence";
@@ -71,6 +72,11 @@ import { useRowChecked } from "./rowChecks";
 import type { SongRowPresentation } from "./songListModel";
 import { ROW_GAP, songRowLine } from "./songRowLine";
 import { VersionTitle } from "./VersionTitle";
+
+const RowCircleArrowDownFilled = rowIcon(IconCircleArrowDownFilled);
+const RowCloudDownload = rowIcon(IconCloudDownload);
+const RowFileOff = rowIcon(IconFileOff);
+const RowStarFilled = rowIcon(IconStarFilled);
 
 const nativeMenus =
   process.env.EXPO_PUBLIC_WAVE_PERF === "1" && process.env.EXPO_PUBLIC_WAVE_NATIVE_MENUS === "1"
@@ -351,7 +357,7 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
     ? compactRowHeight(fontScale)
     : songRowHeight(props.oneLine, fontScale);
   const fileIcon = (
-    <IconFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
+    <RowFileOff size={FILE_MARK} color={tertiary} strokeWidth={ICON.button.stroke} />
   );
   // It moves the cover and the title aside; the length stays put.
   const check = checkAt && <CheckSpace check={checkAt} />;
@@ -361,9 +367,9 @@ export const SongRow = memo(function SongRow(props: SongRowPresentation & SongRo
   const star = stateMark(
     marks.star,
     starUnder ? CELL / 2 : ROW_GAP,
-    <IconStarFilled size={STATE_MARK} color={glyph(highlight)} />,
+    <RowStarFilled size={STATE_MARK} color={glyph(highlight)} />,
   );
-  const downloaded = <IconCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />;
+  const downloaded = <RowCircleArrowDownFilled size={STATE_MARK} color={glyph(accent)} />;
   const length = props.trailing && (
     <Text
       variant="footnote"
@@ -753,7 +759,7 @@ function LeadSong({
         className="items-center justify-center bg-fill"
         style={{ width: LEAD_COVER, height: LEAD_COVER, borderRadius: RADIUS.tile }}
       >
-        <IconCloudDownload size={CELL * 3.75} color={secondary} strokeWidth={ICON.button.stroke} />
+        <RowCloudDownload size={CELL * 3.75} color={secondary} strokeWidth={ICON.button.stroke} />
       </View>
     ) : (
       <Artwork
@@ -803,12 +809,12 @@ function LeadSong({
           {stateMark(
             marks.downloaded,
             CELL / 2,
-            <IconCircleArrowDownFilled size={STATE_MARK} color={downloadedColor} />,
+            <RowCircleArrowDownFilled size={STATE_MARK} color={downloadedColor} />,
           )}
           <Text variant="footnote" tone="secondary" tabular style={{ flexShrink: 1 }}>
             {props.leadLine}
           </Text>
-          {stateMark(marks.star, 0, <IconStarFilled size={STATE_MARK} color={star} />)}
+          {stateMark(marks.star, 0, <RowStarFilled size={STATE_MARK} color={star} />)}
         </View>
         {marks.bar && <ProgressBar at={marks.bar} progress={progress} flush />}
       </View>

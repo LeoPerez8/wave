@@ -1,3 +1,4 @@
+import { rowIcon } from "@/components/rowIcon";
 import { motionDuration, useReducedMotion } from "@/motion/motionDuration";
 import IconSearch from "@tabler/icons-react-native/IconSearch";
 import IconX from "@tabler/icons-react-native/IconX";
@@ -32,6 +33,9 @@ import { useThemeColor } from "@/theme/useThemeColor";
 import { openRecentResult } from "./openRecent";
 import { openRecentMenu } from "./recentMenu";
 import { clearRecentSearches, removeRecentSearch, useRecentSearches } from "./recentSearches";
+
+const RowSearch = rowIcon(IconSearch);
+const RowX = rowIcon(IconX);
 
 /** The name a row leads with, which its × says too. */
 const nameOf = (entry: RecentSearch): string => {
@@ -92,7 +96,7 @@ function TextRow({ query, onPress }: { query: string; onPress: () => void }) {
     <CardRow
       lead={
         <View className="items-center" style={{ width: grid.rowCover }}>
-          <IconSearch size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
+          <RowSearch size={ICON.small.size} color={secondary} strokeWidth={ICON.small.stroke} />
         </View>
       }
       title={query}
@@ -116,7 +120,7 @@ function RecentRow({
     <View className="flex-row items-center">
       <View className="flex-1">{children}</View>
       <IconButton
-        icon={IconX}
+        icon={RowX}
         tone="secondary"
         label={strings.playbackText.removeValueFromRecentSearches(name)}
         onPress={() => removeRecentSearch(entry)}
