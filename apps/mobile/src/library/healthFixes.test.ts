@@ -20,11 +20,14 @@ test("Health retries a miss once and counts a successful file once across runs",
     }});
     export const withSearchTurn = (_asker, _query, answer) => answer;
     export const kept = [], failed = [];
+    export const markState = {marks: new Set()};
+    export const healthMarks = {get: () => markState.marks, set: (next) => { markState.marks = next; return true; }};
+    export const healthRows = new Map();
     export const LibraryStore = Effect.succeed({keepFixAttempts: ({path, attempts}) => Effect.sync(() => {
       kept.push([path, attempts[0].rules, ...attempts.map(({problem}) => problem)]);
     }), keepFailedFix: ({path, problems}) => Effect.sync(() => {
       failed.push([path, ...problems]);
-    }), albumMates: () => Effect.succeed({years: known.years, alone: known.alone}), confirmedGenre: ({path, lookUp, edited}) => {
+    }), libraryHealthSongsWithIds: (ids) => Effect.sync(() => ids.flatMap((id) => healthRows.has(id) ? [{...healthRows.get(id)}] : [])), albumMates: () => Effect.succeed({years: known.years, alone: known.alone}), confirmedGenre: ({path, lookUp, edited}) => {
       decided.asked.push([path, lookUp()]);
       edited({trackIds: decided.edited, videoIds: decided.edited.map(String)});
       return Effect.succeed(decided.down ? {ok: false} : {ok: true, value: decided.genre});
@@ -58,7 +61,11 @@ test("Health retries a miss once and counts a successful file once across runs",
       if(track||year) places.push(release ? [track,year,release.album,release.albumArtist] : [track,year]);
       if(genre) writtenGenres.push(genre);
       written.push({path, lyrics, genre, track, year, release});
-      return {track:null,lyrics:"tags",genre:genre?"tags":"none",trackNumber:"none",year:"none",explicit:"none"};
+      if(path === "marked.mp3" && track) {
+        const row = healthRows.get(7);
+        if(row) row.recordingKey = "new-key";
+      }
+      return {track:null,lyrics:"tags",genre:genre?"tags":"none",trackNumber:path === "marked.mp3" && track ? "tags" : "none",year:"none",explicit:"none"};
     }};
   `);
   const runner = new URL("./findLyricsAndGenre.ts", import.meta.url).href;
@@ -488,4 +495,27 @@ test("Health retries a miss once and counts a successful file once across runs",
   letGo();
   await byHand;
   assert.ok(asked.mock.callCount() > 0);
+
+  // A run started by hand carries a song's Leave as Is mark when it fills the track number.
+  api.endAutoFixWith(async () => {});
+  const { markState, healthRows } = (await import(boundary)) as unknown as {
+    markState: { marks: ReadonlySet<string> };
+    healthRows: Map<number, { recordingKey: string }>;
+  };
+  markState.marks = new Set(["lyrics\u001fold-key"]);
+  healthRows.set(7, { recordingKey: "old-key" });
+  const marked = {
+    ...song,
+    id: 7,
+    path: "marked.mp3",
+    videoId: "placed",
+    hasLyrics: true,
+    trackNumber: null,
+  };
+  await api.fixSongs([marked], "health");
+  assert.equal(healthRows.get(7)?.recordingKey, "new-key");
+  assert.ok(
+    markState.marks.has("lyrics\u001fnew-key"),
+    "the Leave as Is mark holds under the new recording key",
+  );
 });

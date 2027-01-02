@@ -497,6 +497,7 @@ export const selectLibraryLookupSongs = (db: LibraryDatabase) => {
   const { tracks, artists, albums, genres, artwork } = schema;
   return db
     .select({
+      id: tracks.id,
       path: filePath,
       videoId: tracks.videoId,
       title: tracks.title,

@@ -13,6 +13,7 @@
 import {
   advisoryTag,
   agreedAlbumYear,
+  carryHealthMarks,
   albumListing,
   type AlbumListing,
   uncontestedAlbumYear,
@@ -52,6 +53,7 @@ import {
   type FoundLyrics,
   type FixSongsService,
   type FoundTags,
+  type HealthSong,
   type IndexedTags,
   type LookupService,
   type SongLookup,
@@ -88,6 +90,7 @@ import { LibraryStore } from "./LibraryStore";
 
 import type { SongFix } from "./autoFixRun";
 import type { GenreWrite } from "./genreUpdatesRun";
+import { healthMarks } from "./healthMarks";
 import { lyricsWritten } from "./lyricsEdits";
 
 /** LRCLIB or Deezer couldn't be reached, or answered with something that isn't a result. */
@@ -125,6 +128,8 @@ const noRoom = ({ cause }: TagWriteFailed): boolean =>
 
 /** A song to fix: its file, what is sent about it, and what it already has. */
 export interface TaggableSong extends IndexedTags {
+  /** The Library index id, when the song comes from it. */
+  readonly id?: number;
   readonly videoId?: string | null;
   readonly path: string;
   readonly title: string;
@@ -1006,15 +1011,36 @@ export const fixEachSong = <S extends TaggableSong>(
   Effect.gen(function* () {
     const outcomes: SongTagOutcome[] = [];
     for (const song of songs) {
+      const id = song.id;
+      const before: HealthSong | null =
+        id === undefined || healthMarks.get().size === 0
+          ? null
+          : yield* (yield* LibraryStore).libraryHealthSongsWithIds([id]).pipe(
+              Effect.map(([row]) => row ?? null),
+              Effect.catch(() => Effect.succeed(null)),
+            );
       const fix = fixSong(song, "fixSong", undefined, {
         health: healthPaths?.has(song.path) === true,
       });
       yield* spaced(
         Effect.tap(fix, ({ outcome, answered }) =>
-          Effect.sync(() => {
-            outcomes.push(outcome);
-            onResult(song, outcome, answered);
-          }),
+          Effect.flatMap(
+            before !== null && id !== undefined && outcome.kind === "updated"
+              ? Effect.gen(function* () {
+                  const [after] = yield* (yield* LibraryStore).libraryHealthSongsWithIds([id]);
+                  if (after === undefined) return;
+                  const marks = healthMarks.get();
+                  if (marks.size === 0) return;
+                  const carried = carryHealthMarks(marks, before, after);
+                  if (carried !== marks) healthMarks.set(carried);
+                }).pipe(Effect.catch(() => Effect.void))
+              : Effect.void,
+            () =>
+              Effect.sync(() => {
+                outcomes.push(outcome);
+                onResult(song, outcome, answered);
+              }),
+          ),
         ),
       );
       if (lookupsUnreachable(outcomes)) return "unreachable" as const;
