@@ -15,9 +15,9 @@ const WIDTH = 411;
 const HEIGHT = 800;
 const STATUS_BAR = 24;
 
-const firstFrame = (items: readonly HomeItem[], fontScale = 1, ytMusic = true) =>
+const firstFrame = (items: readonly HomeItem[], fontScale = 1, ytMusic = true, tickets = 0) =>
   stagedMounts({
-    estimates: items.map((item) => homeItemEstimate(item, fontScale, WIDTH, ytMusic)),
+    estimates: items.map((item) => homeItemEstimate(item, fontScale, WIDTH, ytMusic, 0, tickets)),
     viewport: homeSectionsViewport(HEIGHT, STATUS_BAR),
   });
 
@@ -110,4 +110,26 @@ test("the two-source heading includes the switch, whose row holds the page dots"
     assert.equal(estimate(2), 40 + 26 + 12 + 32 + 12 + rows);
     assert.equal(estimate(8), estimate(2));
   }
+});
+
+test("kept tickets take their height, so the first frame leaves out the section they push off screen", () => {
+  const items = homeItems(parseMobileHome(null), { nothingPlayed: false });
+  const mounted = (tickets: number) => named(items, firstFrame(items, 1, true, tickets)[0]!);
+  assert.deepEqual(mounted(0), ["upcoming-shows", "dj", "magic-queue", "artist-mixes"]);
+  for (const tickets of [1, 4])
+    assert.deepEqual(mounted(tickets), ["upcoming-shows", "dj", "magic-queue"]);
+});
+
+test("the tickets' estimate is their heading, the pile's room and a ticket with one line of names", () => {
+  const estimate = (tickets: number, scale = 1) =>
+    homeItemEstimate({ section: "upcoming-shows" }, scale, WIDTH, true, 0, tickets);
+  const card = WIDTH - 2 * catalogGrid.margin;
+  // Its border, the portrait under 7 dp, then the name and the date with 6 dp around them.
+  const ticket = 2 + 7 + (((card * 250) / 460) * 0.78 - 8) + 6 + 22 + 1 + 16 + 6;
+  assert.equal(estimate(0), 0);
+  assert.ok(Math.abs(estimate(1) - (40 + 26 + 12 + ticket)) < 0.001);
+  // Behind the top one, a pile shows 44 dp above it and 15 under.
+  assert.ok(Math.abs(estimate(2) - estimate(1) - 59) < 0.001);
+  assert.equal(estimate(9), estimate(2));
+  assert.equal(estimate(2, 2), estimate(2), "large text only errs short");
 });

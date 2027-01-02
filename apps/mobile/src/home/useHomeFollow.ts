@@ -28,6 +28,8 @@ import { LibraryStore } from "@/library/LibraryStore";
 import { followsSaved } from "@/library/followsSaved";
 import { appLog } from "@/log/appLog";
 import { knownHomeFollow, readHomeFollowForVisit, readHomeShows } from "./knownHomeFollow";
+import { hiddenTickets } from "./hiddenTickets";
+import { ticketsToDraw } from "./showTicket.ts";
 import { checkFollowReleases } from "./followReleases";
 import { keepSeenTickets } from "./seenTickets";
 import { checkWeeklyShows } from "./weeklyShows";
@@ -224,6 +226,12 @@ const useHomeFollowState = (reading: boolean) => {
 };
 
 const HomeFollowPresence = createContext(false);
+/**
+ * How many tickets Home had kept to draw as it opened, for its opening's estimate (#3443). It stays
+ * as it was: tickets read later open their own room, and never render what reads this.
+ */
+const OpeningTickets = createContext(0);
+export const useOpeningTickets = () => useContext(OpeningTickets);
 export const useHomeFollowPresence = () => useContext(HomeFollowPresence);
 const HomeFollowContext = createContext<ReturnType<typeof useHomeFollowState> | null>(null);
 export function HomeFollowProvider({
@@ -234,10 +242,22 @@ export function HomeFollowProvider({
   reading?: boolean;
 }) {
   const value = useHomeFollowState(reading);
+  const [opening] = useState(
+    () =>
+      ticketsToDraw(
+        value.showCards,
+        new Map(value.follows.map((follow) => [follow.key, follow])),
+        hiddenTickets.get(),
+      ).length,
+  );
   return createElement(
     HomeFollowPresence.Provider,
     { value: true },
-    createElement(HomeFollowContext.Provider, { value }, children),
+    createElement(
+      OpeningTickets.Provider,
+      { value: opening },
+      createElement(HomeFollowContext.Provider, { value }, children),
+    ),
   );
 }
 export const useHomeFollowContext = () => useContext(HomeFollowContext);

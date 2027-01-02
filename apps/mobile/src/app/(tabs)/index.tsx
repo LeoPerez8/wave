@@ -1,5 +1,7 @@
 import { useRenderCost } from "@/lib/renderCost";
-import { HomeFollowProvider } from "@/home/useHomeFollow";
+import { HomeFollowProvider, useOpeningTickets } from "@/home/useHomeFollow";
+import { fingerDown } from "@/lib/backgroundWork";
+import { createStageHold, type StageHold } from "@/lib/stageHold";
 import { useLocalisation } from "@/localisation/localisation";
 import { useScreenContent } from "@/lib/screenTiming";
 import IconMusic from "@tabler/icons-react-native/IconMusic";
@@ -90,6 +92,14 @@ function HomeOpening({ nothing, children }: { nothing: ReactNode; children: Reac
 /** From Home's first render on, the app leaving saves what Home shows for the next cold start. */
 startSavingHomeSnapshot();
 
+/** Home's lower sections give way to a finger on Wave and to Home's own scroll (#3443). */
+const homeStageHold = () =>
+  createStageHold({
+    finger: fingerDown,
+    now: () => performance.now(),
+    schedule: (ms, run) => setTimeout(run, ms),
+  });
+
 export default function HomeScreen() {
   const { strings } = useLocalisation();
   const ytMusic = useYtMusicEnabled();
@@ -104,6 +114,7 @@ export default function HomeScreen() {
   // Home's mixes and sections build only while Home is in sight (#1351).
   useHomeWorkSight();
   const [drawn, setDrawn] = useState(false);
+  const [hold] = useState(homeStageHold);
   const newRecap = useRecapToAnnounce();
   // The waves flow on the first three opens on Home, to show the title opens something (#1998).
   const wavesFlow = useHomeTitleFlow();
@@ -130,8 +141,9 @@ export default function HomeScreen() {
         }
         // Pulled down, it refreshes the Magic Queue and the mixes Home shows.
         refreshControl={<HomeRefreshControl />}
+        onScroll={hold.onScroll}
       >
-        <HomeContent newRecap={newRecap} drawn={drawn} onDrawn={setDrawn} />
+        <HomeContent newRecap={newRecap} drawn={drawn} onDrawn={setDrawn} hold={hold} />
       </LargeTitleScreen>
     </HomeFollowProvider>
   );
@@ -141,10 +153,12 @@ function HomeContent({
   newRecap,
   drawn,
   onDrawn,
+  hold,
 }: {
   newRecap: RecapPeriod | null;
   drawn: boolean;
   onDrawn: (drawn: true) => void;
+  hold: StageHold;
 }) {
   const { strings } = useLocalisation();
   useRenderCost("HomeContent");
@@ -196,6 +210,7 @@ function HomeContent({
                   nothingPlayed={nothingPlayed}
                   rankedFavorites={nothingPlayed && rankedFavorites}
                   drawn={drawn}
+                  hold={hold}
                   selection={selection}
                 />
               </Favorites.Provider>
@@ -264,12 +279,14 @@ const HomeRows = memo(function HomeRows({
   nothingPlayed,
   rankedFavorites,
   drawn,
+  hold,
   selection,
 }: {
   arrangement: ReturnType<typeof useHomeArrangement>;
   nothingPlayed: boolean;
   rankedFavorites: boolean;
   drawn: boolean;
+  hold: StageHold;
   selection: HomeSelection;
 }) {
   const { strings } = useLocalisation();
@@ -277,6 +294,7 @@ const HomeRows = memo(function HomeRows({
   const statusBar = useSafeAreaInsets().top;
   const ytMusic = useYtMusicEnabled();
   const playlists = usePersonalPlaylistCount();
+  const tickets = useOpeningTickets();
   // The first frame mounts the sections that start on screen; once they're drawn, each one
   // below takes a frame of its own, into room kept for it (#1380, #1487).
   // Keep the hint's slot in the staging plan when the first play arrives.
@@ -285,10 +303,13 @@ const HomeRows = memo(function HomeRows({
   return (
     <StagedSections
       name="HomeSections"
-      estimate={(index) => homeItemEstimate(shown[index]!, fontScale, width, ytMusic, playlists)}
+      estimate={(index) =>
+        homeItemEstimate(shown[index]!, fontScale, width, ytMusic, playlists, tickets)
+      }
       viewport={homeSectionsViewport(height, statusBar)}
       topDown
       waitFor={drawn}
+      hold={hold}
     >
       {shown.map((item, index) =>
         item === "no-sections" ? (

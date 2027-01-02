@@ -17,11 +17,14 @@ const changes = {
   stages: 0,
   rendered: [] as string[],
   nothing: false,
+  tickets: 0,
+  hold: undefined as unknown,
+  estimates: [] as number[],
+  onScroll: undefined as unknown,
 };
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true, __DEV__: false, __homeRows: changes });
 
 const noop = (name: string) => stubModule(`export const ${name} = () => null;`);
-const parent = (name: string) => stubModule(`export const ${name} = ({ children }) => children;`);
 const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/index.tsx")]>(
   [import.meta.resolve("../app/(tabs)/index.tsx")],
   {
@@ -42,15 +45,27 @@ const [{ default: Home }] = await loadWithStubs<[typeof import("../app/(tabs)/in
     "@/catalog/grid": stubModule("export const CELL = 8; export const grid = {margin: 16};"),
     "@/components/EmptyState": stubModule('export const EmptyState = () => "empty";'),
     "@/components/IconButton": noop("IconButton"),
-    "@/components/LargeTitleScreen": parent("LargeTitleScreen"),
-    "@/components/Text": noop("Text"),
-    "@/components/StagedSections": stubModule(`export const StagedSections = ({ children }) => {
-      globalThis.__homeRows.stages++;
+    "@/components/LargeTitleScreen":
+      stubModule(`export const LargeTitleScreen = ({ children, onScroll }) => {
+      globalThis.__homeRows.onScroll = onScroll;
       return children;
     };`),
-    "@/home/useHomeFollow": parent("HomeFollowProvider"),
+    "@/lib/backgroundWork": stubModule(
+      "export const fingerDown = { isDown: () => false, subscribe: () => () => {} };",
+    ),
+    "@/components/Text": noop("Text"),
+    "@/components/StagedSections":
+      stubModule(`export const StagedSections = ({ children, hold, estimate }) => {
+      globalThis.__homeRows.stages++;
+      globalThis.__homeRows.hold = hold;
+      globalThis.__homeRows.estimates = children.map((_, index) => estimate(index));
+      return children;
+    };`),
+    "@/home/useHomeFollow":
+      stubModule(`export const HomeFollowProvider = ({ children }) => children;
+      export const useOpeningTickets = () => globalThis.__homeRows.tickets;`),
     "@/home/homeArrangement":
-      stubModule(`const arrangement = { sections: ["artist-mixes", "stats", "most-played", "in-your-orbit"] };
+      stubModule(`const arrangement = { sections: ["upcoming-shows", "artist-mixes", "stats", "most-played", "in-your-orbit"] };
       export const useHomeArrangement = () => arrangement;
       export const homeTitleLongPress = () => {};`),
     "@/home/homeTitleHint": noop("useHomeTitleFlow"),
@@ -89,7 +104,7 @@ test("changing Favorites bypasses staging and every sibling, but clearing play h
     act(() => {
       renderer = create(createElement(Home));
     });
-    assert.equal(changes.rendered.length, 4);
+    assert.equal(changes.rendered.length, 5);
     changes.rendered = [];
     changes.home = { ...changes.home, favorites: [5] };
     act(() => renderer!.update(createElement(Home)));
@@ -157,4 +172,22 @@ test("first play closes the hint in place and clearing history brings it back", 
   } finally {
     act(() => tree.unmount());
   }
+});
+
+test("Home's sections are held by its own scroll, and kept tickets count in the opening estimate", () => {
+  let tree!: ReactTestRenderer;
+  const opening = (tickets: number) => {
+    changes.tickets = tickets;
+    act(() => {
+      tree = create(createElement(Home));
+    });
+    const estimate = changes.estimates[0]!;
+    act(() => tree.unmount());
+    return estimate;
+  };
+  assert.equal(opening(0), 0);
+  assert.ok(opening(2) > 200);
+  changes.tickets = 0;
+  assert.ok(changes.onScroll);
+  assert.equal(changes.onScroll, (changes.hold as { onScroll: unknown }).onScroll);
 });

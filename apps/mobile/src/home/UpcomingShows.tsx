@@ -20,7 +20,6 @@ import { IconButton } from "@/components/IconButton";
 import IconEyeOff from "@tabler/icons-react-native/IconEyeOff";
 import IconUser from "@tabler/icons-react-native/IconUser";
 import { showUndoToast } from "@/overlay/undoToast";
-import { persistedSetting } from "@/lib/persistedSetting";
 import { useScreenSight } from "@/lib/screenSight";
 import { OnlinePortrait } from "@/catalog/OnlinePortrait";
 import { Barcode, Perforation } from "./TicketPrint";
@@ -36,7 +35,9 @@ import { showMessage } from "@/overlay/alert";
 import { appLog } from "@/log/appLog";
 import { useHomeRefresh } from "./HomeRefreshControl";
 import { afterLeaving } from "./afterLeaving";
+import { hiddenTickets } from "./hiddenTickets";
 import { markTicketSeen, seenTickets } from "./seenTickets";
+import { TICKET, ticketPortraitHeight, ticketsToDraw } from "./showTicket";
 import { useTicketTilt } from "./ticketTilt";
 import { useHomeFollow } from "./useHomeFollow";
 
@@ -121,16 +122,19 @@ function TicketFace({
         style={{
           width: cardWidth,
           borderRadius: RADIUS.recap,
-          borderWidth: 1,
+          borderWidth: TICKET.border,
           backgroundColor: paper,
           borderColor: dark ? "#39393c" : "#dddddf",
         }}
       >
-        <View className="flex-1" style={{ paddingTop: 7, paddingLeft: 7, paddingRight: 8 }}>
+        <View
+          className="flex-1"
+          style={{ paddingTop: TICKET.top, paddingLeft: 7, paddingRight: 8 }}
+        >
           <View
             className="overflow-hidden"
             style={{
-              height: ((cardWidth * 250) / 460) * 0.78 - 8,
+              height: ticketPortraitHeight(cardWidth),
               borderRadius: RADIUS.recap - CELL,
             }}
           >
@@ -140,7 +144,10 @@ function TicketFace({
           </View>
           <Layer
             className="items-start"
-            style={[{ paddingHorizontal: 5, paddingVertical: 6, gap: 1 }, tilt?.ink]}
+            style={[
+              { paddingHorizontal: 5, paddingVertical: TICKET.text, gap: TICKET.gap },
+              tilt?.ink,
+            ]}
           >
             <View style={{ flexShrink: 1 }}>
               <Text
@@ -296,21 +303,6 @@ const ShowCard = memo(function ShowCard({
   return front ? <FrontTicket {...face} onHide={onHide} /> : <TicketFace {...face} />;
 });
 
-// Hides the ticket on Home and in the Library. Artist pages still read every date.
-const hiddenTickets = persistedSetting<ReadonlySet<string>>({
-  key: "home.hiddenTickets",
-  read(raw) {
-    try {
-      const ids: unknown = raw && JSON.parse(raw);
-      if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) return new Set(ids);
-    } catch {
-      // A damaged preference must not hide any tickets.
-    }
-    return new Set<string>();
-  },
-  write: (ids) => (ids.size ? JSON.stringify([...ids]) : null),
-});
-
 /** Past a tab switch or a push, so putting the pile back costs the navigation nothing. */
 const LEAVE_MS = 600;
 
@@ -386,11 +378,7 @@ export function UpcomingShows({
     return afterLeaving(sight, LEAVE_MS, restart);
   }, [sight]);
   const rows = useMemo(() => {
-    const visible = ticketPile(cards, pile.seen).flatMap((show) => {
-      if (hidden.has(show.id)) return [];
-      const artist = followsByKey.get(show.artistKey);
-      return artist ? [{ show, artist }] : [];
-    });
+    const visible = ticketsToDraw(ticketPile(cards, pile.seen), followsByKey, hidden);
     const index = visible.findIndex(({ show }) => show.id === pile.first);
     return index > 0 ? [...visible.slice(index), ...visible.slice(0, index)] : visible;
   }, [cards, followsByKey, pile.first, pile.seen, hidden]);
