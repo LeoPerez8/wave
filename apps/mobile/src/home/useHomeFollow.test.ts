@@ -68,7 +68,7 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
   export const appLog = () => {};
   export const readHomeShows = () => readHomeFollowForVisit("shows");
   export const followsSaved = { subscribe: () => () => {} };
-  export const LibraryStore = Effect.succeed({ listeningHistoryVersion: { subscribe: () => () => {} } });
+  export const LibraryStore = Effect.succeed({ homeFollowVersion: { subscribe: () => () => {} } });
   export const appRuntime = { runPromise: Effect.runPromise };
 `)}`;
 const hooks = registerHooks({

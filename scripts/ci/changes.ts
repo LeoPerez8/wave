@@ -76,7 +76,7 @@ const GATE_FIRST: readonly RegExp[] = [
   // The Core code the Workers run (changes.test.ts checks it against their imports).
   /^packages\/core\/src\/(?:accountName|accountPhoto|followedArtists|geniusProxy|library|listeningNow|looks|orbitSummary|publicOrbit|recentWindow|sha256|showSources|ticketmasterProxy|updatePass|updatePolicy)\.ts$/,
   // The Library's schema and migrations, with the steps migrations.ts runs from other files.
-  /^packages\/client\/src\/(?:db\/)?(?:database|schema|migrations|\w+Migration|playlistItemSongs|songListRevision|libraryCleanup|playlistTimelineSnapshot|leftCredits|duplicateSongs|streamedCounter)\.ts$/,
+  /^packages\/client\/src\/(?:db\/)?(?:database|schema|migrations|\w+Migration|playlistItemSongs|songListRevision|libraryCleanup|homeFollowRevision|playlistTimelineSnapshot|leftCredits|duplicateSongs|streamedCounter)\.ts$/,
   /^apps\/(?:desktop\/src\/main\/database|mobile\/src\/library\/releaseAnswerStore)\.ts$/,
   // Sync in the apps, less the phone's screens for it (.tsx) and the queue's playerSync.
   /^(?:packages\/client|apps\/mobile|apps\/desktop)\/src\/(?:main\/)?sync\/.+\.ts$/,
