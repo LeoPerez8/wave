@@ -874,24 +874,27 @@ const LIBRARY_REVISION = 0;
 const LINKED_REVISION = -1;
 
 /**
- * The row that keeps the matching rule ([LINK_RULE]) the last link went by, once every playlist
- * has a mark of its own ([LINKED_PLAYLIST]). Without it, a link reads everything.
+ * The row that keeps the release of Wave (`releaseNumber`) whose link last marked every playlist
+ * ([LINKED_PLAYLIST]). Each release's first link reads everything: the release may match songs
+ * another way, and one from before these marks may have run since (a rollback) and saved songs
+ * without noting them.
  */
-const LINK_RULE_ROW = -2;
+const LINKED_RELEASE = -2;
 
 /**
- * The rule entries are matched by (Core's `libraryFinder`, `recordingMatchTitle`). Raise it when
- * the rule changes: an entry a link left alone may be a Library song by the new one.
+ * The row that counts the saves noted ([UNLINKED_SONG]). It only rises, so no two saves share a
+ * number, whatever links forget in between.
  */
-const LINK_RULE = 1;
+const NOTED_SAVES = -3;
 
 /** Row `LINKED_PLAYLIST - id`: the revision the last link left playlist `id` at. */
 const LINKED_PLAYLIST = -10;
 
 /**
  * Row `UNLINKED_SONG - id`: a song saved without linking entries to it (a scan's, a tag edit's, a
- * download's before its link), raised by each such save and gone once a link has seen it. So a
- * scan cut short leaves its songs to the next link. Below any playlist's row.
+ * download's before its link, a file taken over), holding its last such save's number
+ * ([NOTED_SAVES]) and gone once a link has seen it. So a scan cut short leaves its songs to the
+ * next link. Below any playlist's row.
  */
 const UNLINKED_SONG = -(2 ** 40);
 
@@ -940,26 +943,27 @@ export const selectPlaylistRevisions = (db: LibraryDatabase): ReadonlyMap<number
   );
 
 /**
- * The entries' revision now and the one the last whole-Library link left
- * (`markPlaylistsLinked`; null when none has on this Library): a scan that
- * changed no song links only when they differ (Core's `scanEnd`).
+ * The entries' revision now and the one the last scan's link left
+ * (`markPlaylistsLinked`; null when none has on this Library, or a song saved
+ * since waits for one, `noteUnlinkedSongs`): a scan that changed no song links
+ * only when they differ (Core's `scanEnd`).
  */
 export const selectPlaylistLinkRevisions = (
   db: LibraryDatabase,
 ): { readonly entries: number; readonly linked: number | null } => ({
   entries: selectPlaylistEntriesRevision(db),
   linked:
-    db
-      .select({ revision: schema.playlistRevisions.revision })
-      .from(schema.playlistRevisions)
-      .where(eq(schema.playlistRevisions.playlistId, LINKED_REVISION))
-      .get()?.revision ?? null,
+    db.get<{ revision: number }>(sql`
+      SELECT revision FROM playlist_revisions WHERE playlist_id = ${LINKED_REVISION}
+        AND NOT EXISTS (
+          SELECT 1 FROM playlist_revisions WHERE playlist_id < ${sql.raw(String(UNLINKED_SONG))})`)
+      ?.revision ?? null,
 });
 
-/** A song saved without linking entries to it, and how many such saves it had ([UNLINKED_SONG]). */
+/** A song saved without linking entries to it, and its last such save's number ([UNLINKED_SONG]). */
 interface UnlinkedSong {
   readonly id: number;
-  readonly saves: number;
+  readonly save: number;
 }
 
 /** The songs saved without linking entries to them that no link has seen; only [trackIds] if given. */
@@ -968,7 +972,7 @@ export const selectUnlinkedSongs = (
   trackIds?: readonly number[],
 ): readonly UnlinkedSong[] =>
   db.all<UnlinkedSong>(sql`
-    SELECT ${sql.raw(String(UNLINKED_SONG))} - playlist_id AS id, revision AS saves
+    SELECT ${sql.raw(String(UNLINKED_SONG))} - playlist_id AS id, revision AS save
     FROM playlist_revisions
     WHERE ${
       trackIds === undefined
@@ -979,14 +983,24 @@ export const selectUnlinkedSongs = (
 
 /**
  * Notes that [trackIds] were saved without linking entries to them, in the save's transaction.
- * Nothing to note until a link has run: the first one reads everything.
+ * Every write of what a link reads of a song with a file (its title, artist credit, length or
+ * file) links, as `saveBatch` can, or calls this. Nothing to note until a link has run: the first
+ * one reads everything.
  */
 export const noteUnlinkedSongs = (db: LibraryDatabase, trackIds: readonly number[]): void => {
+  if (trackIds.length === 0) return;
+  const save = db.get<{ save: number }>(sql`
+    INSERT INTO playlist_revisions (playlist_id, revision)
+    SELECT ${NOTED_SAVES}, 1
+    WHERE EXISTS (SELECT 1 FROM playlist_revisions WHERE playlist_id = ${LINKED_RELEASE})
+    ON CONFLICT (playlist_id) DO UPDATE SET revision = revision + 1
+    RETURNING revision AS save`)?.save;
+  if (save === undefined) return;
   db.run(sql`
     INSERT INTO playlist_revisions (playlist_id, revision)
-    SELECT ${sql.raw(String(UNLINKED_SONG))} - value, 1 FROM json_each(${JSON.stringify(trackIds)})
-    WHERE EXISTS (SELECT 1 FROM playlist_revisions WHERE playlist_id = ${LINK_RULE_ROW})
-    ON CONFLICT (playlist_id) DO UPDATE SET revision = revision + 1`);
+    SELECT ${sql.raw(String(UNLINKED_SONG))} - value, ${save}
+    FROM json_each(${JSON.stringify(trackIds)}) WHERE true
+    ON CONFLICT (playlist_id) DO UPDATE SET revision = excluded.revision`);
 };
 
 /** Forgets the songs a link has seen ([songs]), but for those saved again since it read them. */
@@ -995,7 +1009,7 @@ export const forgetUnlinkedSongs = (db: LibraryDatabase, songs: readonly Unlinke
   db.run(sql`
     DELETE FROM playlist_revisions WHERE (playlist_id, revision) IN (
       SELECT ${sql.raw(String(UNLINKED_SONG))} - json_extract(value, '$[0]'), json_extract(value, '$[1]')
-      FROM json_each(${JSON.stringify(songs.map(({ id, saves }) => [id, saves]))}))`);
+      FROM json_each(${JSON.stringify(songs.map(({ id, save }) => [id, save]))}))`);
 };
 
 /** What a link has to look at, and what it marks once done (`selectPlaylistLinkScope`). */
@@ -1006,19 +1020,28 @@ export interface PlaylistLinkScope {
   readonly playlistIds: readonly number[] | null;
 }
 
+/** A release's version as a number, each of its parts below 10,000: `3.17.0-ti` is 300170000. */
+const releaseNumber = (release: string): number =>
+  (release.match(/\d+/g) ?? []).reduce((number, part) => number * 10_000 + Number(part), 0);
+
 /**
  * What changed since the last link: an entry in no changed playlist and with no newly saved song's
- * title was left alone by it, and would be again. Everything when no link has marked this Library,
- * when one went by another rule, when titles aren't all kept yet, or when many songs are new.
+ * title was left alone by it, and would be again. Everything when no link of this [release] of
+ * Wave has marked this Library ([LINKED_RELEASE]; null, a release that isn't known, never has),
+ * when titles aren't all kept yet, or when many songs are new.
  */
-export const selectPlaylistLinkScope = (db: LibraryDatabase): PlaylistLinkScope => {
+export const selectPlaylistLinkScope = (
+  db: LibraryDatabase,
+  release: string | null,
+): PlaylistLinkScope => {
   const { tracks } = schema;
   const unlinked = selectUnlinkedSongs(db);
-  const rule = db.get<{ revision: number }>(
-    sql`SELECT revision FROM playlist_revisions WHERE playlist_id = ${LINK_RULE_ROW}`,
+  const linkedRelease = db.get<{ revision: number }>(
+    sql`SELECT revision FROM playlist_revisions WHERE playlist_id = ${LINKED_RELEASE}`,
   )?.revision;
   if (
-    rule !== LINK_RULE ||
+    release === null ||
+    linkedRelease !== releaseNumber(release) ||
     unlinked.length > MOST_UNLINKED ||
     !playlistEntriesKeyed(db) ||
     db.select({ id: tracks.id }).from(tracks).where(isNull(tracks.matchTitle)).limit(1).get() !==
@@ -1034,12 +1057,13 @@ export const selectPlaylistLinkScope = (db: LibraryDatabase): PlaylistLinkScope 
 };
 
 /**
- * Keeps what a link left: each playlist's revision, their sum, and no more of the songs it saw
- * ([seen]). Run it in the link's transaction, after its writes.
+ * Keeps what a link of this [release] left: each playlist's revision, their sum, and no more of
+ * the songs it saw ([seen]). Run it in the link's transaction, after its writes.
  */
 export const markPlaylistsLinked = (
   db: LibraryDatabase,
-  seen: readonly UnlinkedSong[] = [],
+  seen: readonly UnlinkedSong[],
+  release: string | null,
 ): void => {
   forgetUnlinkedSongs(db, seen);
   db.run(sql`
@@ -1050,7 +1074,7 @@ export const markPlaylistsLinked = (
       WHERE revision <> excluded.revision`);
   for (const [playlistId, revision] of [
     [LINKED_REVISION, selectPlaylistEntriesRevision(db)],
-    [LINK_RULE_ROW, LINK_RULE],
+    [LINKED_RELEASE, releaseNumber(release ?? "")],
   ] as const)
     db.insert(schema.playlistRevisions)
       .values({ playlistId, revision })
@@ -1376,11 +1400,15 @@ export const linkPlaylistEntries = (
   writePlaylistLinks(db, now, finishSteps(playlistLinkSteps(readPlaylistLinks(db, trackIds))));
 
 /** `linkPlaylistEntries` for what changed since the last link, marked as done (`markPlaylistsLinked`). */
-export const linkChangedPlaylistEntries = (db: LibraryDatabase, now: number): number => {
-  const scope = selectPlaylistLinkScope(db);
+export const linkChangedPlaylistEntries = (
+  db: LibraryDatabase,
+  now: number,
+  release: string | null,
+): number => {
+  const scope = selectPlaylistLinkScope(db, release);
   const found = finishSteps(playlistLinkSteps(readPlaylistLinksIn(db, scope)));
   const changed = writePlaylistLinks(db, now, found);
-  markPlaylistsLinked(db, scope.unlinked);
+  markPlaylistsLinked(db, scope.unlinked, release);
   return changed;
 };
 

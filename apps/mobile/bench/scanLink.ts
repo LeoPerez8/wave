@@ -49,11 +49,12 @@ const after: number[] = [];
 let linksAfter = 0;
 for (let launch = 0; launch < LAUNCHES; launch++) {
   const store = await loadLibraryStore(root, db);
-  // Before: the revision read, then the link a process's first scan always ran.
+  // Before: the revision read, then the link a process's first scan always ran. A release's first
+  // link still reads everything (#3459), so each launch is a release of its own.
   before.push(
     await timed(async () => {
       await Effect.runPromise(store.playlistLinkRevisions);
-      await Effect.runPromise(store.linkPlaylistEntries);
+      await Effect.runPromise(store.linkPlaylistEntries(`3.16.${launch}`));
     }),
   );
   const next = await loadLibraryStore(root, db);
@@ -69,7 +70,7 @@ for (let launch = 0; launch < LAUNCHES; launch++) {
       });
       if (end.linkEntries) {
         linksAfter++;
-        await Effect.runPromise(next.linkPlaylistEntries);
+        await Effect.runPromise(next.linkPlaylistEntries(`3.16.${launch}`));
       }
     }),
   );

@@ -34,9 +34,11 @@ began with a first scan. #1489 noted this gap.
 
 Since #3459 a link that does run reads only what changed: the playlists whose own revision moved
 since the last one (row `-10 - id`) and the songs saved meanwhile (row `-2^40 - id`, which stays
-until a link sees it, so a scan cut short loses none). It reads everything the first time, when the
-matching rule changes (`LINK_RULE`: raise it with the rule), while titles aren't all kept, and past
-500 unseen songs. `linkChanged.test.ts` compares it with the whole link over random edits.
+until a link sees it, so a scan cut short loses none, and a scan that changed nothing links while
+one waits). It reads everything the first time in each release (row -2), while titles aren't all
+kept, and past 500 unseen songs. `linkChanged.test.ts` compares it with the whole link over random
+edits. Any new write of a song's title, artist credit, length or file outside `saveBatch` calls
+`noteUnlinkedSongs`.
 
 ## Measurements
 

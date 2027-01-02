@@ -731,7 +731,7 @@ export const playlistTimelineCursors = sqliteTable("playlist_timeline_cursors", 
 export const playlistRevisions = sqliteTable("playlist_revisions", {
   /**
    * A playlist's id, 0 for the Library's tracks, albums and covers, or below 0 for links
-   * (`playlists.ts`): -1 the entries' revision the last scan's link saw, -2 the rule it matched by,
+   * (`playlists.ts`): -1 the entries' revision the last scan's link saw, -2 the release it ran in, -3 the saves noted,
    * `-10 - id` the revision it saw of a playlist, `-2^40 - id` a song saved since. No foreign key.
    */
   playlistId: integer("playlist_id").primaryKey(),

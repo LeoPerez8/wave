@@ -5,7 +5,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { normalizeTrack } from "@wave/core";
+import {
+  normalizeTrack,
+  replacementDuplicateFix,
+  replacementDuplicates,
+  scanEnd,
+} from "@wave/core";
 import {
   appendPlaylistSongs,
   createPlaylist,
@@ -13,8 +18,14 @@ import {
   removePlaylistItems,
   selectPlaylistEntries,
   selectPlaylistLinkScope,
+  forgetUnlinkedSongs,
 } from "@wave/client/db/playlists";
 import { keyPlaylistMatchTitles, storedMatchTitle } from "@wave/client/db/playlistMatchTitles";
+import {
+  fixReplacementDuplicate,
+  selectDuplicateCheckFiles,
+} from "@wave/client/db/replacementDuplicates";
+import { creditSplits } from "@wave/client/db/credits";
 import {
   addLibrary,
   closeTestDatabase,
@@ -60,7 +71,32 @@ const file = (name: string, title: string, artist = "Radiohead", durationMs = 18
 
 const scanSave = (store: Store, ...files: ReturnType<typeof file>[]) =>
   Effect.runPromise(store.saveBatch(files, [], [], { linkEntries: false }));
-const link = (store: Store) => Effect.runPromise(store.linkPlaylistEntries);
+const RELEASE = "3.17.0-ti";
+const link = (store: Store, release = RELEASE) =>
+  Effect.runPromise(store.linkPlaylistEntries(release));
+
+/** The end of a scan that found nothing new or gone: its link, if it decides on one. */
+const quietScan = async (store: Store): Promise<number> => {
+  const { entries, linked } = await Effect.runPromise(store.playlistLinkRevisions);
+  const end = scanEnd({
+    saved: 0,
+    gone: 0,
+    entriesRevision: entries,
+    linkedRevision: linked,
+    firstScan: false,
+  });
+  return end.linkEntries ? link(store) : 0;
+};
+
+/** The check for songs left twice, each file playing as long as its tags say. */
+const checkDuplicates = (db: TestDatabase): number =>
+  replacementDuplicates(selectDuplicateCheckFiles(db)).filter((pair) => {
+    const fix = replacementDuplicateFix(pair, {
+      old: pair.old.durationMs,
+      new: pair.new.durationMs,
+    });
+    return fix.kind === "fix" && fixReplacementDuplicate(db, creditSplits(), fix, 0);
+  }).length;
 
 const sources = (db: TestDatabase, playlistId: number) =>
   selectPlaylistEntries(db, playlistId).map((entry) => entry.source);
@@ -148,6 +184,119 @@ test("a song that loses its file while a link reads leaves the entry to the next
     assert.deepEqual(sources(db, playlistId), ["library"]);
   }));
 
+/** One file name as an MP3 and an M4A, as a quality replacement cut short leaves a song twice. */
+const copy = (
+  extension: "mp3" | "m4a",
+  durationMs: number,
+  {
+    title = "Lucky",
+    artist = "Radiohead",
+  }: { readonly title?: string; readonly artist?: string } = {},
+) => ({
+  ...file(title, title, artist, durationMs),
+  ...normalizeTrack({
+    path: `/Music/${title}.${extension}`,
+    title,
+    artist,
+    albumArtist: "Radiohead",
+    album: "Album",
+    durationMs,
+  }),
+});
+
+test("an interrupted scan's copy whose file and length went to the kept song still links the entry", () =>
+  withStore(async (db, store) => {
+    const { playlistId } = createPlaylist(db, "Drive", [streamed("a", "Lucky")], 0);
+    await scanSave(store, copy("mp3", 200_000));
+    assert.equal(await link(store), 0);
+
+    // Saved, and killed before its link; the next scan finds nothing new.
+    await scanSave(store, copy("m4a", 180_000));
+    const next = await loadLibraryStore(root, db);
+    assert.equal(checkDuplicates(db), 1);
+    assert.equal(await quietScan(next), 1);
+    assert.deepEqual(sources(db, playlistId), ["library"]);
+    assert.equal(await quietScan(next), 0);
+  }));
+
+test("a kept song that takes the other copy's length links the entry neither copy was", () =>
+  withStore(async (db, store) => {
+    const { playlistId } = createPlaylist(db, "Drive", [streamed("a", "Lucky")], 0);
+    await link(store);
+    // One recording by its album's artist; only the kept copy's artist is the entry's.
+    await scanSave(store, copy("mp3", 200_000), copy("m4a", 180_000, { artist: "Blur" }));
+    assert.equal(await link(store), 0);
+
+    assert.equal(checkDuplicates(db), 1);
+    assert.equal(await quietScan(store), 1);
+    assert.deepEqual(sources(db, playlistId), ["library"]);
+  }));
+
+test("a release's first link sees the songs an older one saved without noting them", () =>
+  withStore(async (db, store) => {
+    const { playlistId } = createPlaylist(db, "Drive", [streamed("a", "Lucky")], 0);
+    await link(store);
+    // After a rollback, a release from before the notes saves a song and is killed.
+    await scanSave(store, file("lucky", "Lucky"));
+    db.run(sql`DELETE FROM playlist_revisions WHERE playlist_id < ${-(2 ** 40)}`);
+
+    assert.equal(selectPlaylistLinkScope(db, "3.17.1-ti").playlistIds, null);
+    assert.equal(await link(store, "3.17.1-ti"), 1);
+    assert.deepEqual(sources(db, playlistId), ["library"]);
+    // Once per release.
+    assert.deepEqual(selectPlaylistLinkScope(db, "3.17.1-ti").playlistIds, []);
+  }));
+
+test("a save after another link forgot the song isn't taken for the one this link read", () =>
+  withStore(async (db, store) => {
+    createPlaylist(db, "Drive", [streamed("a", "Lucky")], 0);
+    await link(store);
+    const { trackIds } = await scanSave(store, file("x", "Something"));
+    const read = selectPlaylistLinkScope(db, RELEASE).unlinked;
+    // Meanwhile a download's link forgets it, and a scan saves it again with other tags.
+    await Effect.runPromise(store.linkDownloadedEntries(trackIds));
+    await scanSave(store, file("x", "Lucky"));
+    forgetUnlinkedSongs(db, read);
+    assert.equal(await link(store), 1);
+  }));
+
+/** Runs [edit] before each of the next [times] transactions: between a link's read and its write. */
+const beforeTransactions = (db: TestDatabase, times: number, edit: () => void) => {
+  const transaction = db.transaction.bind(db);
+  db.transaction = ((...args: Parameters<typeof transaction>) => {
+    if (times-- > 0) {
+      const wrapped = db.transaction;
+      db.transaction = transaction;
+      edit();
+      db.transaction = wrapped;
+    }
+    return transaction(...args);
+  }) as typeof transaction;
+};
+
+test("a whole link whose playlists keep changing reads again off the thread, then leaves it to the next scan", () =>
+  withStore(async (db) => {
+    const store = await loadLibraryStore(root, db, { offThreadReads: true });
+    const { playlistId } = createPlaylist(db, "Drive", [streamed("a", "Lucky")], 0);
+    await scanSave(store, file("lucky", "Lucky"), file("nude", "Nude"));
+    let n = 0;
+    const edit = () =>
+      void appendPlaylistSongs(
+        db,
+        playlistId,
+        [streamed(`b${n++}`, n === 1 ? "Nude" : "Creep")],
+        0,
+      );
+
+    beforeTransactions(db, 3, edit);
+    assert.equal(await link(store), 0);
+    assert.equal(n, 3);
+    // Once is no matter: it reads again and links.
+    beforeTransactions(db, 1, edit);
+    assert.equal(await quietScan(store), 2);
+    assert.deepEqual(sources(db, playlistId), ["library", "library", "stream", "stream", "stream"]);
+  }));
+
 /** A repeatable random number in [0, below). */
 const seededRandom = (seed: number) => {
   let state = seed;
@@ -198,6 +347,16 @@ test("what changed links as the whole Library does, over random edits, scans, sy
           const { trackIds } = await scanSave(store, retag());
           if (random(3) > 0) await Effect.runPromise(store.linkDownloadedEntries(trackIds));
         },
+        // A song a playlist streams left twice, neither copy it, and the check that gives the kept
+        // one the other's file and length: after a link of its own, or before any.
+        async () => {
+          const twice = `Twice ${videos}`;
+          appendPlaylistSongs(db, pick(playlists), [streamed(`v${videos++}`, twice)], 0);
+          const other = copy("m4a", 180_000, { title: twice, artist: pick(artists) });
+          await scanSave(store, copy("mp3", 189_000, { title: twice }), other);
+          if (random(3) > 0) await link(store);
+          if (random(3) > 0) checkDuplicates(db);
+        },
         // A file gone.
         () => db.run(sql`UPDATE tracks SET path = NULL WHERE id = ${random(20) + 1}`),
         // A sync pulls an entry, its song edited, its removal, or its return.
@@ -223,7 +382,7 @@ test("what changed links as the whole Library does, over random edits, scans, sy
       ];
       for (let round = 0; round < 12; round++) {
         for (let n = random(4); n >= 0; n--) await pick(edits)();
-        if (selectPlaylistLinkScope(db).playlistIds !== null) partial++;
+        if (selectPlaylistLinkScope(db, RELEASE).playlistIds !== null) partial++;
         const copy = await snapshotTestDatabase(db)();
         try {
           const whole = copy.transaction((tx) => linkPlaylistEntries(tx as TestDatabase, 5_000));

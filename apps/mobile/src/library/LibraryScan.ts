@@ -38,6 +38,7 @@ import { appLog } from "@/log/appLog";
 import { makeExternalStore } from "@wave/client/externalStore";
 import { argbToHex, type NativeArtwork, type NativeScannedTrack } from "@/native/waveNative";
 import { skipVoiceNotes } from "@/settings/skipVoiceNotes";
+import { RUNNING_VERSION } from "@/updates/runningVersion";
 
 import type { ArtworkPalette } from "@wave/client/db/schema";
 import type { SkippedFile } from "@wave/client/db/skippedFiles";
@@ -456,7 +457,7 @@ const scanFolders = (roots: readonly string[]) =>
     let linked = 0;
     if (end.linkEntries) {
       yield* turn;
-      linked = yield* store.linkPlaylistEntries;
+      linked = yield* store.linkPlaylistEntries(RUNNING_VERSION);
     }
     if (completed === undefined || completed.cancelled) {
       announceSaved();
