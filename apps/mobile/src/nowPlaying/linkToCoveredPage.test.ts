@@ -27,7 +27,7 @@ const routesStub = {
 const routerStub = `{ push: (href) => globalThis.__covered.events.push("push " + href) }`;
 const revealStub = `() => {
   globalThis.__covered.events.push("uncovers");
-  return globalThis.__covered.shown ? undefined : "here";
+  return globalThis.__covered.here ? "here" : undefined;
 }`;
 
 const menuUrl = import.meta.resolve("../playback/itemActions.ts");
@@ -136,12 +136,12 @@ test("a page's link that opens nothing is noted: the page before it unseen, or t
     library.openGenre(id);
     return app.events.filter((event) => !event.startsWith("reads"));
   };
-  Object.assign(app, { shown: false, path: "/library/genre/3", unseen: true });
+  Object.assign(app, { shown: false, path: "/library/genre/3", unseen: true, here: true });
   assert.deepEqual(opened(4), ["ignored, a page is still opening"]);
   Object.assign(app, { unseen: false });
   assert.deepEqual(opened(4), ["push /library/genre/4"]);
   assert.deepEqual(opened(3), ["uncovers", "ignored, already on that page"]);
-  Object.assign(app, { shown: true });
+  Object.assign(app, { here: false });
   assert.deepEqual(opened(3), ["uncovers"], "under Now Playing the page is uncovered");
 });
 
