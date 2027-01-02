@@ -96,3 +96,40 @@ test("a cover that arrives after its row moved on isn't the next song's", async 
   assert.match(told.splice(0).join(), /loaded https:\/\/b none$/);
   await act(() => tree.unmount());
 });
+
+test("a kept album file still closes the wait after its row moves to another song", async () => {
+  const cover = (key: string, address: string) =>
+    createElement(TimedCover, { recyclingKey: key, address, onLoad: () => {} });
+  let tree!: ReactTestRenderer;
+  await act(() => void (tree = create(cover("song-one", "content://album-k"))));
+  await act(() => tree.update(cover("song-two", "https://network-cover")));
+  // The row finds the album's kept file for the new song before the network cover loads.
+  await act(() => tree.update(cover("song-two", "content://album-k")));
+  told.length = 0;
+  const load = (url: string) =>
+    tree.root
+      .find(({ type }) => String(type) === "image")
+      .props["onLoad"]({ cacheType: "none", source: { url } });
+  await act(() => load("content://album-k"));
+  assert.match(told.splice(0).join(), /loaded content:\/\/album-k none$/);
+  await act(() => tree.unmount());
+});
+
+test("a late load from two songs back isn't the newest song's cover", async () => {
+  const cover = (key: string, address: string) =>
+    createElement(TimedCover, { recyclingKey: key, address, onLoad: () => {} });
+  let tree!: ReactTestRenderer;
+  await act(() => void (tree = create(cover("song-a", "https://a"))));
+  await act(() => tree.update(cover("song-b", "https://b")));
+  await act(() => tree.update(cover("song-c", "https://c")));
+  told.length = 0;
+  const load = (url: string) =>
+    tree.root
+      .find(({ type }) => String(type) === "image")
+      .props["onLoad"]({ cacheType: "none", source: { url } });
+  await act(() => load("https://a"));
+  assert.deepEqual(told.splice(0), []);
+  await act(() => load("https://c"));
+  assert.match(told.splice(0).join(), /loaded https:\/\/c none$/);
+  await act(() => tree.unmount());
+});
