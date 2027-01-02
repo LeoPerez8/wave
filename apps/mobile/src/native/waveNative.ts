@@ -202,6 +202,8 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * in place of its list. None leaves it idle.
    */
   beatMethod(): number;
+  /** The version M4A ends are measured under; an older APK measures every file under `beatMethod`. */
+  m4aBeatMethod?(): number;
   /** What this build keeps for a song's end it can't measure; an older APK has none. */
   failedBeatEdge?(): string;
   beatEdgeKept(

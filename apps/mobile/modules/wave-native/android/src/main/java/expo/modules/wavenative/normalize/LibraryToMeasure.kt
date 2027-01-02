@@ -29,8 +29,11 @@ data class LibrarySong(val id: Long, val path: String, val sizeBytes: Long, val 
  * and [peak] (0–1) mean something for [Kind.MEASURED] only.
  */
 data class LibraryResult(val seq: Long, val song: LibrarySong, val kind: Kind, val loudness: Double, val peak: Double,
-  val head: String? = null, val tail: String? = null, val method: Int = BeatEdge.METHOD,
+  val head: String? = null, val tail: String? = null, val method: Int = BeatEdge.methodFor(song.path),
 ) {
+  /** Its edges are as this build measures them; ones of an older method are measured again. */
+  val current get() = method == BeatEdge.methodFor(song.path)
+
   enum class Kind {
     MEASURED,
     UNMEASURABLE,
@@ -61,7 +64,7 @@ class LibraryToMeasure(private val dir: File) {
 
   private fun mark(result: LibraryResult) {
     val key = result.song.copy(tasks = 0)
-    val tasks = if (result.method == BeatEdge.METHOD) result.song.tasks else result.song.tasks and LibrarySong.LOUDNESS
+    val tasks = if (result.current) result.song.tasks else result.song.tasks and LibrarySong.LOUDNESS
     done[key] = (done[key] ?: 0) or tasks
   }
 
@@ -257,29 +260,29 @@ class LibraryToMeasure(private val dir: File) {
     Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
   }
 
-  private fun bytesOf(result: LibraryResult): ByteArray {
-    val bytes = ByteArrayOutputStream()
-    DataOutputStream(bytes).apply {
-      writeLong(-result.seq)
-      writeLong(result.song.id)
-      writeLong(result.song.sizeBytes)
-      writeLong(result.song.modifiedAt)
-      writeUTF(result.song.path)
-      writeByte(result.song.tasks)
-      writeByte(result.kind.ordinal)
-      writeDouble(result.loudness)
-      writeDouble(result.peak)
-      writeUTF(result.head.orEmpty())
-      writeUTF(result.tail.orEmpty())
-      writeInt(result.method)
-      flush()
-    }
-    return bytes.toByteArray()
-  }
-
   companion object {
     private const val VERSION = 2
     const val LIST_FILE = "to-measure"
     const val RESULTS_FILE = "measured"
+
+    internal fun bytesOf(result: LibraryResult): ByteArray {
+      val bytes = ByteArrayOutputStream()
+      DataOutputStream(bytes).apply {
+        writeLong(-result.seq)
+        writeLong(result.song.id)
+        writeLong(result.song.sizeBytes)
+        writeLong(result.song.modifiedAt)
+        writeUTF(result.song.path)
+        writeByte(result.song.tasks)
+        writeByte(result.kind.ordinal)
+        writeDouble(result.loudness)
+        writeDouble(result.peak)
+        writeUTF(result.head.orEmpty())
+        writeUTF(result.tail.orEmpty())
+        writeInt(result.method)
+        flush()
+      }
+      return bytes.toByteArray()
+    }
   }
 }

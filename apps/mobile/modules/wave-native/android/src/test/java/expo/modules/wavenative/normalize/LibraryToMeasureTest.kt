@@ -150,4 +150,33 @@ class LibraryToMeasureTest {
     // A place the app forgot through never comes back for a new result.
     assertEquals(2L, again.measured(2).seq)
   }
+
+  @Test
+  fun onlyM4aEndsMeasuredTheOldWayAreMeasuredAgainAndAHalfDoneRunGoesOn() {
+    val m4a = LibrarySong(1, "/Music/1.M4A", 1_000, 1, LibrarySong.EDGES)
+    val mp3 = LibrarySong(2, "/Music/2.mp3", 1_000, 1, LibrarySong.EDGES)
+    assertEquals(3, BeatEdge.methodFor(m4a.path))
+    assertEquals(2, BeatEdge.methodFor(mp3.path))
+    // The build before kept both files' ends, and the app hadn't taken them in.
+    val older = LibraryResult(1, m4a, LibraryResult.Kind.EDGES, 0.0, 0.0, "old", "old", method = 2)
+    val right = LibraryResult(2, mp3, LibraryResult.Kind.EDGES, 0.0, 0.0, "good", "good", method = 2)
+    open().apply {
+      replace(listOf(m4a, mp3))
+      keep(older)
+      keep(right)
+    }
+    val updated = open()
+    assertEquals(listOf(false, true), updated.results(10).map { it.current })
+    assertEquals(m4a, updated.next())
+    assertEquals(1, updated.left())
+    updated.record(m4a, LibraryResult.Kind.EDGES, 0.0, 0.0, "new", "new")
+    val resumed = open()
+    assertNull(resumed.next())
+    assertEquals(3, resumed.results(10).last().method)
+    assertEquals(true, resumed.results(10).last().current)
+  }
+
+  /** Writes [result] as an earlier build would have. */
+  private fun keep(result: LibraryResult) =
+    File(folder.root, LibraryToMeasure.RESULTS_FILE).appendBytes(LibraryToMeasure.bytesOf(result))
 }

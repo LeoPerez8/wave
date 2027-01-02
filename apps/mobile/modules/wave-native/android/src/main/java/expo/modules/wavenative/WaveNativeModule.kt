@@ -171,6 +171,7 @@ class WaveNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("WaveNative")
     Function("beatMethod") { BeatEdge.METHOD }
+    Function("m4aBeatMethod") { BeatEdge.M4A_METHOD }
     Function("failedBeatEdge") { BeatEdge.FAILED }
     AsyncFunction("beatEdgeKept") { id: Double, path: String, size: Double, modifiedAt: Double, tail: Boolean ->
       val task = if (tail) LibrarySong.TAIL else LibrarySong.HEAD
@@ -323,7 +324,7 @@ class WaveNativeModule : Module() {
         val song = result.song
         val file = mapOf("seq" to result.seq.toDouble(), "id" to song.id.toDouble(), "path" to song.path, "sizeBytes" to song.sizeBytes.toDouble(), "modifiedAt" to song.modifiedAt.toDouble())
         val edges = buildMap<String, Any> {
-          if (result.method == BeatEdge.METHOD) {
+          if (result.current) {
             result.head?.let { put("head", it) }
             result.tail?.let { put("tail", it) }
           }

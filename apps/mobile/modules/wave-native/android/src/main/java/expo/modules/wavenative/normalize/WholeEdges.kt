@@ -26,6 +26,13 @@ internal class WholeEdges(private val needHead: Boolean, private val needTail: B
     frames += count
   }
 
+  /** Nothing heard yet of a file whose PCM starts at [correction]. */
+  fun restart(correction: Double) {
+    discard()
+    frames = 0
+    this.correction = correction
+  }
+
   /** A decoder error must not turn a partial file into a valid tail. */
   fun discard() {
     meter = null
