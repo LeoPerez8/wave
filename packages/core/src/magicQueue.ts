@@ -23,6 +23,7 @@ import { GENRE_FITS, NOISE_PROFILE, genreFit, type GenreFit } from "./genreFit.t
 import { isNoiseRecording } from "./noiseRecordings.ts";
 import {
   commonStyle,
+  loggedGenreKey,
   songFamilies,
   songHintFamilies,
   songStyle,
@@ -203,7 +204,7 @@ export function* magicLibraryMapperSteps(
 }
 
 /** The family that has the largest share of [profile] (the first on a tie), or null. */
-const dominantFamily = (profile: GenreProfile | null | undefined): string | null => {
+export const dominantFamily = (profile: GenreProfile | null | undefined): string | null => {
   let dominant: string | null = null;
   let most = 0;
   for (const [family, share] of profile ?? []) {
@@ -418,6 +419,15 @@ export type MagicStartedFrom = (typeof MAGIC_STARTS)[number];
 
 /** Why a song is in a Magic Queue, and how its genre fits the seed's. */
 export interface MagicPick {
+  /** Selection-time evidence, absent on older sessions and unranked stand-ins. */
+  readonly evidence?: {
+    readonly family: string;
+    readonly style: string;
+    readonly hint: string;
+    readonly radio: number;
+    readonly reserve: boolean;
+    readonly artistGenre: boolean;
+  };
   /** The song it started with, a batch's (batches and places from 1), or a late batch's stand-in. */
   readonly at: "first" | "stand-in" | { readonly batch: number; readonly place: number };
   readonly fit: GenreFit;
@@ -427,9 +437,28 @@ export interface MagicPick {
 
 /** [song]'s part of its pick: how its genre [fit]s, and whether that genre is beside its tag. */
 export const magicPickGenre = (
-  { beside }: Pick<MagicSong, "beside">,
+  song: MagicSong & {
+    readonly radio?: { readonly position: number } | null;
+    readonly outOfGenre?: true;
+    readonly artistGenre?: true;
+  },
   fit: GenreFit,
-): Omit<MagicPick, "at"> => ({ fit, ...(beside === undefined ? {} : { beside }) });
+): Omit<MagicPick, "at"> => ({
+  fit,
+  ...(song.beside === undefined ? {} : { beside: song.beside }),
+  ...(song.radio !== undefined || song.genre || song.hint || song.style
+    ? {
+        evidence: {
+          family: loggedGenreKey(song.genre),
+          style: loggedGenreKey(song.style ?? song.styles?.[0]),
+          hint: loggedGenreKey(song.hint),
+          radio: song.radio ? song.radio.position + 1 : 0,
+          reserve: song.outOfGenre === true,
+          artistGenre: song.artistGenre === true && song.genre !== null,
+        },
+      }
+    : {}),
+});
 
 /** A Magic Queue under way: plain JSON saved with its queue. */
 export interface MagicSession {

@@ -283,6 +283,8 @@ export interface RankedRadioSong extends MagicSong {
   readonly score: number;
   /** How its genre fits the seed's, as this ranking weighed it. */
   readonly genreFit?: GenreFit;
+  /** The stream has no own genre or hint and relies on artist profiles. */
+  readonly artistGenre?: true;
   /**
    * A file (or opted-in stream) of another genre at Same genres, Close or Balanced. A batch
    * takes it only for a place no other song fills (`completeMagicRadioBatch`).
@@ -413,6 +415,9 @@ export function* rankRadioSongsSteps(
       const candidate: RankedRadioSong = {
         ...(local ?? magicYtSong({ trackId: videoTrack, artists: song.artists }, profileOf, known)),
         source: local === null ? "stream" : "library",
+        ...(local === null && knownKeys.genre === null && knownKeys.hint === null
+          ? { artistGenre: true as const }
+          : {}),
         song,
         radio: { id: page.id, position },
         score: 10 / (1 + position / 10),

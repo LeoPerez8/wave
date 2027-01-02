@@ -183,6 +183,49 @@ test("a pick weighed by the genre beside its tag says so, through a restart and 
   assert.equal(magicPlay(seeded, playOf(seeded, "1"))?.beside, "confirmed");
 });
 
+test("plays explain the genre decision and New music target after restart", () => {
+  const session = restarted(
+    withBatch({ ...started(), ytShare: 0.2 }, [
+      { ...song("2", "rock"), style: "heavy", beside: "confirmed" },
+    ]),
+  );
+  const play = magicPlay(session, playOf(session, "2"))!;
+  const line = magicPlayLine(play, false, end(12_000, "skipped", true));
+  assert.match(line, /seed=hiphop seedStyle=unknown family=rock style=heavy hint=unknown/);
+  assert.match(line, /target=20 radio=0 reserve=yes/);
+  assert.deepEqual(parseMagicPlayLine(line)?.decision, play.decision);
+  assert.equal(parseMagicPlayLine(line)?.ending, "early-skip");
+});
+
+test("a stream identified by its artist keeps its radio position without the radio id", () => {
+  const songs = rankRadioSongs(
+    { artists: ["Seed Artist"], profile: new Map([["hiphop", 1]]) },
+    {
+      pages: [{ id: "private-radio", artists: [], songs: [{ ...INVENTED_STREAM, albumId: null }] }],
+      library: [],
+      profileOf: () => new Map([["hiphop", 1]]),
+    },
+  );
+  const session = restarted(completeMagicRadioBatch(started(), songs, []).session);
+  const play = magicPlay(session, playOf(session, "yt:invented"))!;
+  const line = magicPlayLine(play, true, end(200_000, "completed"));
+  assert.match(line, /family=hiphop .*radio=1 reserve=no artistGenre=yes/);
+  assert.doesNotMatch(line, /private-radio|invented|Someone/i);
+  assert.deepEqual(parseMagicPlayLine(line)?.decision, play.decision);
+});
+
+test("free-form tags never enter a play log", () => {
+  const session = restarted(
+    withBatch({ ...started(), seedProfile: { privateartist: 1 }, seedStyle: "privateartist" }, [
+      { ...song("2", "privateartist"), style: "privateartist", hint: "privateartist" },
+    ]),
+  );
+  const play = magicPlay(session, playOf(session, "2"))!;
+  const line = magicPlayLine(play, false, end(200_000, "completed"));
+  assert.doesNotMatch(line, /privateartist/);
+  assert.match(line, /seed=other seedStyle=other family=other style=other hint=other/);
+});
+
 test("Next at 29 s is an early skip and at 31 s isn't", () => {
   const ending = (ms: number) =>
     parseMagicPlayLine(magicPlayLine(first, false, end(ms, "skipped", true)))?.ending;
@@ -199,6 +242,17 @@ test("the session places its first song and each batch's songs, through a restar
     at: "first",
     source: "file",
     fit: "fits",
+    decision: {
+      seed: "hiphop",
+      seedStyle: "unknown",
+      family: "hiphop",
+      style: "unknown",
+      hint: "unknown",
+      target: 50,
+      radio: 0,
+      reserve: false,
+      artistGenre: false,
+    },
   });
   const places = ["2", "3", "4"].map((id) => magicPlay(session, playOf(session, id)));
   assert.deepEqual(
@@ -256,6 +310,17 @@ test("Continue Queue places its batches, not the songs of the queue it continues
     at: { batch: 1, place: 1 },
     source: "file",
     fit: "unknown",
+    decision: {
+      seed: "hiphop",
+      seedStyle: "unknown",
+      family: "unknown",
+      style: "unknown",
+      hint: "unknown",
+      target: 50,
+      radio: 0,
+      reserve: false,
+      artistGenre: false,
+    },
   });
 });
 
