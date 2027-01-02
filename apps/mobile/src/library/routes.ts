@@ -14,6 +14,7 @@ import {
   useSegments,
   type Href,
 } from "expo-router";
+import { noteIgnoredTap, pageKind } from "@/lib/ignoredTap";
 import { router } from "@/lib/timingRouter";
 import { useInsertionEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
@@ -129,10 +130,15 @@ export const pushOrUncover = (
   underneath: boolean,
   noting: () => void = () => {},
 ): void => {
-  if (opensUnseen(href)) return;
+  if (opensUnseen(href)) {
+    noteIgnoredTap("a page is still opening", pageKind(href));
+    return;
+  }
   noting();
-  if (underneath) revealNowPlayingLink(activeTiming()?.id);
-  else router.push(href as Href);
+  if (underneath) {
+    if (revealNowPlayingLink(activeTiming()?.id) === "here")
+      noteIgnoredTap("already on that page", pageKind(href));
+  } else router.push(href as Href);
 };
 
 /**

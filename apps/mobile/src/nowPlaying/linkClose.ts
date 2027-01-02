@@ -52,11 +52,13 @@ export const createLinkRevealCompletion = (ports: {
     begin: (id: number | undefined): void => {
       pending = id === undefined ? null : { id, hidden: false, outcome: null };
     },
-    reveal: (id: number | undefined): void => {
-      if (settle(id, "revealed") || !current(id)) return;
+    /** "here" when no sheet was closing for [id]: its tap led to the page it was made on. */
+    reveal: (id: number | undefined): "here" | undefined => {
+      if (settle(id, "revealed") || !current(id)) return undefined;
       // The page on screen is the destination: it commits as a surface would.
       ports.committed(id);
       ports.end(id);
+      return "here";
     },
     fail: (id: number | undefined): void => {
       if (!settle(id, "failed") && current(id)) ports.dismiss(id);

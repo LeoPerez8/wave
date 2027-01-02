@@ -15,6 +15,7 @@ import type { ArtistImageSource } from "@/catalog/ArtistImage";
 import { CatalogLine } from "@/catalog/CatalogLine";
 import { Hairline } from "@/catalog/Hairline";
 import { NameRow } from "@/catalog/NameRow";
+import { noteIgnoredTap } from "@/lib/ignoredTap";
 import { failNowPlayingLink, revealNowPlayingLink } from "@/nowPlaying/sheet";
 import { currentLocalisation, useLocalisation } from "@/localisation/localisation";
 import { showError } from "@/overlay/alert";
@@ -102,7 +103,10 @@ const streamedChoice = (target: StreamedArtistTarget<ArtistRow>): ArtistChoice =
  * outcome ends the tap's timing, so the screen settles again.
  */
 export const followStreamedArtistLink = (link: StreamedArtistLink<ArtistRow>): void => {
-  if (link.kind === "here") return;
+  if (link.kind === "here") {
+    noteIgnoredTap("already on that page", "an artist link");
+    return;
+  }
   continueTiming("artistLink", "Artist");
   const timingId = activeTiming()?.id;
   if (timingId !== undefined) noteTimingLinkFailure(timingId, "link not ready");
@@ -117,7 +121,8 @@ export const followStreamedArtistLink = (link: StreamedArtistLink<ArtistRow>): v
     else if (resolved?.kind === "choose") {
       continueTiming("choiceCard", "artist choice");
       openChoiceCard(resolved.targets.map(streamedChoice), timingId);
-    } else if (resolved.kind === "here") revealNowPlayingLink(timingId);
+    } else if (resolved.kind === "here" && revealNowPlayingLink(timingId) === "here")
+      noteIgnoredTap("already on that page", "an artist link");
     if (resolved !== undefined) timingLinkNavigated(timingId);
   };
   void followStreamedArtistTap(link, { resolve: resolveStreamedArtistTap, deliver }).catch(

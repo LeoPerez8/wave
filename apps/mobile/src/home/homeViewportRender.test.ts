@@ -18,6 +18,9 @@ const [{ HomeViewport }] = await loadWithStubs<[typeof import("./NativeHomeViewp
     "@/localisation/localisation": stubModule(
       "export const useLocalisation = () => ({ language: 'en' })",
     ),
+    "@/lib/ignoredTap": stubModule(
+      "export const noteIgnoredTap = (why, on) => void (globalThis.__ignoredTaps ??= []).push(`${on}: ${why}`)",
+    ),
     "@/perf/perf": stubModule(
       "export const PERF_ENABLED = globalThis.__homeShelf.perf, PERF_PAYLOAD_BYTES = true; export const perfMark = (name, detail) => { globalThis.__homeShelf.marks.push(name); globalThis.__homeShelf.details.push(detail) }",
     ),
@@ -126,6 +129,11 @@ test("an unchanged shelf republishes nothing, a changed one once, without a seco
     send({ ...row, requestId: 4, gesture: 6, menuRevision: 7 });
     send({ ...row, requestId: 5, gesture: 7, menuAction: "deletePlaylist" });
     assert.deepEqual(ran, ["press:show:1", "openTickets"]);
+    assert.deepEqual(
+      (globalThis as { __ignoredTaps?: string[] }).__ignoredTaps,
+      ["a Home card: the row has changed"],
+      "only the press on the older shelf is noted as ignored",
+    );
 
     // An open menu tells its card, in every build.
     ran.length = 0;

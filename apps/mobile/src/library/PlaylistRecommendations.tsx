@@ -21,6 +21,7 @@ import { TitledSection } from "@/catalog/TitledSection";
 import { IconButton } from "@/components/IconButton";
 import { TextButton } from "@/components/TextButton";
 import { makeExternalStore, type ExternalStore } from "@wave/client/externalStore";
+import { noteIgnoredTap } from "@/lib/ignoredTap";
 import { useScreenSight } from "@/lib/screenSight";
 import { playTrackIds, playYtSongs } from "@/playback/actions";
 import { listedTrackItem, tracksTarget, type ActionItems } from "@/playback/actionTargets";
@@ -204,7 +205,13 @@ export function PlaylistRecommendations({
     const busy = session.get().pending.includes(song.key);
     const acting = kind === "add" ? session.accept(song.key) : session.dismiss(song.key);
     // The session publishes the slot's placeholder synchronously when it takes the tap.
-    if (busy || !session.get().pending.includes(song.key)) return;
+    if (busy || !session.get().pending.includes(song.key)) {
+      noteIgnoredTap(
+        busy ? "an earlier tap is still at work" : "the row has changed",
+        "a suggested song",
+      );
+      return;
+    }
     const label = kind === "add" ? text.adding(title) : text.dismissing(title);
     labelSlot(index, label);
     announce(label);

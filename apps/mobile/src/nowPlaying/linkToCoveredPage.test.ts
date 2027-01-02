@@ -25,7 +25,10 @@ const routesStub = {
     "() => ({ pathname: globalThis.__covered.path, params: globalThis.__covered.params })",
 };
 const routerStub = `{ push: (href) => globalThis.__covered.events.push("push " + href) }`;
-const revealStub = `() => globalThis.__covered.events.push("uncovers")`;
+const revealStub = `() => {
+  globalThis.__covered.events.push("uncovers");
+  return globalThis.__covered.shown ? undefined : "here";
+}`;
 
 const menuUrl = import.meta.resolve("../playback/itemActions.ts");
 const inSightUrl = import.meta.resolve("./pageInSight.ts");
@@ -53,7 +56,14 @@ const [library] = await loadWithStubs<[typeof import("../library/routes.ts")]>(
     "./readAhead": {
       readAhead: "(page, id) => globalThis.__covered.events.push(`reads ${page} ${id}`)",
     },
-    "@/motion/pageFlight": { opensUnseen: "() => false", withFlight: "(query) => query" },
+    "@/motion/pageFlight": {
+      opensUnseen: "() => globalThis.__covered.unseen === true",
+      withFlight: "(query) => query",
+    },
+    "@/lib/ignoredTap": {
+      noteIgnoredTap: "(why) => globalThis.__covered.events.push(`ignored, ${why}`)",
+      pageKind: "() => ''",
+    },
     "@/nowPlaying/sheet": { revealNowPlayingLink: revealStub },
     "@wave/client/externalStore": {
       makeExternalStore:
@@ -118,6 +128,21 @@ test("a streamed song leads to its artist's YouTube Music page underneath", () =
   assert.deepEqual(link(), { kind: "open", target: { kind: "yt", name: "Ktlyn" } });
   app.shown = false;
   assert.deepEqual(link(), { kind: "here" });
+});
+
+test("a page's link that opens nothing is noted: the page before it unseen, or the page it's on", () => {
+  const opened = (id: number) => {
+    app.events.length = 0;
+    library.openGenre(id);
+    return app.events.filter((event) => !event.startsWith("reads"));
+  };
+  Object.assign(app, { shown: false, path: "/library/genre/3", unseen: true });
+  assert.deepEqual(opened(4), ["ignored, a page is still opening"]);
+  Object.assign(app, { unseen: false });
+  assert.deepEqual(opened(4), ["push /library/genre/4"]);
+  assert.deepEqual(opened(3), ["uncovers", "ignored, already on that page"]);
+  Object.assign(app, { shown: true });
+  assert.deepEqual(opened(3), ["uncovers"], "under Now Playing the page is uncovered");
 });
 
 test("a link over Now Playing to the Library page underneath uncovers it; any other opens", () => {

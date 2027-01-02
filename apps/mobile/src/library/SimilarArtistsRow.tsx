@@ -6,6 +6,8 @@ import { ArtistCard } from "@/catalog/cards/ArtistCard";
 import { CAPTION_TOP, titleLineHeight } from "@/catalog/cards/CardParts";
 import { COVER_ROW_TILE, CoverRow } from "@/catalog/CoverRow";
 import { CELL } from "@/catalog/grid";
+import { noteIgnoredTap } from "@/lib/ignoredTap";
+
 import { openPageFor } from "./pageOpening";
 
 /**
@@ -15,7 +17,7 @@ import { openPageFor } from "./pageOpening";
 export const similarArtistsRowHeight = (fontScale: number): number =>
   COVER_ROW_TILE + CAPTION_TOP + titleLineHeight(fontScale) + CELL * 3;
 
-const ignore = (): void => {};
+const ignore = (): void => noteIgnoredTap("selecting", "a similar artist");
 
 const openSimilar = (artist: SimilarArtistLink<ArtistRow>["artist"]): void =>
   void openPageFor(
