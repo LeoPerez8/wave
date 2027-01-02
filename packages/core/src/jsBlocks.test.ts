@@ -7,6 +7,7 @@ import {
   UNSEEN_WORK,
   createJsBlockLog,
   suspendedMs,
+  type CountedBlock,
 } from "./index.ts";
 
 const setup = (screen: string | null = "/search") => {
@@ -543,8 +544,92 @@ describe("a long task no named work held says which kind of work it was (#1531)"
     log.committed(900);
     log.longTask(1000, 90);
     assert.deepEqual(lines, [
-      "JS blocked 90 ms on /search by unseen work (a native callback or GC)",
+      "JS blocked 90 ms on /search by unseen work (a native callback or GC); 500 ms after a touch",
     ]);
+  });
+});
+
+describe("a block's detail, and the blocks only counted (#3390)", () => {
+  const detailed = (rendered = (_root: unknown): string | null => null) => {
+    const lines: string[] = [];
+    const counted: CountedBlock[] = [];
+    const later: (() => void)[] = [];
+    const log = createJsBlockLog({
+      write: (line) => lines.push(line),
+      screen: () => "/album/12",
+      place: () => "/album/[id]",
+      tally: (block) => counted.push(block),
+      doing: () => "push",
+      rendered,
+      later: (_ms, run) => later.push(run),
+    });
+    log.firstSettled(0);
+    const judge = () => later.splice(0).forEach((run) => run());
+    return { log, lines, counted, judge };
+  };
+
+  test("under 100 ms a block is counted by its screen's pattern, with no line", () => {
+    const { log, lines, counted, judge } = detailed();
+    log.renderRan("SongList", 5000, 90);
+    log.longTask(5000, 90);
+    log.touched(6000);
+    log.entryRan("running a timer", 6500, 60);
+    log.longTask(6500, 60);
+    judge();
+    assert.deepEqual(lines, []);
+    assert.deepEqual(counted, [
+      { durationMs: 90, screen: "/album/[id]", work: "rendering SongList", nearTouch: false },
+      { durationMs: 60, screen: "/album/[id]", work: "running a timer", nearTouch: true },
+    ]);
+  });
+
+  test("from 100 ms its line says what was going on and how near a touch was", () => {
+    const { log, lines, counted, judge } = detailed();
+    log.touched(4880);
+    log.entryRan("running a timer", 5000, 100);
+    log.longTask(5000, 100);
+    judge();
+    log.entryRan("running a timer", 9000, 200);
+    log.longTask(9000, 200);
+    // The finger went down during the block: JS hears it right after.
+    log.touched(9203);
+    judge();
+    assert.deepEqual(counted, []);
+    assert.deepEqual(lines, [
+      "JS blocked 100 ms on /album/12 by running a timer; 120 ms after a touch; during push",
+      "JS blocked 200 ms on /album/12 by running a timer; a touch waited for it; during push",
+    ]);
+  });
+
+  test("an untimed render names the components of its last commit, asked only after a long block", () => {
+    const asked: unknown[] = [];
+    const { log, lines, judge } = detailed((root) => {
+      asked.push(root);
+      return "StatsPage > Chart, Row";
+    });
+    log.committed(1080, "short");
+    log.longTask(1000, 90);
+    log.committed(5140, "long");
+    log.longTask(5000, 150);
+    // The tree no longer shows a block's render once another commit follows it.
+    log.committed(7140, "earlier");
+    log.committed(7300, "later");
+    log.longTask(7000, 150);
+    judge();
+    assert.deepEqual(asked, ["long"]);
+    assert.deepEqual(lines, [
+      "JS blocked 150 ms on /album/12 by rendering untimed components: StatsPage > Chart, Row; during push",
+      "JS blocked 150 ms on /album/12 by rendering untimed components; during push",
+    ]);
+  });
+
+  test("a busy stretch past the first slots keeps every recent span", () => {
+    const { log, lines, judge } = detailed();
+    log.sliceRan("scan", 1000, 30);
+    for (let at = 0; at < 1000; at++) log.sliceRan("sync", 1200 + at, 1);
+    log.longTask(1000, 150);
+    judge();
+    assert.deepEqual(lines, ["JS blocked 150 ms on /album/12 by scan; during push"]);
   });
 });
 

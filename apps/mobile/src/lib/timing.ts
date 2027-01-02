@@ -1,5 +1,6 @@
 /** Every-build timing adapter. No render counters, row observers or idle frame loop. */
 import {
+  clockTime,
   missedFramesLine,
   type TimingFrames,
   type LostTapReason,
@@ -7,7 +8,9 @@ import {
 } from "@wave/core";
 import { AppState, type GestureResponderEvent } from "react-native";
 
-import { appLog, timingBuild } from "@/log/appLog";
+import { speedLine, timingBuild } from "@/log/appLog";
+import { takeSpeedCounts } from "@/log/speedCounts";
+import { SPEED_LOG } from "@/log/speedLogMode";
 import { setLongPressTiming } from "@/motion/longPressTiming";
 import { onSlowLibraryRead } from "@/log/slowLibraryReads";
 import { WaveAppLog } from "@/native/waveAppLog";
@@ -27,11 +30,21 @@ export const registerPerfPlayback = (read: () => boolean): void => {
   perfPlaying = read;
   registerInputLoad(() => JSON.stringify(observedLoad(activeWork(), read())));
 };
+let takeSound: ((since: string) => readonly string[]) | undefined;
+/** Tap to sound's line goes with the summary (`playback/soundLog.ts`). */
+export const registerSoundSummary = (take: typeof takeSound): void => {
+  takeSound = take;
+};
 const session = createTimingSession({
   ...(PERF_ENABLED ? { attempt: (stamp) => perfMark("interaction", JSON.stringify(stamp)) } : {}),
   now: () => performance.now(),
   wallNow: Date.now,
-  write: (line) => appLog("info", "WaveTiming", line),
+  write: (line, kind) => speedLine("info", line, kind),
+  folds: SPEED_LOG === "new",
+  counted: (since) => {
+    const from = clockTime(since);
+    return [...takeSpeedCounts(from), ...(takeSound?.(from) ?? [])];
+  },
   context: () => ({
     background: activeWork(),
     ...(PERF_ENABLED ? { playing: perfPlaying?.() ?? null } : {}),
@@ -49,7 +62,7 @@ const linkTaps = createLinkTapMonitor({
   cancel: (timer) => clearTimeout(timer),
   lost: (line) => {
     session.lost();
-    appLog("warn", "WaveTiming", line);
+    speedLine("warn", line);
   },
 });
 export const timingLinkNavigated = (id: number | undefined): void => {
@@ -425,19 +438,29 @@ export const startTimingFrameCollection = (): (() => void) => {
         }
       });
     },
-    report: (event, lane, totals) => {
-      session.frames(event.id, totals.count);
+    intervalEachFrame: SPEED_LOG === "today",
+    report: (event, lanes) => {
       // A menu's frames go in its own line; its JS lane spans the hold, so it has no line.
       if (event.kind === "longPressMenu") {
-        if (lane === "UI") session.uiFrames(event.id, totals);
+        session.frames(event.id, (lanes.JS?.count ?? 0) + (lanes.UI?.count ?? 0));
+        if (lanes.UI !== undefined) session.uiFrames(event.id, lanes.UI);
         return;
       }
-      const line = missedFramesLine(event, lane, totals);
-      if (line !== null) appLog("info", "WaveTiming", line);
+      if (SPEED_LOG === "new") {
+        session.lateFrames(event, lanes);
+        return;
+      }
+      for (const lane of ["JS", "UI"] as const) {
+        const frames = lanes[lane];
+        if (frames === undefined) continue;
+        session.frames(event.id, frames.count);
+        const line = missedFramesLine(event, lane, frames);
+        if (line !== null) speedLine("info", line);
+      }
     },
   });
   frameCollection = frames;
-  const unsubscribe = session.onTransition(frames.transition);
+  const unsubscribe = SPEED_LOG === "off" ? () => {} : session.onTransition(frames.transition);
   let firstFrame: { remove: () => void } | undefined;
   try {
     firstFrame = WaveAppLog?.addListener("timingFirstFrame", (event) =>

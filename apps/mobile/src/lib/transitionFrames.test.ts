@@ -29,9 +29,9 @@ test("a real session collects only tap-to-settled frames, including the blocked 
     intervalMs: () => 1000 / 120,
     uiStart: () => {},
     uiStop: async () => ({ count: 2, longestGapMs: 30 }),
-    report: (event, lane, frames) => {
-      reports.push([event.to, lane, { count: frames.count, longestGapMs: frames.longestGapMs }]);
-      session.frames(event.id, frames.count);
+    report: (event, lanes) => {
+      reports.push([event.to, lanes]);
+      session.lateFrames(event, lanes);
     },
   });
   const unsubscribe = session.onTransition(collector.transition);
@@ -49,8 +49,7 @@ test("a real session collects only tap-to-settled frames, including the blocked 
   await collector.flush();
   assert.equal(callbacks.size, 0);
   assert.deepEqual(reports, [
-    ["/album/88", "JS", { count: 1, longestGapMs: 40 }],
-    ["/album/88", "UI", { count: 2, longestGapMs: 30 }],
+    ["/album/88", { JS: { count: 1, longestGapMs: 40 }, UI: { count: 2, longestGapMs: 30 } }],
   ]);
   session.leave();
   assert.match(lines[0]!, /missed frames 3/);
@@ -79,7 +78,7 @@ test("background cancellation, overlapping taps and stale callbacks cannot leak 
       stops.push(id);
       return { count: 5, longestGapMs: 100 };
     },
-    report: (event, lane) => reports.push(`${event.id}:${lane}`),
+    report: (event) => reports.push(`${event.id}`),
   });
   const event = (id: number, phase: "start" | "settled" | "cancelled") => ({
     id,
@@ -125,8 +124,7 @@ test("live cadence changes apply to both smooth frames and a final stall, with n
     intervalMs: () => 1000 / hz,
     uiStart: () => {},
     uiStop: async () => null,
-    report: (_event, _lane, frames) =>
-      reports.push({ count: frames.count, longestGapMs: frames.longestGapMs }),
+    report: (_event, { JS }) => reports.push(JS!),
   });
   const event = { id: 1, at: 0, kind: "tab" as const, from: "/", to: "/songs" };
   collector.transition({ ...event, phase: "start" });
@@ -160,8 +158,8 @@ test("longest gap remains the actual longest when display cadence changes", asyn
     intervalMs: () => 1000 / hz,
     uiStart: () => {},
     uiStop: async () => null,
-    report: (_event, _lane, frames) => {
-      result = { count: frames.count, longestGapMs: frames.longestGapMs };
+    report: (_event, { JS }) => {
+      result = JS;
     },
   });
   const event = { id: 1, at: 0, kind: "push" as const, from: "/", to: "/next" };
@@ -204,7 +202,7 @@ test("background summary waits for a settled UI report and cancels the next unfi
     intervalMs: () => 1000 / 60,
     uiStart: () => {},
     uiStop: (id) => (id === 1 ? uiResult : Promise.resolve(null)),
-    report: (event, _lane, totals) => session.frames(event.id, totals.count),
+    report: session.lateFrames,
   });
   session.onTransition(collector.transition);
   const settled = session.begin("push", "/album/88");
@@ -225,4 +223,47 @@ test("background summary waits for a settled UI report and cancels the next unfi
   assert.match(lines[0]!, /screen \/album\/88 content median 10 ms p90 10 ms, missed frames 2/);
   assert.doesNotMatch(lines[0]!, /screen \/unfinished/);
   collector.dispose();
+});
+
+test("a smooth lane asks the display for its interval once in 100 ms, not at every frame (#3390)", async () => {
+  let now = 0;
+  let asked = 0;
+  let callback: (() => void) | null = null;
+  const run = async (intervalEachFrame: boolean) => {
+    now = 0;
+    asked = 0;
+    const counts: number[] = [];
+    const collector = createTransitionFrames({
+      now: () => now,
+      request: (cb) => {
+        callback = cb;
+        return 1;
+      },
+      cancel: () => {},
+      intervalMs: () => {
+        asked++;
+        return 10;
+      },
+      intervalEachFrame,
+      uiStart: () => {},
+      uiStop: () => Promise.reject(new Error("teardown")),
+      report: (_event, { JS, UI }) => {
+        assert.equal(UI, undefined);
+        counts.push(JS!.count);
+      },
+    });
+    const event = { id: 1, at: 0, kind: "tab" as const, from: "/", to: "/songs" };
+    collector.transition({ ...event, phase: "start" });
+    for (let frame = 0; frame < 40; frame++) {
+      now += frame === 30 ? 25 : 10;
+      callback!();
+    }
+    collector.transition({ ...event, phase: "settled" });
+    await collector.flush();
+    return { asked, counts };
+  };
+  assert.deepEqual(await run(true), { asked: 41, counts: [1] });
+  const cheap = await run(false);
+  assert.deepEqual(cheap.counts, [1]);
+  assert.ok(cheap.asked <= 7, `${cheap.asked} native calls`);
 });

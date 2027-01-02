@@ -31,6 +31,8 @@ const arms = [
   "home",
   "old-related",
   ...Object.keys(sourcesBefore),
+  "log-off",
+  "log-today",
   "combined",
 ];
 type Change = { path: string; before: string; after: string };
@@ -73,7 +75,11 @@ export function isolatedArm(name: string, mode = "timing") {
         ],
       },
     );
-  const active = (...names: string[]) => name === "combined" || names.includes(name);
+  // What the speed log costs (#3390): everything else as in "combined", which has the log of every
+  // other build.
+  const speedLog = name === "log-off" ? "off" : name === "log-today" ? "today" : "new";
+  const active = (...names: string[]) =>
+    name === "combined" || speedLog !== "new" || names.includes(name);
   if (!active("library"))
     sources.push({
       path: tabs,
@@ -113,6 +119,7 @@ export function isolatedArm(name: string, mode = "timing") {
       EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST_VIEWPORT: active("list", "detail") ? "1" : "0",
       EXPO_PUBLIC_WAVE_NATIVE_PLAYLIST: "0",
       EXPO_PUBLIC_WAVE_NATIVE_MENUS: active("menus") ? "1" : "0",
+      EXPO_PUBLIC_WAVE_SPEED_LOG: speedLog,
     },
   };
 }

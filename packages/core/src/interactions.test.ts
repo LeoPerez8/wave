@@ -121,6 +121,45 @@ describe("interaction counts", () => {
     assert.deepEqual(total(), [{ kind: "drag", screen: "/", count: 1 }]);
   });
 
+  test("an unknown touch says whether a control felt it, and any other kind never does (#3390)", () => {
+    const { counter, total, wait } = setup();
+    const touch = (then: () => void, toY = 0) => {
+      counter.touchStarted(0, 0);
+      counter.pressed();
+      then();
+      counter.touchLifted(0, toY);
+    };
+    touch(() => {});
+    touch(() => counter.claim("skip"));
+    touch(() => {}, 40);
+    touch(() => void counter.timed());
+    counter.touchStarted(0, 0);
+    counter.touchLifted(0, 0);
+    wait(400);
+    // No finger is down: nothing to mark.
+    counter.left();
+    counter.pressed();
+    assert.deepEqual(total(), [
+      { kind: "unknown", screen: "/", count: 2, felt: 1 },
+      { kind: "skip", screen: "/", count: 1 },
+      { kind: "drag", screen: "/", count: 1 },
+    ]);
+  });
+
+  test("the open touch says when it lifted, for what is timed from the tap (#3390)", () => {
+    const { counter, wait } = setup();
+    assert.equal(counter.touchAt(), null);
+    wait(10);
+    counter.touchStarted(0, 0);
+    wait(5);
+    assert.equal(counter.touchAt(), 10);
+    counter.touchLifted(0, 0);
+    wait(20);
+    assert.equal(counter.touchAt(), 15);
+    wait(400);
+    assert.equal(counter.touchAt(), null);
+  });
+
   test("an unclaimed touch taken over, or lifted away from its start, is a drag", () => {
     const { counter, wait, total } = setup();
     counter.touchStarted(100, 200);

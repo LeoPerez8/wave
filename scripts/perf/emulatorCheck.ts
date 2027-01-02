@@ -53,6 +53,8 @@ export interface JsBlock {
   readonly durationMs: number;
   readonly screen: string;
   readonly work: string;
+  /** Blocks of this work on this screen that Wave only counted, [durationMs] the longest (#3390). */
+  readonly count?: number;
 }
 
 export interface Verdict {
@@ -79,7 +81,34 @@ const DURATION = String.raw`(\d+(?:\.\d+)?) (ms|s)`;
 const durationMs = (value: string, unit: string): number =>
   unit === "s" ? Math.round(Number(value) * 1000) : Number(value);
 
-const BLOCK = new RegExp(`^JS blocked ${DURATION} on (.+?) by (.+)$`);
+/** What follows the work after "; " says what came around the block (#3390). */
+const BLOCK = new RegExp(`^JS blocked ${DURATION} on (.+?) by ([^;]+)`);
+
+/** Blocks under 100 ms are counted, on one line when Wave leaves the screen (#3390). */
+const SHORT_BLOCKS = "Short JS blocks since ";
+/** One work's part of it: `rendering SongList on /songs 12 in 860 ms, longest 96 ms (7 soon after a touch)`. */
+const SHORT_BLOCK = new RegExp(
+  String.raw`^(.+?)(?: on (\S+|Now Playing))? (\d+) in ${DURATION}(?:, longest ${DURATION})?(?: \(.*\))?$`,
+);
+
+const shortBlocks = (at: string, message: string): JsBlock[] =>
+  message
+    .split("; ")
+    .slice(1)
+    .flatMap((part) => {
+      const match = SHORT_BLOCK.exec(part);
+      if (match === null) return [];
+      const [, work, screen = "other screens", count, total, totalUnit, longest, unit] = match;
+      return [
+        {
+          at,
+          durationMs: durationMs(longest ?? total!, unit ?? totalUnit!),
+          screen,
+          work: work!,
+          count: Number(count),
+        },
+      ];
+    });
 
 const SUMMARY = "Speed since ";
 
@@ -134,6 +163,12 @@ const entries = (text: string, since: string): Entry[] =>
     return [{ at: match[1]!, tag: match[2]!, message: match[3]! }];
   });
 
+/** How many blocks [blocks] stand for, the counted ones included. */
+export const blockCount = (blocks: readonly JsBlock[]): number =>
+  blocks.reduce((total, block) => total + (block.count ?? 1), 0);
+
+const times = ({ count = 1 }: JsBlock): string => (count > 1 ? `, the longest of ${count}` : "");
+
 export const checkLog = (text: string, options: CheckOptions): Verdict => {
   const blocks: JsBlock[] = [];
   const kinds: TapKindP90[] = [];
@@ -146,6 +181,10 @@ export const checkLog = (text: string, options: CheckOptions): Verdict => {
       kinds.push(...timed);
       continue;
     }
+    if (entry.message.startsWith(SHORT_BLOCKS)) {
+      blocks.push(...shortBlocks(entry.at, entry.message));
+      continue;
+    }
     const block = BLOCK.exec(entry.message);
     if (block === null) continue;
     const ms = durationMs(block[1]!, block[2]!);
@@ -154,7 +193,8 @@ export const checkLog = (text: string, options: CheckOptions): Verdict => {
   }
   const failures = [
     ...blocks.map(
-      (block) => `JS blocked ${block.durationMs} ms on ${block.screen} by ${block.work}`,
+      (block) =>
+        `JS blocked ${block.durationMs} ms on ${block.screen} by ${block.work}${times(block)}`,
     ),
     ...kinds
       .filter((kind) => kind.over)
@@ -256,13 +296,14 @@ export const formatVerdict = (verdict: Verdict, noiseMs: number): string => {
     ].join(" "),
   );
   const blocks = verdict.blocks.map(
-    (block) => `  ${block.at}  ${block.durationMs} ms on ${block.screen} by ${block.work}`,
+    (block) =>
+      `  ${block.at}  ${block.durationMs} ms on ${block.screen} by ${block.work}${times(block)}`,
   );
   return [
     "First frame by tap kind:",
     ...(rows.length === 0 ? ["  (none timed)"] : rows.map((row) => `  ${row}`)),
     "",
-    `JS blocks over ${JS_BLOCK_MS} ms while a screen was shown: ${verdict.blocks.length}`,
+    `JS blocks over ${JS_BLOCK_MS} ms while a screen was shown: ${blockCount(verdict.blocks)}`,
     ...blocks,
     "",
     verdict.ok ? "PASS" : `FAIL\n${verdict.failures.map((failure) => `  ${failure}`).join("\n")}`,

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { speedSummaryLine, type TimingKind } from "../../packages/core/src/index.ts";
+import { createTally, speedSummaryLine, type TimingKind } from "../../packages/core/src/index.ts";
 import { TAP_KIND_NAMES, checkLog, formatVerdict, runEmulatorCheck } from "./emulatorCheck.ts";
 import type { Device } from "./runner.ts";
 
@@ -31,6 +31,30 @@ describe("checkLog", () => {
       },
     ]);
     assert.deepEqual(verdict.failures, ["JS blocked 72 ms on /library by build Home's mixes"]);
+  });
+
+  it("reads the short blocks Wave only counted, and leaves out what came around a long one (#3390)", () => {
+    const blocks = createTally("Short JS blocks", "soon after a touch");
+    blocks.add("rendering SongList on /songs", 60, true);
+    blocks.add("rendering SongList on /songs", 90);
+    blocks.add("no background work on Now Playing", 55);
+    const short = blocks.take("10:00");
+    assert.ok(short !== null);
+    const verdict = checkLog(
+      line(
+        "2026-11-21T10:01:00.000Z",
+        "JS blocked 320 ms on /library by sync; 40 ms after a touch; during push",
+      ) +
+        line("2026-11-21T10:02:00.000Z", short, "I") +
+        line("2026-11-21T10:02:00.000Z", SUMMARY, "I"),
+      { since: SINCE, noiseMs: 25 },
+    );
+    assert.deepEqual(verdict.failures, [
+      "JS blocked 320 ms on /library by sync",
+      "JS blocked 90 ms on /songs by rendering SongList, the longest of 2",
+      "JS blocked 55 ms on Now Playing by no background work",
+    ]);
+    assert.match(formatVerdict(verdict, 25), /while a screen was shown: 4/);
   });
 
   it("reads each tap kind's first-frame p90 and fails one past its budget by more than the noise", () => {

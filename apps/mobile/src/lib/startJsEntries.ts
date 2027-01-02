@@ -6,12 +6,17 @@
 import { EventEmitter } from "expo";
 import { DeviceEventEmitter } from "react-native";
 
-import { installJsEntries, type JsEntryTargets } from "./jsEntries";
+import { SPEED_LOG } from "@/log/speedLogMode";
+
+import { installJsEntries, type JsEntrySink, type JsEntryTargets } from "./jsEntries";
 
 /** Starts sending the timed runs to the block log (`lib/backgroundWork.ts`). */
-export const sendJsEntriesTo = installJsEntries({
-  scope: globalThis as unknown as Record<string, unknown>,
-  deviceEvents: DeviceEventEmitter as unknown as JsEntryTargets["deviceEvents"],
-  expoEmitter: EventEmitter as unknown as JsEntryTargets["expoEmitter"],
-  now: () => performance.now(),
-});
+export const sendJsEntriesTo: (sink: JsEntrySink) => void =
+  SPEED_LOG === "off"
+    ? () => {}
+    : installJsEntries({
+        scope: globalThis as unknown as Record<string, unknown>,
+        deviceEvents: DeviceEventEmitter as unknown as JsEntryTargets["deviceEvents"],
+        expoEmitter: EventEmitter as unknown as JsEntryTargets["expoEmitter"],
+        now: () => performance.now(),
+      });

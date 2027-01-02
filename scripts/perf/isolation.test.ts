@@ -38,6 +38,16 @@ test("Library changes only the column, and the two shelves can be switched separ
   assert.throws(() => isolatedArm("unknown"), /Unknown arm/);
 });
 
+test("the speed log's arms differ from combined only in the log (#3390)", () => {
+  const { env, sources } = isolatedArm("combined");
+  assert.equal(env.EXPO_PUBLIC_WAVE_SPEED_LOG, "new");
+  for (const mode of ["off", "today"]) {
+    const arm = isolatedArm(`log-${mode}`);
+    assert.deepEqual(arm.env, { ...env, EXPO_PUBLIC_WAVE_SPEED_LOG: mode });
+    assert.deepEqual(arm.sources, sources);
+  }
+});
+
 test("a failed bundle restores originals byte for byte and preserves concurrent edits", () => {
   const dir = mkdtempSync(join(tmpdir(), "wave-arm-"));
   try {

@@ -3,8 +3,8 @@
  * before every module: React's renderer looks for `__REACT_DEVTOOLS_GLOBAL_HOOK__` once, as it
  * loads, and its production build then tells the hook each time it committed a render
  * (`onCommitFiberRoot`, after the layout effects) and ran its passive effects
- * (`onPostCommitFiberRoot`). This hook only passes those two moments on to
- * `globalThis.__waveReactCommits`, which `src/lib/jsEntries.ts` fills in.
+ * (`onPostCommitFiberRoot`). This hook only passes those two moments, and the root committed, on
+ * to `globalThis.__waveReactCommits`, which `src/lib/jsEntries.ts` fills in.
  *
  * Nothing else: React calls `onCommitFiberUnmount` for every fiber it deletes when the hook has
  * one, and only react-dom calls `checkDCE`, so neither is here.
@@ -23,9 +23,9 @@
       renderers += 1;
       return renderers;
     },
-    onCommitFiberRoot: function () {
+    onCommitFiberRoot: function (_renderer, root) {
       var committed = listeners.committed;
-      if (committed !== null) committed();
+      if (committed !== null) committed(root);
     },
     onPostCommitFiberRoot: function () {
       var effectsRan = listeners.effectsRan;

@@ -6,7 +6,7 @@
 //   node scripts/perf/perf.ts arms <manifest.json> [--json <out>]
 import { JS_BLOCK_MS } from "../../packages/core/src/index.ts";
 import { FRAME_PARTS } from "./device.ts";
-import { checkLog } from "./emulatorCheck.ts";
+import { blockCount, checkLog } from "./emulatorCheck.ts";
 import { resolveAttempts, windowFromSteps } from "./interactionRuns.ts";
 import type { Results, MeasuredStep } from "./results.ts";
 import { findScenario } from "./scenarios.ts";
@@ -391,7 +391,7 @@ export const armRows = (manifest: Manifest, runs: readonly LoadedRun[]): ArmRow[
       frames,
       late,
       missRate: frames === 0 ? null : late / frames,
-      jsBlocks: blocks.length,
+      jsBlocks: blockCount(blocks),
       longestJsBlockMs: blocks.length === 0 ? null : Math.max(...blocks.map((b) => b.durationMs)),
       peakPssMb: pss.length === 0 ? null : Math.round(Math.max(...pss)),
       errors: scenarioRuns.flatMap((run) => run.data.errors.map((error) => error.message)),

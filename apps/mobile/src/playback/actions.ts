@@ -43,6 +43,7 @@ import { Queue, currentPositionMs, queueState, toQueueTrack } from "./Queue";
 import { toUnsearchedQueueTrack, toYtQueueTrack, type QueueTrack } from "./queueTracks";
 import { cacheYtCoversInBackground } from "./ytQueueTracks";
 import { recordSeek } from "./seekSignal";
+import { listenForSound } from "./soundLog";
 
 /** Shows a playback action's failure. */
 const reportError = (error: unknown): void =>
@@ -68,7 +69,10 @@ const dispatch = (command: QueueCommand, songs: readonly PlayableSongRow[] = [])
   );
 
 /** Starts the player's event sync and picks up a queue that is already playing. */
-export const connectPlayer = (): Promise<void> => run(Effect.asVoid(Queue));
+export const connectPlayer = (): Promise<void> => {
+  listenForSound();
+  return run(Effect.asVoid(Queue));
+};
 
 /** A song of a list that mixes the Library's songs and YT Music's. */
 type ListedSong = MixedSong<YtSong, SongRow>;

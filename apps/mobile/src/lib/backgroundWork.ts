@@ -22,10 +22,13 @@ import {
 import * as Effect from "effect/Effect";
 import { AppState, type GestureResponderEvent } from "react-native";
 
-import { appLog } from "@/log/appLog";
+import { holdAppLogWhile, speedLine } from "@/log/appLog";
+import { countBlock, countSlice } from "@/log/speedCounts";
+import { SPEED_LOG } from "@/log/speedLogMode";
 import { waitBackgroundReadsWith } from "@/library/backgroundReads";
 import { runLibraryWritesWith } from "@/library/libraryWrites";
 import {
+  activeTiming,
   isScreenSettled,
   onScreenSettled,
   onTimingTransition,
@@ -34,7 +37,9 @@ import {
   timingRoute,
 } from "./timing";
 import { createFingerDown } from "./fingerDown";
+import { interactionPlace } from "./interactionCounts";
 import { menuPress } from "./menuPress";
+import { renderedComponents } from "./renderedComponents";
 import { sendJsEntriesTo } from "./startJsEntries";
 import { createStartupWork } from "./startupWork";
 import { BackgroundWorkName, shareSlicesWith } from "./stepped";
@@ -59,14 +64,22 @@ const pausedMs = (from: number, to: number): number => {
  * startup had reached (#1434), else none.
  */
 const blocks = createJsBlockLog({
-  write: (line) => appLog("warn", "WaveTiming", line),
-  screen: () => (AppState.currentState === "active" ? timingRoute() : null),
+  write: (line) => speedLine("warn", line, "JS block"),
+  screen: () => (SPEED_LOG !== "off" && AppState.currentState === "active" ? timingRoute() : null),
   // A block that spans Wave leaving the screen is a paused process (#1446); JS hears that only
   // after the block, so each is judged a moment after it's reported.
   later: (ms, run) => {
     setTimeout(run, ms);
   },
   pausedMs,
+  ...(SPEED_LOG === "new"
+    ? {
+        tally: countBlock,
+        place: interactionPlace,
+        doing: () => activeTiming()?.kind ?? null,
+        rendered: renderedComponents,
+      }
+    : {}),
 });
 // A block nothing named held says what kind of work it was: a timer, a native event, Effect
 // work, or React rendering or running its effects (#1531).
@@ -162,7 +175,10 @@ const work = createBackgroundWork({
   // The perf build's marks and React Native's startup timings use this clock too.
   now: () => performance.now(),
   schedule: scheduleWorkTurn,
-  sliceRan: blocks.sliceRan,
+  sliceRan: (name, startedAt, durationMs) => {
+    blocks.sliceRan(name, startedAt, durationMs);
+    countSlice(name, durationMs);
+  },
 });
 installWhenFreeScheduler((run, name) => work.whenFree(named(name, run)));
 
@@ -174,6 +190,12 @@ export const fingerDown = createFingerDown({
     return () => clearTimeout(timer);
   },
 });
+
+// The log writes its batches as background work runs: after the finger and the motion it started.
+holdAppLogWhile(
+  () => !work.quiet(),
+  () => fingerDown.isDown() || work.transitionInFlight(),
+);
 
 // A finger down on a row with a long-press menu holds every slice, frame-paced work too, until it
 // lifts or the menu draws its first frame (#1652): no job lands between the touch and the menu.
@@ -210,7 +232,7 @@ const Observer = (
     };
   }
 ).PerformanceObserver;
-if (Observer?.supportedEntryTypes?.includes("longtask")) {
+if (SPEED_LOG !== "off" && Observer?.supportedEntryTypes?.includes("longtask")) {
   const observer = new Observer((list) => {
     for (const entry of list.getEntries()) {
       blocks.longTask(entry.startTime, entry.duration);

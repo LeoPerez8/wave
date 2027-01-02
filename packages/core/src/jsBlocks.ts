@@ -11,7 +11,8 @@
  * written apart, as "JS paused", so no total of blocks counts it. So is the part of a block in which
  * Android suspended the process with the screen still Wave's (#2735); the rest of it is a block. A block is named when it's
  * judged, so a render whose commit is reported after the long task still names it (#1449).
- * Each block gets one line (#1432), a suspension in it aside: a slice that wrote its own keeps its long task from adding
+ * Each block is told once (#1432), in a line from `JS_BLOCK_DETAIL_MS` up and in a count below it
+ * (#3390), a suspension in it aside: a slice that wrote its own keeps its long task from adding
  * another, however much background work ran before that task was reported or judged. A startup
  * start is "startup <name>" only during startup; one that waited minutes is just <name>.
  * A block none of these names says which kind of work held it (#1531): React rendering or running
@@ -31,13 +32,18 @@ export const JS_BLOCK_MS = 50;
 const KEPT_MS = 10_000;
 
 /** At least this many recent spans stay, however old, for a long task as long as a pause. */
-const KEPT = 16;
-
-/** One commit can end several screens' and sections' renders. */
-const KEPT_RENDERS = 32;
+const KEPT = 32;
 
 /** At most this many spans stay, however recent. */
 const KEPT_MAX = 4096;
+
+/** A block this long gets a line of its own; a shorter one is only counted (`tally`, #3390). */
+export const JS_BLOCK_DETAIL_MS = 100;
+
+/** A block that began this soon after a touch was probably felt. */
+const NEAR_TOUCH_MS = 1000;
+/** A touch JS hears this soon after a block came during it, and waited. */
+const TOUCH_HEARD_MS = 50;
 
 /**
  * How long after the first screen settled a startup start's turn still counts as startup's: one
@@ -88,6 +94,23 @@ export interface JsBlockLogPorts {
   readonly later?: (ms: number, run: () => void) => void;
   /** How long no thread of the process ran between two moments, asked for long blocks alone. */
   readonly pausedMs?: (from: number, to: number) => number;
+  /** Counts a block under `JS_BLOCK_DETAIL_MS` instead of a line for it. Without it each writes one. */
+  readonly tally?: (block: CountedBlock) => void;
+  /** What the owner was doing as the block was reported ("a push", "scroll"), when Wave knows. */
+  readonly doing?: () => string | null;
+  /** The components that rendered in the last commit of React's [root], or null when it can't say. */
+  readonly rendered?: (root: unknown) => string | null;
+  /** The screen's pattern, which a counted block is counted under; `screen`'s path without it. */
+  readonly place?: () => string;
+}
+
+/** A block too short for its own line: only its numbers, its screen and its work are kept. */
+export interface CountedBlock {
+  readonly durationMs: number;
+  readonly screen: string;
+  readonly work: string;
+  /** It began within a second of a touch, or held one up. */
+  readonly nearTouch: boolean;
 }
 
 export interface JsBlockLog {
@@ -134,9 +157,10 @@ export interface JsBlockLog {
   readonly startupWork: (name: string, at: number) => string;
   /**
    * React committed a render at [at] (its layout effects had run), whatever rendered (#1531). A
-   * block nothing named says it rendered: "rendering untimed components".
+   * block nothing named says it rendered: "rendering untimed components", with the components
+   * that did when [root]'s last commit is still the block's as the block is reported.
    */
-  readonly committed: (at: number) => void;
+  readonly committed: (at: number, root?: unknown) => void;
   /** React finished running a render's passive effects at [at] (#1531). */
   readonly effectsRan: (at: number) => void;
   /**
@@ -169,8 +193,17 @@ export const jsBlockLine = (block: {
   readonly durationMs: number;
   readonly screen: string;
   readonly work: string | null;
+  /** How long after the last touch it began, below 0 for one it held up; null with none near. */
+  readonly sinceTouchMs?: number | null;
+  readonly doing?: string | null;
 }): string =>
-  `JS blocked ${timingDuration(block.durationMs)} on ${block.screen} by ${block.work ?? UNSEEN_WORK}`;
+  `JS blocked ${timingDuration(block.durationMs)} on ${block.screen} by ${block.work ?? UNSEEN_WORK}${
+    block.sinceTouchMs == null || block.work === TOUCH
+      ? ""
+      : block.sinceTouchMs < 0
+        ? "; a touch waited for it"
+        : `; ${timingDuration(block.sinceTouchMs)} after a touch`
+  }${block.doing == null ? "" : `; during ${block.doing}`}`;
 
 // not UI text: the app log's line
 export const jsPausedLine = (block: {
@@ -188,11 +221,42 @@ const jsSuspendedLine = (block: {
   `JS paused ${timingDuration(block.durationMs)} on ${block.screen} during ${block.work ?? UNSEEN_WORK} (Android suspended Wave meanwhile); not a block`;
 
 interface Span {
-  readonly name: string;
-  readonly from: number;
+  name: string;
+  from: number;
   to: number;
-  readonly logged: boolean;
+  logged: boolean;
 }
+
+/**
+ * Recent spans in slots that are written over (#3390): noting one costs a few assignments, where a
+ * list that drops its oldest moves all the others. A slot is reused once its span ended
+ * `KEPT_MS` before the new one began; while it's younger the slots double, to `KEPT_MAX`.
+ */
+const createSpans = () => {
+  const empty = (): Span => ({ name: "", from: 0, to: Number.NEGATIVE_INFINITY, logged: false });
+  let slots = Array.from({ length: KEPT }, empty);
+  /** The oldest span's slot, which the next one takes. */
+  let next = 0;
+  return {
+    add: (name: string, from: number, to: number, logged = false): Span => {
+      if (slots[next]!.to >= from - KEPT_MS && slots.length < KEPT_MAX) {
+        const grown = Array.from({ length: slots.length }, empty);
+        slots = [...grown, ...slots.slice(next), ...slots.slice(0, next)];
+        next = 0;
+      }
+      const slot = slots[next]!;
+      next = (next + 1) % slots.length;
+      slot.name = name;
+      slot.from = from;
+      slot.to = to;
+      slot.logged = logged;
+      return slot;
+    },
+    /** The spans that touch [from, to], oldest first. */
+    within: (from: number, to: number): Span[] =>
+      [...slots.slice(next), ...slots.slice(0, next)].filter((span) => within(span, from, to)),
+  };
+};
 
 /**
  * Whether [span] touches the block [from, to], ends included, so a slice too short for the clock
@@ -254,15 +318,26 @@ export const createJsBlockLog = ({
   screen,
   later,
   pausedMs,
+  tally,
+  doing,
+  rendered,
+  place,
 }: JsBlockLogPorts): JsBlockLog => {
-  const slices: Span[] = [];
-  const renders: Span[] = [];
+  const slices = createSpans();
+  /** Renders by their screen's or section's bare name, and those shown again without one. */
+  const renders = createSpans();
+  const shown = createSpans();
+  const turns = createSpans();
+  /** Each work's latest turn, which its next one ends. Its slot may hold another's span by then. */
+  const lastTurn = new Map<string, Span>();
+  /** Work that says when it ends. */
   const works: Span[] = [];
   const steps: { readonly name: string; readonly at: number }[] = [];
   /** React's commits and effect runs, as points: each held the thread since the work before it. */
-  const reactMarks: Span[] = [];
-  const entries: Span[] = [];
-  const touches: Span[] = [];
+  const reactMarks = createSpans();
+  const entries = createSpans();
+  const touches = createSpans();
+  let lastCommit: { at: number; root: unknown } | null = null;
   /** The times Wave was off screen, as JS heard them; the last one open while it still is. */
   const away: Span[] = [];
   let settledAt: number | null = null;
@@ -273,40 +348,52 @@ export const createJsBlockLog = ({
    * render's commit or a slice, counts.
    */
   const log = (from: number, durationMs: number, work: () => string | null | false): boolean => {
-    const shown = screen();
-    if (shown === null) return false;
+    const on = screen();
+    if (on === null) return false;
+    const during = doing?.() ?? null;
+    const counted = tally === undefined ? on : (place?.() ?? on);
     const judge = () => {
       const named = work();
       if (named === false) return;
       const to = from + durationMs;
       const pausedMeanwhile = away.some((span) => within(span, from, to + PAUSE_HEARD_MS));
       if (pausedMeanwhile) {
-        write(jsPausedLine({ durationMs, screen: shown }));
+        write(jsPausedLine({ durationMs, screen: on }));
         return;
       }
       const suspended = suspendedMs(from, durationMs, pausedMs);
-      const block = { screen: shown, work: named };
+      const block = { screen: on, work: named };
       if (suspended > 0) write(jsSuspendedLine({ ...block, durationMs: suspended }));
       const worked = durationMs - suspended;
-      if (worked > JS_BLOCK_MS) write(jsBlockLine({ ...block, durationMs: worked }));
+      if (worked <= JS_BLOCK_MS) return;
+      const touchedAt = touches.within(from - NEAR_TOUCH_MS, to + TOUCH_HEARD_MS).at(-1)?.from;
+      const sinceTouchMs = touchedAt === undefined ? null : from - touchedAt;
+      if (tally !== undefined && worked < JS_BLOCK_DETAIL_MS)
+        tally({
+          durationMs: worked,
+          screen: counted,
+          work: named ?? UNSEEN_WORK,
+          nearTouch: sinceTouchMs !== null,
+        });
+      else write(jsBlockLine({ ...block, durationMs: worked, sinceTouchMs, doing: during }));
     };
     if (later === undefined) judge();
     else later(PAUSE_HEARD_MS, judge);
     return true;
   };
   /**
-   * Adds [span], dropping the spans that ended `KEPT_MS` before it began beyond the [kept] latest.
+   * Adds [span], dropping the spans that ended `KEPT_MS` before it began beyond the `KEPT` latest.
    * They go from the front as they age; a work still running there holds the rest back until the
    * list is full, when stale spans go from anywhere, and then the oldest.
    */
-  const keep = (list: Span[], span: Span, kept = KEPT): void => {
+  const keep = (list: Span[], span: Span): void => {
     list.push(span);
     const stale = (old: Span) => old.to < span.from - KEPT_MS;
     let drop = 0;
-    while (list.length - drop > kept && stale(list[drop]!)) drop++;
+    while (list.length - drop > KEPT && stale(list[drop]!)) drop++;
     if (drop > 0) list.splice(0, drop);
     if (list.length <= KEPT_MAX) return;
-    let excess = list.length - kept;
+    let excess = list.length - KEPT;
     let at = 0;
     for (const old of list) {
       if (excess > 0 && stale(old)) excess--;
@@ -327,10 +414,8 @@ export const createJsBlockLog = ({
    * (or the block's start) until its own.
    */
   const kindWithin = (from: number, to: number): string => {
-    const marks = reactMarks
-      .filter((mark) => within(mark, from, to))
-      .sort((a, b) => a.from - b.from);
-    const entered = entries.filter((entry) => within(entry, from, to));
+    const marks = reactMarks.within(from, to).sort((a, b) => a.from - b.from);
+    const entered = entries.within(from, to);
     const spans: Span[] = [...entered];
     let since = from;
     for (const mark of marks) {
@@ -344,18 +429,20 @@ export const createJsBlockLog = ({
     }
     return (
       mostWithin(spans, from, to)?.name ??
-      (touches.some((touch) => within(touch, from, to)) ? TOUCH : UNSEEN_WORK)
+      (touches.within(from, to).length > 0 ? TOUCH : UNSEEN_WORK)
     );
   };
   return {
     sliceRan: (name, startedAt, durationMs) => {
       const logged = durationMs > JS_BLOCK_MS && log(startedAt, durationMs, () => name);
-      keep(slices, { name, from: startedAt, to: startedAt + durationMs, logged });
+      slices.add(name, startedAt, startedAt + durationMs, logged);
     },
     turnTaken: (name, at, forMs = TURN_WORK_MS) => {
       // The same work's previous turn ended where this one begins.
+      const last = lastTurn.get(name);
+      if (last !== undefined && last.name === name && last.to > at) last.to = at;
       for (const work of works) if (work.name === name && work.to > at) work.to = at;
-      keep(works, { name, from: at, to: at + forMs, logged: false });
+      lastTurn.set(name, turns.add(name, at, at + forMs));
     },
     workBegan: (name, at) => {
       const work: Span = { name, from: at, to: Number.POSITIVE_INFINITY, logged: false };
@@ -365,23 +452,10 @@ export const createJsBlockLog = ({
       };
     },
     renderRan: (name, startedAt, durationMs) => {
-      keep(
-        renders,
-        { name: `rendering ${name}`, from: startedAt, to: startedAt + durationMs, logged: false },
-        KEPT_RENDERS,
-      );
+      renders.add(name, startedAt, startedAt + durationMs);
     },
     shownAgain: (name, startedAt, durationMs) => {
-      keep(
-        renders,
-        {
-          name: `showing ${name} again`,
-          from: startedAt,
-          to: startedAt + durationMs,
-          logged: false,
-        },
-        KEPT_RENDERS,
-      );
+      shown.add(name, startedAt, startedAt + durationMs);
     },
     startupStep: (name, at) => {
       if (settledAt === null && steps.length < KEPT) steps.push({ name, at });
@@ -397,39 +471,66 @@ export const createJsBlockLog = ({
       const last = away.at(-1);
       if (last?.to === Number.POSITIVE_INFINITY) last.to = at;
     },
-    committed: (at) => {
-      keep(reactMarks, { name: UNTIMED_RENDER, from: at, to: at, logged: false }, KEPT_RENDERS);
+    committed: (at, root) => {
+      reactMarks.add(UNTIMED_RENDER, at, at);
+      if (root === undefined) return;
+      lastCommit ??= { at, root };
+      lastCommit.at = at;
+      lastCommit.root = root;
     },
     entryRan: (name, startedAt, durationMs) => {
-      keep(entries, { name, from: startedAt, to: startedAt + durationMs, logged: false });
+      entries.add(name, startedAt, startedAt + durationMs);
     },
     touched: (at) => {
-      keep(touches, { name: TOUCH, from: at, to: at, logged: false });
+      touches.add(TOUCH, at, at);
     },
     effectsRan: (at) => {
-      keep(reactMarks, { name: RENDER_EFFECTS, from: at, to: at, logged: false }, KEPT_RENDERS);
+      reactMarks.add(RENDER_EFFECTS, at, at);
     },
     startupWork: (name, at) =>
       settledAt === null || at - settledAt <= STARTUP_WORK_MS ? `${STARTUP} ${name}` : name,
     longTask: (startTime, durationMs) => {
       if (durationMs <= JS_BLOCK_MS) return;
       const end = startTime + durationMs;
+      // The tree still holds what the block's last commit rendered only until the next one.
+      const components =
+        durationMs >= JS_BLOCK_DETAIL_MS &&
+        lastCommit !== null &&
+        lastCommit.at >= startTime &&
+        lastCommit.at <= end
+          ? (rendered?.(lastCommit.root) ?? null)
+          : null;
       log(startTime, durationMs, () => {
         // A slice inside the task beats the work running around it: the one that held most of it.
-        const slice = mostWithin(slices, startTime, end);
+        const slice = mostWithin(slices.within(startTime, end), startTime, end);
         if (slice?.logged === true) return false;
-        const render = renderWithin(renders, startTime, end);
+        const render = renderWithin(
+          [
+            ...renders
+              .within(startTime, end)
+              .map((span) => ({ ...span, name: `rendering ${span.name}` })),
+            ...shown
+              .within(startTime, end)
+              .map((span) => ({ ...span, name: `showing ${span.name} again` })),
+          ],
+          startTime,
+          end,
+        );
         const rendering =
           render !== undefined &&
           (slice === undefined || render.held > overlap(slice, startTime, end))
             ? render.name
             : undefined;
+        const kind = (): string => {
+          const held = kindWithin(startTime, end);
+          return held === UNTIMED_RENDER && components !== null ? `${held}: ${components}` : held;
+        };
         return (
           rendering ??
           slice?.name ??
-          latestWithin(works, startTime, end)?.name ??
+          latestWithin([...turns.within(startTime, end), ...works], startTime, end)?.name ??
           (settledAt === null || startTime < settledAt ? startup(end) : null) ??
-          kindWithin(startTime, end)
+          kind()
         );
       });
     },

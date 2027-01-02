@@ -33,7 +33,21 @@ export const showInteractionSurface = (name: string | undefined): void => {
 /** The surface over the routes (Now Playing), if one is up. */
 export const interactionSurface = (): string | undefined => surface;
 
+/** The pattern of the screen in front, for a count: never a path, which may hold an id. */
+export const interactionPlace = (): string => surface ?? route;
+
+let counted: ((kind: CountedKind) => void) | null = null;
+/** Hears each interaction as it's claimed, before its own work runs (tap to sound, #3390). */
+export const onInteractionCounted = (listener: (kind: CountedKind) => void): void => {
+  counted = listener;
+};
+
 /** The finger's touch was a [kind]. A touch that made a timed step stays that step's. */
-export const countInteraction = (kind: CountedKind): void => interactionCounter.claim(kind);
+export const countInteraction = (kind: CountedKind): void => {
+  interactionCounter.claim(kind);
+  counted?.(kind);
+};
+/** A control felt the finger's touch: if it stays unknown, it wasn't a tap on nothing (#3390). */
+export const countPressed = (): void => interactionCounter.pressed();
 /** A field's text changed under the keyboard, which is no touch on Wave. */
 export const countTyping = (): void => interactionCounter.count("typing");

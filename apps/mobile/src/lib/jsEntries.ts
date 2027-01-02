@@ -23,7 +23,7 @@
 /** Where the entries go: Core's block log (`lib/backgroundWork.ts`). */
 export interface JsEntrySink {
   readonly entryRan: (name: string, startedAt: number, durationMs: number) => void;
-  readonly committed: (at: number) => void;
+  readonly committed: (at: number, root: unknown) => void;
   readonly effectsRan: (at: number) => void;
 }
 
@@ -57,7 +57,7 @@ const nativeEvent = (name: string): string => `handling native event ${name}`;
 
 /** What `reactCommitHook.js` puts on the global object. */
 interface ReactCommitListeners {
-  committed: (() => void) | null;
+  committed: ((root: unknown) => void) | null;
   effectsRan: (() => void) | null;
 }
 
@@ -147,7 +147,7 @@ export const installJsEntries = ({
     sink = to;
     const commits = scope.__waveReactCommits as ReactCommitListeners | undefined;
     if (commits === undefined) return;
-    commits.committed = () => to.committed(now());
+    commits.committed = (root) => to.committed(now(), root);
     commits.effectsRan = () => to.effectsRan(now());
   };
 };

@@ -4,6 +4,8 @@ import {
   TIMING_BUDGETS,
   timingBudgetExceeded,
   slowTapLine,
+  lateFramesLine,
+  stuttered,
   slowScreenLine,
   speedSummaryLine,
   type TimingTap,
@@ -23,6 +25,21 @@ const tap: TimingTap = {
   firstFrameMs: 50,
   settledMs: 1300,
 };
+
+test("the summary says how many unknown touches a control felt (#3390)", () => {
+  const line = speedSummaryLine({
+    since: 0,
+    version: "1",
+    commit: "abc",
+    taps: [],
+    screens: [],
+    interactions: [
+      { kind: "unknown", screen: "/", count: 13, felt: 9 },
+      { kind: "unknown", screen: "/songs", count: 2 },
+    ],
+  });
+  assert.match(line ?? "", /unknown on \/songs 2; unknown that a control felt: 9 of 13 on \/$/);
+});
 
 describe("navigation timing budgets", () => {
   test("a push at or under either budget writes nothing; one millisecond over is slow", () => {
@@ -566,5 +583,30 @@ describe("a navigation counted from the lift (#1600)", () => {
       slowTapLine({ ...tap, responseMs: 120, zero: "touch", dispatchMs: 3 })!,
       /from \/library\/albums: dispatch \+3 ms, response 120 ms, .*, from the touch\);/,
     );
+  });
+});
+
+describe("a transition's late frames (#3390)", () => {
+  const push = { kind: "push", to: "/settings" } as const;
+  test("both threads share one line, and a smooth one is left out", () => {
+    const JS = { count: 5, longestGapMs: 120 };
+    const UI = { count: 3, longestGapMs: 60, motion: { count: 1, longestGapMs: 20 } };
+    assert.equal(
+      lateFramesLine(push, { JS, UI }),
+      "Push to /settings missed 5 frames (longest gap 120 ms; JS), 3 frames (longest gap 60 ms; UI); its motion missed 1 (longest gap 20 ms)",
+    );
+    assert.equal(
+      lateFramesLine(push, {
+        JS: { count: 0, longestGapMs: 8 },
+        UI: { count: 3, longestGapMs: 60 },
+      }),
+      "Push to /settings missed 3 frames (longest gap 60 ms; UI)",
+    );
+    assert.equal(lateFramesLine(push, { JS: { count: 0, longestGapMs: 8 } }), null);
+  });
+  test("only a gap of 100 ms on either thread is a stutter", () => {
+    assert.equal(stuttered({ JS: { count: 9, longestGapMs: 99 } }), false);
+    assert.equal(stuttered({ UI: { count: 1, longestGapMs: 100 } }), true);
+    assert.equal(stuttered({}), false);
   });
 });

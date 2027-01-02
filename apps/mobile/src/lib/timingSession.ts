@@ -9,10 +9,15 @@ import {
   TAP_BLOCKS_WAIT_MS,
   TOUCH_GRACE_MS,
   SLOW_RENDER_MS,
+  lateFramesLine,
+  screenBudgetExceeded,
   slowScreenLine,
   speedSummaryLine,
+  stuttered,
+  timingBudgetExceeded,
   timingSplit,
   type InteractionCounter,
+  type LaneFrames,
   type TimedInteraction,
   type TimingFrames,
   type TimingKind,
@@ -59,7 +64,12 @@ interface Ports {
   readonly attempt?: (stamp: InteractionStamp) => void;
   readonly now: () => number;
   readonly wallNow: () => number;
-  readonly write: (line: string) => void;
+  /** Writes [line]; one with a [kind] only while the log's budget has room. */
+  readonly write: (line: string, kind?: string) => void;
+  /** A slow tap's line also tells its slow screen and late frames, instead of their own (#3390). */
+  readonly folds?: boolean;
+  /** The lines of what was only counted since [since], written after the summary. */
+  readonly counted?: (since: number) => readonly string[];
   readonly context: () => {
     readonly background: readonly string[];
     readonly offline: boolean;
@@ -127,6 +137,8 @@ interface Pending {
   block: number;
   reads: { operation: string; durationMs: number }[];
   missedFrames: number;
+  /** Its late frames, heard while its record still waits for its frame on screen. */
+  late: { readonly event: TimingTransition; readonly lanes: LaneFrames } | null;
   /** A long-press menu's hold delay: its first frame is counted from the delay elapsing. */
   delayMs: number;
   /** When the UI thread showed a prepared menu's veil (#1611), on the frame clock. */
@@ -188,16 +200,24 @@ export const createTimingSession = (ports: Ports) => {
     for (const listener of transitions)
       listener({ id: p.id, at: p.at, kind: p.kind, from: p.from, to: p.to, phase });
   };
-  const write = (line: string | null) => {
-    if (line !== null) ports.write(line);
+  const write = (line: string | null, kind?: string) => {
+    if (line !== null) ports.write(line, kind);
   };
-  const slowTaps = createSlowTapLines({ write: ports.write, later: ports.later });
+  const slowTaps = createSlowTapLines({
+    write: (line) => ports.write(line, "slow tap"),
+    later: ports.later,
+  });
+  /** Late frames go in their slow tap's line; a quick tap's only when they were a stutter. */
+  const tellLate = (event: TimingTransition, lanes: LaneFrames) => {
+    if (!slowTaps.missed(event.id, lanes) && stuttered(lanes))
+      write(lateFramesLine(event, lanes), "missed frames");
+  };
   const menus: WaitingMenu[] = [];
   const writeMenu = (entry: WaitingMenu) => {
     const index = menus.indexOf(entry);
     if (index === -1) return;
     menus.splice(index, 1);
-    ports.write(longPressMenuLine(entry.menu));
+    ports.write(longPressMenuLine(entry.menu), "menu");
   };
   const context = (p: Pending) => {
     const current = ports.context();
@@ -258,6 +278,17 @@ export const createTimingSession = (ports: Ports) => {
     const jsFirstFrameMs = frame - zero - p.delayMs;
     const jsFrame = p.drawn === null ? {} : { jsFirstFrameMs };
     const renders = rendersOf(p, zero);
+    const screen = p.screen
+      ? {
+          route: p.to,
+          firstFrameMs,
+          ...jsFrame,
+          contentMs: p.content! - zero,
+          reads: p.reads,
+          missedFrames: p.missedFrames,
+        }
+      : null;
+    let screenTold = false;
     if (p.response !== null && p.kind !== "longPressMenu")
       p.measurement.responseMs = p.response - zero;
     p.measurement.firstFrameMs = firstFrameMs;
@@ -301,20 +332,23 @@ export const createTimingSession = (ports: Ports) => {
         renders,
       };
       taps.push(sample);
-      slowTaps.settled(sample, p.at, settledAt);
+      screenTold =
+        ports.folds === true &&
+        screen !== null &&
+        screenBudgetExceeded(screen) &&
+        timingBudgetExceeded(sample);
+      slowTaps.settled(
+        screenTold ? { ...sample, slowScreen: screen! } : sample,
+        p.at,
+        settledAt,
+        p.id,
+      );
     }
-    if (p.screen) {
-      const screen = {
-        route: p.to,
-        firstFrameMs,
-        ...jsFrame,
-        contentMs: p.content! - zero,
-        reads: p.reads,
-        missedFrames: p.missedFrames,
-      };
+    if (p.late !== null) tellLate(p.late.event, p.late.lanes);
+    if (screen !== null) {
       screens.push(screen);
       completedScreens.set(p.id, screen);
-      write(slowScreenLine(screen));
+      if (!screenTold) write(slowScreenLine(screen), "slow screen");
     }
   };
   /** Records the settled [p], or holds it a while for its frame on screen. */
@@ -415,6 +449,7 @@ export const createTimingSession = (ports: Ports) => {
       block: 0,
       reads: [],
       missedFrames: 0,
+      late: null,
       delayMs: 0,
       veilAt: null,
       during: null,
@@ -766,6 +801,13 @@ export const createTimingSession = (ports: Ports) => {
         if (screen !== undefined) screen.missedFrames += missed;
       }
     },
+    /** Transition [event]'s late frames on both threads, for its tap's line or one of their own. */
+    lateFrames: (event: TimingTransition, lanes: LaneFrames) => {
+      session.frames(event.id, (lanes.JS?.count ?? 0) + (lanes.UI?.count ?? 0));
+      const waiting = held.get(event.id);
+      if (waiting === undefined) tellLate(event, lanes);
+      else waiting.late = { event, lanes };
+    },
     /** A settled menu's UI-thread frames: its entrance's, after the delay, when they were marked. */
     uiFrames: (id: number, frames: TimingFrames) => {
       const waiting = held.get(id);
@@ -791,7 +833,7 @@ export const createTimingSession = (ports: Ports) => {
       // `record` deletes each from `held`: a Map iteration allows that.
       for (const p of held.values()) record(p);
       slowTaps.flush();
-      for (const entry of menus.splice(0)) ports.write(longPressMenuLine(entry.menu));
+      for (const entry of menus.splice(0)) ports.write(longPressMenuLine(entry.menu), "menu");
       const now = ports.wallNow();
       if (lastSummary !== null && now - lastSummary < TIMING_BUDGETS.summaryIntervalMs) return;
       const interactions = ports.interactions?.take();
@@ -808,6 +850,7 @@ export const createTimingSession = (ports: Ports) => {
           ...(interactions === undefined ? {} : { interactions }),
         }),
       );
+      for (const line of ports.counted?.(since) ?? []) write(line);
       lastSummary = now;
       since = now;
       taps = [];

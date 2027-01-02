@@ -125,10 +125,20 @@ def collect(folder):
                     rows.append({**base, **flight}); continue
                 mm = re.match(r'^JS blocked (\d+) ms', body)
                 if mm: rows.append({**base, 'type': 'jsblock', 'ms': int(mm.group(1))}); continue
+                if body.startswith('Short JS blocks since '):
+                    # Since #3390 blocks under 100 ms are only counted: one row each, at their mean.
+                    for part in body.split('; ')[1:]:
+                        mm = re.match(r'^.+ (\d+) in ' + DUR, part)
+                        if mm: rows += [{**base, 'type': 'jsblock', 'ms': ms(mm.group(2), mm.group(3)) / int(mm.group(1))}] * int(mm.group(1))
+                    continue
                 mm = re.match(r'^(JS|Main) thread busy ' + DUR, body)
                 if mm: rows.append({**base, 'type': 'hitch', 'thread': mm.group(1), 'ms': ms(mm.group(2), mm.group(3))}); continue
-                mm = re.match(r'^(.+?) to (\S.*?) missed (\d+) frames \(longest gap (\d+) ms; (JS|UI)\)', body)
-                if mm: rows.append({**base, 'type': 'missed', 'kind': mm.group(1), 'lane': mm.group(5), 'n': int(mm.group(3)), 'gap': int(mm.group(4))}); continue
+                mm = re.match(r'^(.+?) to (\S.*?) missed (\d+ frames .*)', body)
+                if mm:
+                    # Since #3390 both threads share a line: "missed 3 frames (longest gap 50 ms; JS), 2 frames (…; UI)".
+                    for n, gap, unit, lane in re.findall(r'(\d+) frames \(longest gap ' + DUR + r'; (JS|UI)\)', mm.group(3)):
+                        rows.append({**base, 'type': 'missed', 'kind': mm.group(1), 'lane': lane, 'n': int(n), 'gap': ms(gap, unit)})
+                    continue
             if tag == 'freeze' and 'has not responded' in body:
                 rows.append({**base, 'type': 'freeze', 'thread': 'JS' if 'JS thread' in body else 'main'}); continue
             if tag == 'app' and ('previous session' in body.lower() or 'earlier session' in body.lower()):
