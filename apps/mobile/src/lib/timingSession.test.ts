@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createInteractionCounter } from "@wave/core";
+import { createInteractionCounter, type ScrollTiming } from "@wave/core";
 import { createTimingSession, type InteractionStamp } from "./timingSession.ts";
 
 const setup = (
@@ -9,7 +9,15 @@ const setup = (
     offline: false,
   }),
   /** Slow tap lines wait for late JS blocks until `waited`; otherwise they're written at once. */
-  { deferred = false, counting = false }: { deferred?: boolean; counting?: boolean } = {},
+  {
+    deferred = false,
+    counting = false,
+    scrolls,
+  }: {
+    deferred?: boolean;
+    counting?: boolean;
+    scrolls?: () => readonly ScrollTiming[];
+  } = {},
 ) => {
   let now = 0;
   let wall = new Date(2026, 9, 22, 14, 2).getTime();
@@ -20,6 +28,7 @@ const setup = (
   const interactions = createInteractionCounter(() => now);
   const session = createTimingSession({
     ...(counting ? { interactions } : {}),
+    ...(scrolls === undefined ? {} : { scrolls }),
     attempt: (event) => attempts.push(event),
     now: () => now,
     wallNow: () => wall,
@@ -1076,6 +1085,26 @@ test("perf ledger keeps superseded and dismissed gestures and excludes routes fr
   );
   assert.doesNotMatch(JSON.stringify(attempts), /private/);
   assert.equal(attempts[2]?.contentMs, 45);
+});
+
+test("the summary asks for the scrolls' smoothness once, as it is written (#2874)", () => {
+  let asked = 0;
+  const { session, interactions, lines } = setup(undefined, {
+    counting: true,
+    scrolls: () => {
+      asked++;
+      return [{ screen: "/albums", lostMsPerSecond: 3, longestGapMs: 30 }];
+    },
+  });
+  interactions.showing("/albums");
+  session.touch(0);
+  interactions.claim("scroll");
+  session.touchEnded();
+  session.forgetTouch();
+  assert.equal(asked, 0);
+  session.leave();
+  assert.equal(asked, 1);
+  assert.match(lines.at(-1)!, /; scroll 1 lost median 3 ms\/s .*; scroll on \/albums 1 lost/);
 });
 
 test("a window with only counted interactions writes its summary, and starts the next empty", () => {

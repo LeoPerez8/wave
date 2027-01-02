@@ -1,5 +1,6 @@
 /** Every build's navigation timing rules and app-log text. No platform work lives here. */
 import { COUNTED_KIND_NAMES, type InteractionCount } from "./interactions.ts";
+import type { ScrollTiming } from "./scrollRuns.ts";
 
 /**
  * Budgets count from the finger's lift (the owner's decision, #1599): a tap held 120 ms is shown as
@@ -22,6 +23,8 @@ export const TIMING_BUDGETS = {
   /** Counted from the hold delay elapsing, not from the finger: the delay is the user's setting. */
   longPressMenu: { firstFrameMs: 100 },
   screen: { firstFrameMs: 50, contentMs: 400 },
+  /** Time lost to late frames for each second a list moved (#2874): a proposed line. */
+  scroll: { lostMsPerSecond: 5 },
   readMs: 16,
   lateFrameFactor: 1.5,
   hitchMs: 500,
@@ -186,6 +189,8 @@ export interface TimingWindow {
   readonly hitches?: readonly number[];
   /** What was counted but not timed (#2786). Without it the line leaves out the interactions. */
   readonly interactions?: readonly InteractionCount[];
+  /** Each scroll's smoothness, where native code times it (#2874). */
+  readonly scrolls?: readonly ScrollTiming[];
 }
 
 /** Whole milliseconds at any length, for an app log line. */
@@ -391,12 +396,40 @@ export const longPressMenuLine = (menu: TimingLongPressMenu): string => {
 };
 
 /** Median averages the two middle values; p90 uses nearest rank (including one sample). */
-const distribution = (values: readonly number[]): string => {
+const distribution = (values: readonly number[], text = timingDuration): string => {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const median =
     sorted.length % 2 === 0 ? (sorted[middle - 1]! + sorted[middle]!) / 2 : sorted[middle]!;
-  return `median ${timingDuration(median)} p90 ${timingDuration(sorted[Math.ceil(sorted.length * 0.9) - 1]!)}`;
+  return `median ${text(median)} p90 ${text(sorted[Math.ceil(sorted.length * 0.9) - 1]!)}`;
+};
+
+/** "2 ms/s": a tenth below ten, where the budget is. */
+const lostText = (value: number): string =>
+  `${value < 10 ? Math.round(value * 10) / 10 : Math.round(value)} ms/s`;
+
+/** "scroll 12 (10 measured) lost median 2 ms/s p90 9 ms/s, …", then the same by screen; none unmeasured. */
+const scrollParts = (scrolls: readonly ScrollTiming[]): string[] => {
+  const part = (name: string, those: readonly ScrollTiming[]): string[] => {
+    const lost = those.flatMap(({ lostMsPerSecond }) => lostMsPerSecond ?? []);
+    if (lost.length === 0) return [];
+    const budget = TIMING_BUDGETS.scroll.lostMsPerSecond;
+    const notes = lost.length === those.length ? "" : ` (${lost.length} measured)`;
+    const longest = those.reduce((max, { longestGapMs }) => Math.max(max, longestGapMs), 0);
+    return [
+      `${name} ${those.length}${notes} lost ${distribution(lost, lostText)}, ${lost.filter((value) => value > budget).length} over ${budget} ms/s, longest gap ${timingDuration(longest)}`,
+    ];
+  };
+  const screens = [...new Set(scrolls.map(({ screen }) => screen))];
+  return [
+    ...part("scroll", scrolls),
+    ...screens.flatMap((on) =>
+      part(
+        `scroll on ${on}`,
+        scrolls.filter(({ screen }) => screen === on),
+      ),
+    ),
+  ];
 };
 
 /** "push on /albums 9, tab on / 3", most first: the timed kinds by the screen they began on. */
@@ -485,6 +518,7 @@ export const speedSummaryLine = (window: TimingWindow): string | null => {
   }
   const hitches = window.hitches ?? [];
   parts.push(
+    ...scrollParts(window.scrolls ?? []),
     `slow ${measurements.filter(timingBudgetExceeded).length}, lost ${window.lostTaps ?? 0}, hitches ${hitches.length} (longest ${timingDuration(hitches.reduce((max, ms) => Math.max(max, ms), 0))})`,
     ...(window.interactions === undefined ? [] : interactionParts(measurements, counted)),
   );

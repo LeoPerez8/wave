@@ -29,41 +29,46 @@ const urls = [
   "../playback/actions.ts",
   "../library/dislikeSongs.ts",
 ].map((url) => import.meta.resolve(url));
-const [{ interactionCounter }, { HeldScrollView }, actions, { dislikeSongs }] = await loadWithStubs<
-  [
-    typeof import("./interactionCounts.ts"),
-    typeof import("../motion/HeldScrollLock.tsx"),
-    typeof import("../playback/actions.ts"),
-    typeof import("../library/dislikeSongs.ts"),
-  ]
->(
-  urls as never,
-  stubImports(urls, /^(react$|@wave\/|effect\/|@\/lib\/interactionCounts$|@\/playback\/actions$)/, {
-    "react-native": { ScrollView: '"scroll"', Animated: '{ ScrollView: "scroll" }' },
-    "./heldTouchState": { heldTouchStart: "() => null", subscribeHeldTouch: "() => () => {}" },
-    "@/library/runtime": { appRuntime: "{ runPromise: (work) => Effect.runPromise(work) }" },
-    "./Queue": {
-      Queue: `Effect.succeed({
+const [{ interactionCounter, scrollDrags }, { HeldScrollView }, actions, { dislikeSongs }] =
+  await loadWithStubs<
+    [
+      typeof import("./interactionCounts.ts"),
+      typeof import("../motion/HeldScrollLock.tsx"),
+      typeof import("../playback/actions.ts"),
+      typeof import("../library/dislikeSongs.ts"),
+    ]
+  >(
+    urls as never,
+    stubImports(
+      urls,
+      /^(react$|@wave\/|effect\/|@\/lib\/interactionCounts$|@\/playback\/actions$)/,
+      {
+        "react-native": { ScrollView: '"scroll"', Animated: '{ ScrollView: "scroll" }' },
+        "./heldTouchState": { heldTouchStart: "() => null", subscribeHeldTouch: "() => () => {}" },
+        "@/library/runtime": { appRuntime: "{ runPromise: (work) => Effect.runPromise(work) }" },
+        "./Queue": {
+          Queue: `Effect.succeed({
         dispatch: (command) =>
           Effect.sync(() => globalThis.interactionCountsTest.dispatch(command)),
       })`,
-      queueState,
-    },
-    "@/playback/Queue": { queueState },
-    "./Player": {
-      Player:
-        "Effect.succeed({ play: Effect.void, pause: Effect.void, seekTo: () => Effect.void })",
-      playbackState: "{ get: () => ({ playWhenReady: true }) }",
-    },
-    "./dislikes": {
-      dislikedSongsNow: "() => new Set()",
-      loadDislikes: "async () => {}",
-      forgetDislikes: "async () => []",
-      keepDislikes: "async () => {}",
-    },
-    "./favorites": { ytSongStarredNow: "() => false" },
-  }),
-);
+          queueState,
+        },
+        "@/playback/Queue": { queueState },
+        "./Player": {
+          Player:
+            "Effect.succeed({ play: Effect.void, pause: Effect.void, seekTo: () => Effect.void })",
+          playbackState: "{ get: () => ({ playWhenReady: true }) }",
+        },
+        "./dislikes": {
+          dislikedSongsNow: "() => new Set()",
+          loadDislikes: "async () => {}",
+          forgetDislikes: "async () => []",
+          keepDislikes: "async () => {}",
+        },
+        "./favorites": { ytSongStarredNow: "() => false" },
+      },
+    ),
+  );
 
 const counted = () => {
   interactionCounter.left();
@@ -95,6 +100,11 @@ test("a drag of any shared scroll view is a scroll, and the screen still hears i
   }
   assert.equal(heard, 1);
   assert.deepEqual(counted(), ["scroll 2"]);
+  // Both are there for the smoothness native code times (#2874), on the screen in front.
+  assert.deepEqual(
+    scrollDrags.take([]).map(({ screen }) => screen),
+    ["/", "/"],
+  );
 });
 
 test("the player's commands count as skips, play or pause, and seeks", async () => {

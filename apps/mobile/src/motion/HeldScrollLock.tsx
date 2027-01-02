@@ -18,7 +18,7 @@ import {
 } from "react-native";
 import Animated from "react-native-reanimated";
 
-import { countInteraction } from "@/lib/interactionCounts";
+import { countScroll } from "@/lib/interactionCounts";
 
 import { heldTouchStart, subscribeHeldTouch } from "./heldTouchState";
 import { traceLongPress } from "./longPressTrace";
@@ -43,9 +43,6 @@ const useScrollFree = (): boolean => {
   }, [free]);
   return free;
 };
-
-/** A drag of the finger scrolls: counted once as it begins, never per frame (#2786). */
-const countScroll = (): void => countInteraction("scroll");
 
 const lockedWhileHeld = <C extends ElementType>(Scroll: C, name: string) => {
   function Locked(props: ComponentPropsWithRef<C>): ReactElement {

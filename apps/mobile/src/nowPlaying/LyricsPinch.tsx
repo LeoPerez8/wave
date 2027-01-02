@@ -37,7 +37,7 @@ import { scheduleOnRN, scheduleOnUI } from "react-native-worklets";
 
 import { CELL } from "@/catalog/grid";
 import { BACKDROP } from "@/chrome/chrome";
-import { countInteraction } from "@/lib/interactionCounts";
+import { countScroll } from "@/lib/interactionCounts";
 import { listPicture } from "@/motion/listPicture";
 import { layoutDuration, timingConfig } from "@/motion/motionDuration";
 import { useDrawnTextSizes } from "@/native/drawnTextSizes";
@@ -427,7 +427,7 @@ export function PinchableLyrics({
               {...scrollProps}
               animatedProps={edges}
               onScrollBeginDrag={() => {
-                countInteraction("scroll");
+                countScroll();
                 onScrollBeginDrag?.();
               }}
             >

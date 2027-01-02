@@ -1,5 +1,6 @@
 import {
   createInteractionCounter,
+  createScrollDrags,
   interactionScreen,
   type CountedKind,
   type InteractionCounter,
@@ -35,5 +36,12 @@ export const interactionSurface = (): string | undefined => surface;
 
 /** The finger's touch was a [kind]. A touch that made a timed step stays that step's. */
 export const countInteraction = (kind: CountedKind): void => interactionCounter.claim(kind);
+/** When each scroll began and on which screen, for how smooth it was (#2874). */
+export const scrollDrags = createScrollDrags();
+/** A finger began to scroll a list. */
+export const countScroll = (): void => {
+  countInteraction("scroll");
+  scrollDrags.began(performance.now(), surface ?? route);
+};
 /** A field's text changed under the keyboard, which is no touch on Wave. */
 export const countTyping = (): void => interactionCounter.count("typing");

@@ -35,6 +35,7 @@ class AppLogModule : Module() {
   private val context: Context get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
   private val log: AppLogFile get() = AppLogFile.of(context)
   private val timingFrames = AndroidTransitionFrames { context }
+  private val scrollRuns = AndroidScrollRuns({ appContext.currentActivity }, timingFrames::intervalMs)
   private val firstFrames = AndroidFirstFrames({ appContext.currentActivity }) { id, atMs ->
     sendEvent("timingFirstFrame", mapOf("id" to id, "atMs" to atMs))
   }
@@ -77,9 +78,13 @@ class AppLogModule : Module() {
       )
     }
 
-    OnActivityEntersForeground { timingFrames.foreground() }
+    OnActivityEntersForeground {
+      timingFrames.foreground()
+      scrollRuns.foreground()
+    }
     OnActivityEntersBackground {
       timingFrames.background()
+      scrollRuns.background()
       firstFrames.background()
     }
 
@@ -88,6 +93,7 @@ class AppLogModule : Module() {
       fabric?.removeUIManagerEventListener(commits)
       fabric = null
       firstFrames.dispose()
+      scrollRuns.dispose()
       unwatchJs?.invoke()
       unwatchJs = null
       stopListening.forEach { it() }
@@ -123,6 +129,10 @@ class AppLogModule : Module() {
     }
     /** How much of [fromMs]..[toMs] (performance.now()'s clock) Wave's process was suspended or off screen. */
     Function("pausedMs") { fromMs: Double, toMs: Double -> NativeLog.pausedMs(fromMs.toLong(), toMs.toLong()).toDouble() }
+    /** Times the frames of every list that moves from now on, for `takeScrollRuns` (#2874). */
+    Function("watchScrollRuns") { scrollRuns.start() }
+    /** The runs since the last call ([ScrollRuns.take]'s numbers). */
+    Function("takeScrollRuns") { scrollRuns.take() }
     Function("takeTimingHitches") { NativeLog.takeTimingHitches() }
 
     /** JS's answer to hermesHeapWanted: the Hermes heap in bytes. */
