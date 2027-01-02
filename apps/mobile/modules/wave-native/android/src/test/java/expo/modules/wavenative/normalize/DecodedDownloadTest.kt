@@ -45,7 +45,7 @@ class DecodedDownloadTest {
   private var packet = 0
   private var leftOut = priming
 
-  /** What each decoder, in turn, throws at an output: which, and what. The ones after them work. */
+  /** What each decoder, in turn, throws at an output: which (0: before its first packet), and what. The ones after them work. */
   private var faults = listOf<Pair<Int, Exception>>()
 
   private var decoders = 0
@@ -93,7 +93,6 @@ class DecodedDownloadTest {
     val waiting = ArrayDeque<Pair<Int, Int>>()
     var drop = if (told) priming else 0
     `when`(codec.outputFormat).thenReturn(format)
-    `when`(codec.dequeueInputBuffer(anyLong())).thenReturn(0)
     `when`(codec.getInputBuffer(anyInt())).thenReturn(ByteBuffer.allocate(1024))
     doAnswer {
       waiting.addLast(packet to it.getArgument<Int>(4))
@@ -101,6 +100,7 @@ class DecodedDownloadTest {
     }.`when`(codec).queueInputBuffer(anyInt(), anyInt(), anyInt(), anyLong(), anyInt())
     var outputs = 0
     val fault = faults.getOrNull(decoders++)
+    `when`(codec.dequeueInputBuffer(anyLong())).thenAnswer { if (fault?.first == 0) throw fault.second else 0 }
     `when`(codec.dequeueOutputBuffer(any(MediaCodec.BufferInfo::class.java), anyLong())).thenAnswer {
       if (++outputs == fault?.first) throw fault.second
       val next = waiting.firstOrNull() ?: return@thenAnswer MediaCodec.INFO_TRY_AGAIN_LATER
@@ -195,6 +195,9 @@ class DecodedDownloadTest {
       faults = listOf(300 to plain, second)
       assertFails(lasting = false, tries = 2)
     }
+    // Before the first packet the decoder knows nothing of the file.
+    faults = listOf(0 to plain, 0 to plain)
+    assertFails(lasting = false, tries = 2)
   }
 
   @Test fun aDecodeThatFailsOnceIsReadAgainFromItsStart() {

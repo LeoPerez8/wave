@@ -29,7 +29,7 @@ class FileBeatTest {
    * The edge measured after the seek lands on [landing], where the decoder drops [dropped]
    * samples. [realOff]: how far the sound is from the time the extractor reports, in samples.
    * [seekOff]: how far off the times are after the seek, for the extractor itself.
-   * [probedEarlyUs]: how early the seek before it lands, when the clock asks for one.
+   * [probedEarlyUs]: how early the other seek lands, when the clock asks for one.
    */
   private fun tail(track: Track, landing: Long, dropped: Int = 0, realOff: Long = 0, seekOff: Int = 0,
     probedEarlyUs: Long = 0, onSkip: () -> Unit = {}): BeatEdge? {
@@ -122,9 +122,7 @@ class FileBeatTest {
    * which has it out already when the index [leavesOut] it. Null when the edge is refused.
    */
   private fun androidError(rate: Int, timescale: Int, priming: Int, fragments: Int, leavesOut: Boolean = true,
-    durationCountsPriming: Boolean = false): Double? {
-    val per = 430L
-    val packets = fragments * per - 100
+    durationCountsPriming: Boolean = false, per: Long = 430, packets: Long = fragments * per - 100): Double? {
     fun ticks(samples: Long) = Math.round(samples * timescale / rate.toDouble())
     fun us(ticks: Long) = ticks * 1_000_000 / timescale
     val out = ticks(priming.toLong())
@@ -140,8 +138,8 @@ class FileBeatTest {
     // Where the seek before it lands: the fragment that holds its time.
     fun landing(us: Long): Long {
       var sum = 0L
-      for (k in 0L..fragment) {
-        val entry = us(ticks((k + 1) * per * 1024) - ticks(k * per * 1024) - if (leavesOut && k == 0L) out else 0)
+      for (k in 0L until fragments) {
+        val entry = us(ticks(minOf((k + 1) * per, packets) * 1024) - ticks(k * per * 1024) - if (leavesOut && k == 0L) out else 0)
         if (sum + entry > us + us(out)) break
         sum += entry
       }
@@ -180,7 +178,18 @@ class FileBeatTest {
     }
   }
 
-  @Test fun aFragmentRightAtTheWindowIsToldFromAPlainFileByAnEarlierSeek() {
+  @Test fun aFragmentRightAtTheWindowIsRefusedInASongBarelyLongerThanIt() {
+    // 32.5 s: the window opens 2 s in, where the second fragment starts.
+    for (counts in listOf(false, true)) {
+      assertNull(androidError(48000, 48000, 1024, 17, durationCountsPriming = counts, per = 94, packets = 1524))
+    }
+    val seconds = us(1524 * 1024L - 1024)
+    val plain = Track("audio/mp4a-latm", 1024, 1524 * 1024L, delay = 1024, lead = 1024, first = -1024, durationUs = seconds)
+    val edge = tail(plain, target(plain))!!
+    assertEquals("$edge", 0.0, (edge.beatMs!! - 250).let { it - Math.round(it / gap) * gap }, 4.0)
+  }
+
+  @Test fun aFragmentRightAtTheWindowIsToldFromAPlainFileByAnotherSeek() {
     val landing = target(download(priming = 1024))
     for (seekOff in listOf(0, -1024)) {
       assertNull(tail(download(playedUs, 1024), landing, seekOff = seekOff, probedEarlyUs = 7_000_000))

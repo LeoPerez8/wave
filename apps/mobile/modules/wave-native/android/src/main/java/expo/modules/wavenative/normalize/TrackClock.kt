@@ -27,9 +27,10 @@ internal class TrackClock(
   /**
    * Where to seek before the tail's own seek, to tell a fragmented file by where it lands; null when
    * nothing depends on it. A plain file lands within a packet of any time, and so may a fragment
-   * that happens to start at the window, but hardly at this time as well.
+   * that happens to start at the window, but hardly at this time as well. It's inside the window:
+   * before it, a song barely longer than the window has only its first fragment.
    */
-  val probeUs: Long? = maxOf(0L, targetUs - PROBE_US)
+  val probeUs: Long? = (targetUs + PROBE_US)
     .takeIf { aac && firstUs in (END + 1)..-1 && PACKETS.any { offGrid(firstUs, it) <= HIDDEN } }
 
   /** The seek to [probeUs] landed at [timeUs]. */
