@@ -12,6 +12,7 @@ import {
   scanSaveSliceSteps,
   scanSaveSlices,
   scanTimingsLogLine,
+  scanWaitsLogLine,
   type IndexedFile,
 } from "./index.ts";
 
@@ -323,6 +324,36 @@ describe("scanTimingsLogLine", () => {
       "Scan done (full): 0 found, 0 read, 0 saved in 0 batches, 0.3 s; " +
         "saves 0.0 s (longest 0 ms, slice now 25), Library changes 0.0 s (longest 0 ms), " +
         "waiting 0.3 s",
+    );
+  });
+});
+
+describe("scanWaitsLogLine", () => {
+  test("splits the waiting into files, turns and the rest", () => {
+    assert.equal(
+      scanWaitsLogLine({
+        ms: 41_250,
+        savingMs: 1_830,
+        announcingMs: 420,
+        readingMs: 12_000,
+        turns: 220,
+        turnWaitMs: 26_000,
+      }),
+      "Scan waiting 39.0 s: reading files 12.0 s, 220 turns 26.0 s, other 1.0 s",
+    );
+  });
+
+  test("never says less than nothing for the rest", () => {
+    assert.match(
+      scanWaitsLogLine({
+        ms: 100,
+        savingMs: 0,
+        announcingMs: 0,
+        readingMs: 90,
+        turns: 1,
+        turnWaitMs: 20,
+      }),
+      /other 0\.0 s$/,
     );
   });
 });

@@ -48,6 +48,26 @@ const setup = (limits: Partial<BackgroundWorkLimits> = {}) => {
 };
 
 describe("background work yields to interaction", () => {
+  test("it is quiet only with no touch, its quiet over, and no transition or menu press", () => {
+    const { work, advance } = setup();
+    assert.equal(work.quiet(), true);
+    work.touchStarted();
+    advance(5000);
+    assert.equal(work.quiet(), false);
+    work.touchEnded();
+    advance(399);
+    assert.equal(work.quiet(), false);
+    advance(1);
+    assert.equal(work.quiet(), true);
+    work.transitionStarted();
+    assert.equal(work.quiet(), false);
+    work.transitionEnded();
+    work.menuPressStarted();
+    assert.equal(work.quiet(), false);
+    work.menuPressEnded();
+    assert.equal(work.quiet(), true);
+  });
+
   test("work asked while nothing goes on runs on the next turn, not inside the caller", () => {
     const { work, advance, ran, note } = setup();
     work.whenFree(note("scan"));

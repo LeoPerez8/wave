@@ -319,6 +319,37 @@ const saveSlice = (
     return result;
   });
 
+/** Counts a scan's turns and tells what it waited for, for the scan's second log line (`scanWaitsLogLine`). */
+export const meterScan = (now: () => number = () => performance.now()) => {
+  let turns = 0;
+  let turnWaitMs = 0;
+  let readingMs = 0;
+  let asked: { readonly at: number; readonly turnWaitMs: number } | null = null;
+  return {
+    /** [turn], counted. */
+    counted: (turn: Turn): Turn =>
+      Effect.suspend(() => {
+        const at = now();
+        return Effect.tap(turn, () =>
+          Effect.sync(() => {
+            turns++;
+            turnWaitMs += now() - at;
+          }),
+        );
+      }),
+    /** The scan has nothing to do until the native scanner's next event. */
+    awaitingFiles: (): void => {
+      asked = { at: now(), turnWaitMs };
+    },
+    /** That event came. Turns waited for meanwhile (the native scan's start) aren't reading. */
+    filesCame: (): void => {
+      if (asked !== null) readingMs += now() - asked.at - (turnWaitMs - asked.turnWaitMs);
+      asked = null;
+    },
+    waits: () => ({ readingMs, turns, turnWaitMs }),
+  };
+};
+
 /** The files the app's next scan save slice takes, for the scan's log line. */
 export const scanSaveSlice = (): number => appScanSavePace.size();
 
