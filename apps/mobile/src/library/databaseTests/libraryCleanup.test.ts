@@ -155,6 +155,11 @@ const WRITES: Record<string, () => void> = {
     db.run(sql`INSERT INTO artists (key, name, sort) VALUES ('eva', 'Eva', 'eva')`),
   "a genre came with no song": () =>
     db.run(sql`INSERT INTO genres (key, name, sort) VALUES ('polka', 'Polka', 'polka')`),
+  "a genre changed key": () => db.run(sql`UPDATE genres SET key = 'other' WHERE name = 'Jazz'`),
+  "a genre's last listed song went": () =>
+    db.run(
+      sql`DELETE FROM genre_order WHERE genre_id = (SELECT id FROM genres WHERE name = 'Rock')`,
+    ),
 };
 for (const [name, write] of Object.entries(WRITES))
   test(`${name}: one clean-up`, () => {

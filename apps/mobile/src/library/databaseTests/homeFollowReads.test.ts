@@ -6,7 +6,9 @@ import { eq, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { recordingKey, type FollowRelease, type PlayEvent, type YtAlbumSong } from "@wave/core";
 import { followReleaseListening } from "@wave/client/db/followReleases";
+import { homeFollowRevision } from "@wave/client/db/homeFollowRevision";
 import * as schema from "@wave/client/db/schema";
+import { linkSongs } from "@wave/client/db/songs";
 import { readHomeFollowSnapshot } from "@wave/client/follows/homeFollowSnapshot";
 import {
   addTrack,
@@ -375,19 +377,145 @@ test("a follow, a level, a saved release or a hidden one behind Home is told at 
   assert.equal(told(save), 0);
 });
 
-test("a new day is told at its first save", (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 86_400_000 });
-  startedAt += 1_000_000;
-  assert.equal(
-    told(() => run(store.recordPlay(play(otherSong)))),
-    1,
-  );
-  startedAt += 1_000_000;
-  assert.equal(
-    told(() => run(store.recordPlay(play(otherSong)))),
-    0,
-  );
+test("a release out at UTC midnight is told at the next save, at 21:00 in São Paulo", (t) => {
+  const zone = process.env.TZ;
+  process.env.TZ = "America/Sao_Paulo";
+  t.after(() => {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  });
+  const midnight = (Math.floor(Date.now() / 86_400_000) + 2) * 86_400_000;
+  const tenMinutes = 600_000;
+  t.mock.timers.enable({ apis: ["Date"], now: midnight - tenMinutes });
+  assert.equal(new Date().getHours(), 20);
+  const coming = release("coming", "Soon", {
+    releaseDate: new Date(midnight).toISOString().slice(0, 10),
+  });
+  run(store.saveFollowReleases("ana", [coming], 1));
+  const save = () => {
+    startedAt += 1_000_000;
+    return told(() => run(store.recordPlay(play(otherSong))));
+  };
+  save();
+  assert.deepEqual(cards(), []);
+  assert.equal(save(), 0);
+  t.mock.timers.setTime(midnight + tenMinutes);
+  assert.equal(save(), 1);
+  assert.deepEqual(cards(), ["coming"]);
+  assert.equal(save(), 0);
+  // The local midnight after it changes no card.
+  t.mock.timers.setTime(midnight + 3 * 3_600_000 + tenMinutes);
+  assert.equal(new Date().getHours(), 0);
+  assert.equal(save(), 0);
 });
+
+test("a release hidden and brought back leaves Home and returns", () => {
+  const save = () => {
+    startedAt += 1_000_000;
+    run(store.recordPlay(play(otherSong)));
+  };
+  const hiddenAt = run(store.hideFollowRelease("keyed"))!;
+  assert.equal(told(save), 1);
+  assert.ok(!cards().includes("keyed"));
+  run(store.unhideFollowRelease("keyed", hiddenAt));
+  assert.equal(told(save), 1);
+  assert.ok(cards().includes("keyed"));
+});
+
+const HEARD = sql`(SELECT song_id FROM song_files WHERE track_id = (SELECT id FROM tracks WHERE title = 'Other'))`;
+const OWNED = sql`(SELECT id FROM tracks WHERE title = 'First')`;
+const showsOf = (country: string) =>
+  run(store.saveFollowShows({ key: "ana", attractionId: "a1", country, shows: [], checkedAt: 1 }));
+const none = () => {};
+/** Each trigger by name: what comes before, and a write only it sees. */
+const TRIGGERS: Record<string, readonly [before: () => void, write: () => void]> = {
+  artists_change: [none, () => db.run(sql`UPDATE artists SET name = 'Eva' WHERE name = 'Ana'`)],
+  albums_insert: [
+    none,
+    () =>
+      db.run(sql`INSERT INTO albums (key, title, title_sort, album_artist_id)
+        SELECT 'blue', 'Blue', 'blue', id FROM artists WHERE name = 'Ana'`),
+  ],
+  albums_delete: [
+    () => db.run(sql`DELETE FROM tracks WHERE id = ${OWNED}`),
+    () => db.run(sql`DELETE FROM albums WHERE title = 'Red'`),
+  ],
+  albums_change: [none, () => db.run(sql`UPDATE albums SET title = 'Blue' WHERE title = 'Red'`)],
+  tracks_insert: [
+    none,
+    () =>
+      db.run(sql`INSERT INTO tracks (path, folder_id, file_name, size_bytes, modified_at, title,
+          title_sort, artist_id, album_id, duration_ms, added_at, scanned_at)
+        SELECT '/new.mp3', folder_id, 'new.mp3', 1, 1, 'New', 'new', artist_id, album_id, 1, 1, 1
+        FROM tracks WHERE id = ${OWNED}`),
+  ],
+  tracks_delete: [none, () => db.run(sql`DELETE FROM tracks WHERE id = ${OWNED}`)],
+  tracks_change: [none, () => db.run(sql`UPDATE tracks SET video_id = 'v' WHERE id = ${OWNED}`)],
+  song_aliases_insert: [
+    none,
+    () => db.run(sql`INSERT INTO song_aliases (alias, song_id) VALUES ('v:new', ${HEARD})`),
+  ],
+  song_aliases_delete: [none, () => db.run(sql`DELETE FROM song_aliases WHERE song_id = ${HEARD}`)],
+  song_aliases_change: [
+    () => linkSongs(db),
+    () =>
+      db.run(sql`UPDATE song_aliases SET song_id = ${HEARD} WHERE song_id =
+        (SELECT song_id FROM song_files WHERE track_id = ${OWNED})`),
+  ],
+  song_files_insert: [
+    () => db.run(sql`DELETE FROM song_files WHERE track_id = ${OWNED}`),
+    () => db.run(sql`INSERT INTO song_files (track_id, song_id) VALUES (${OWNED}, ${HEARD})`),
+  ],
+  song_files_delete: [none, () => db.run(sql`DELETE FROM song_files WHERE song_id = ${HEARD}`)],
+  song_files_change: [
+    () => linkSongs(db),
+    () => db.run(sql`UPDATE song_files SET song_id = ${HEARD} WHERE track_id = ${OWNED}`),
+  ],
+  play_insert: [
+    none,
+    () => run(store.recordPlay(play(ownedSong, { startedAt: 7, listenedMs: 9e4, counted: true }))),
+  ],
+  play_delete: [none, () => db.run(sql`DELETE FROM play_events`)],
+  play_change: [none, () => db.run(sql`UPDATE play_events SET counted = 0`)],
+  follows_insert: [none, () => run(store.setFollow({ name: "Bia" }, "releases"))],
+  follows_delete: [none, () => db.run(sql`DELETE FROM follows`)],
+  follows_change: [none, () => run(store.setFollow({ name: "Ana" }, "shows"))],
+  follow_release_cache_insert: [none, () => run(store.saveFollowReleases("bia", [], 1))],
+  follow_release_cache_delete: [none, () => db.run(sql`DELETE FROM follow_release_cache`)],
+  follow_release_cache_change: [none, () => run(store.saveFollowReleases("ana", [], 1))],
+  follow_show_cache_insert: [none, () => showsOf("BR")],
+  follow_show_cache_delete: [() => showsOf("BR"), () => db.run(sql`DELETE FROM follow_show_cache`)],
+  follow_show_cache_change: [() => showsOf("BR"), () => showsOf("PT")],
+  hidden_follow_releases_insert: [none, () => run(store.hideFollowRelease("owned"))],
+  hidden_follow_releases_delete: [
+    () => run(store.hideFollowRelease("owned")),
+    () => db.run(sql`DELETE FROM hidden_follow_releases`),
+  ],
+  hidden_follow_releases_change: [
+    () => run(store.hideFollowRelease("owned")),
+    () => db.run(sql`UPDATE hidden_follow_releases SET deleted = 1`),
+  ],
+};
+test("every trigger has its write below", () => {
+  const names = db
+    .all<{ name: string }>(
+      sql`SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'home_follow_%'`,
+    )
+    .map(({ name }) => name.slice("home_follow_".length));
+  assert.deepEqual(names.sort(), Object.keys(TRIGGERS).sort());
+});
+for (const [name, [before, write]] of Object.entries(TRIGGERS))
+  test(`${name} raises its revision`, () => {
+    before();
+    const was = homeFollowRevision(db);
+    write();
+    const is = homeFollowRevision(db);
+    const [moved, still] = /^(?:follow|hidden)/.test(name)
+      ? (["follows", "listening"] as const)
+      : (["listening", "follows"] as const);
+    assert.ok(is[moved] > was[moved]);
+    assert.equal(is[still], was[still]);
+  });
 
 test("the play triggers look a song's plays up by its index", () => {
   const plan = db.all<{ detail: string }>(sql`EXPLAIN QUERY PLAN SELECT 1 FROM play_events AS p

@@ -149,7 +149,7 @@ export interface PlayStore {
   readonly listeningHistoryVersion: Pick<ExternalStore<number>, "get" | "subscribe">;
   /**
    * Moves when a history write, or anything written before it, changed what Home's follow cards
-   * are read from (`homeFollowRevision`, and the day): a play's first count, not each save of it
+   * are read from (`homeFollowRevision`, and the UTC day): a play's first count, not each save of it
    * (#3461).
    */
   readonly homeFollowVersion: Pick<ExternalStore<number>, "get" | "subscribe">;
@@ -169,8 +169,8 @@ export const playChanges = (db: LibraryDatabase) => {
   const homeRevision = (): string | null => {
     try {
       const { listening, follows } = homeFollowRevision(db);
-      // The day too: what Home keeps for its next opening goes by it.
-      return `${listening}:${follows}:${new Date().toDateString()}`;
+      // The UTC day too: a release is out at its UTC midnight (Core's `followFeed`).
+      return `${listening}:${follows}:${new Date().toISOString().slice(0, 10)}`;
     } catch {
       return null;
     }
