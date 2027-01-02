@@ -5,7 +5,6 @@ import { AppState } from "react-native";
 import { freeTurn } from "@/lib/backgroundWork";
 import { sliceOf } from "@/lib/stepped";
 import { LibraryStore } from "@/library/LibraryStore";
-import { countJob } from "@/log/speedCounts";
 
 import { WaveAccount, waveAccountErrorCode, type WaveAccountErrorCode } from "@/native/waveAccount";
 import { perfCount } from "@/perf/perf";
@@ -60,13 +59,6 @@ export const make = Effect.gen(function* () {
       }),
     ).then(
       (result) => {
-        countJob(
-          "account sync",
-          result.pushed > 0 ||
-            Object.values(result.pulled).some((part) =>
-              Array.isArray(part) ? part.length > 0 : part === true,
-            ),
-        );
         pulled(result.pulled);
         synced(result.pulled);
         return true;

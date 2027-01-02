@@ -227,35 +227,3 @@ export const createSoundWaits = (ports: {
     },
   };
 };
-
-export interface BackgroundRuns {
-  /** [name] ran once; [changed] says whether it changed anything Wave keeps. */
-  readonly ran: (name: string, changed: boolean) => void;
-  /** "Background jobs since 14:02: scan 12 runs, 1 changed something; …", or null; starts over. */
-  readonly take: (since: string) => string | null;
-}
-
-/** Counts background jobs' runs, and those that changed something. */
-// not UI text: the app log's line
-export const createBackgroundRuns = (): BackgroundRuns => {
-  const jobs = new Map<string, { runs: number; changed: number }>();
-  return {
-    ran: (name, changed) => {
-      let job = jobs.get(name);
-      if (job === undefined) jobs.set(name, (job = { runs: 0, changed: 0 }));
-      job.runs++;
-      if (changed) job.changed++;
-    },
-    take: (since) => {
-      if (jobs.size === 0) return null;
-      const parts = [...jobs]
-        .sort(([, a], [, b]) => b.runs - a.runs)
-        .map(
-          ([name, { runs, changed }]) =>
-            `${name} ${runs} ${runs === 1 ? "run" : "runs"}, ${changed} changed something`,
-        );
-      jobs.clear();
-      return `Background jobs since ${since}: ${parts.join("; ")}`;
-    },
-  };
-};

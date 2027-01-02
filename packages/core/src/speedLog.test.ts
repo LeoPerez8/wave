@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import {
-  createBackgroundRuns,
-  createLineBudget,
-  createSoundWaits,
-  createTally,
-  type SoundState,
-} from "./index.ts";
+import { createLineBudget, createSoundWaits, createTally, type SoundState } from "./index.ts";
 
 describe("a tally (#3390)", () => {
   test("says what took longest first, and how many were marked", () => {
@@ -134,15 +128,4 @@ describe("tap to sound (#3390)", () => {
       "Tap to sound since 14:02: play, from a file 500: median 50 ms p90 50 ms",
     );
   });
-});
-
-test("background jobs say how many runs changed something (#3390)", () => {
-  const runs = createBackgroundRuns();
-  assert.equal(runs.take("14:02"), null);
-  for (let run = 0; run < 12; run++) runs.ran("account sync", run === 3);
-  runs.ran("scan", false);
-  assert.equal(
-    runs.take("14:02"),
-    "Background jobs since 14:02: account sync 12 runs, 1 changed something; scan 1 run, 0 changed something",
-  );
 });

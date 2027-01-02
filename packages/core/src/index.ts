@@ -1515,7 +1515,6 @@ export {
 } from "./jsBlocks.ts";
 export type { CountedBlock, JsBlockLog, JsBlockLogPorts } from "./jsBlocks.ts";
 export {
-  createBackgroundRuns,
   createLineBudget,
   createSoundWaits,
   createTally,
