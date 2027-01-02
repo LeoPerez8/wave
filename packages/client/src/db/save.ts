@@ -28,7 +28,7 @@ import {
 import type { LibraryDatabase } from "./database.ts";
 import { noteFunkGenres } from "./funkGenres.ts";
 import { libraryCleaned } from "./libraryCleanup.ts";
-import { linkPlaylistEntries } from "./playlists.ts";
+import { linkPlaylistEntries, noteUnlinkedSongs } from "./playlists.ts";
 import * as schema from "./schema.ts";
 import { leaveKeys, selectJoinedAccount } from "./syncRows.ts";
 import { linkFileSongs } from "./songs.ts";
@@ -341,7 +341,8 @@ const selectKeysByPath = (
  * with the store's [splits]. Playlists' YT Music entries that the saved
  * tracks positively are become those tracks (`linkPlaylistEntries`), so a
  * download brings them in; a scan passes [linkEntries] false and links once
- * against the whole Library when it ends. Each file joins its song (`linkFileSongs`), so a
+ * when it ends. Its songs are noted (`noteUnlinkedSongs`), so if it's cut short
+ * the next one's link still sees them. Each file joins its song (`linkFileSongs`), so a
  * file of a starred song is starred, the song keeping its star date: the saved tracks that
  * are, returned as [SavedBatch.starred].
  */
@@ -491,6 +492,7 @@ export const saveBatch = (
     );
     // A song a playlist streamed from YT Music becomes this Library song there.
     if (linkEntries) linkPlaylistEntries(tx, now, [...trackIds.values()]);
+    else noteUnlinkedSongs(tx, [...trackIds.values()]);
     // A file of a starred song is starred: its song's star (`stars.ts`) needs no move.
     const starred = starredFiles(tx, [...trackIds.values()]).map((file) => file.trackId);
     return { starred, trackIds: [...trackIds.values()] };

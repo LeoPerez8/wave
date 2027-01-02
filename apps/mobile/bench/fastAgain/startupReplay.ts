@@ -6,6 +6,14 @@ import type { LibraryStore } from "../../src/library/LibraryStore.ts";
 
 import type { FastAgainContext } from "./types.ts";
 
+/** A scan's link; a worktree from before #3459 has it as an effect, with no release to name. */
+const linkEntries = (store: LibraryStore["Service"]) => {
+  const link: unknown = store.linkPlaylistEntries;
+  return typeof link === "function"
+    ? store.linkPlaylistEntries("3.17.0-ti")
+    : (link as ReturnType<typeof store.linkPlaylistEntries>);
+};
+
 export const startupReplay = async (context: FastAgainContext, store: LibraryStore["Service"]) => {
   const core = await context.loadModule<typeof import("@wave/core")>("packages/core/src/index.ts");
   const path = "apps/mobile/src/library/startupJobs.ts";
@@ -95,7 +103,7 @@ export const startupReplay = async (context: FastAgainContext, store: LibrarySto
         yield* turn; // The native unchanged scan completes on a later event-loop task.
         const revisions = yield* store.playlistLinkRevisions;
         yield* turn; // Both revisions explicitly wait before the atomic linking effect.
-        const linked = yield* store.linkPlaylistEntries; // first launch has no linked revision
+        const linked = yield* linkEntries(store); // first launch has no linked revision
         if (jobs === null) {
           yield* turn; // ti's one cleanup freeTurnEffect, then markScanned in the same task.
           yield* store.filesGone([]);

@@ -416,7 +416,7 @@ describe("linkPlaylistEntries", () => {
       linked: null,
     });
     appendPlaylistSongs(db, playlistId, [stream(yt("a", { title: "Lucky" }))], 0);
-    markPlaylistsLinked(db);
+    markPlaylistsLinked(db, [], "3.17.0-ti");
     const linked = selectPlaylistLinkRevisions(db);
     assert.equal(linked.linked, linked.entries);
     // Keeping it isn't an entry written.

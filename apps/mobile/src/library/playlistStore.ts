@@ -92,14 +92,21 @@ import {
   selectPlaylistsMenuFacts,
   type OpenedPlaylist,
   type PlaylistOpening,
+  forgetUnlinkedSongs,
+  linkChangedPlaylistEntries,
+  linkedFilesStand,
   markPlaylistsLinked,
+  notePlaylistLinkStart,
   selectPlaylistEntriesRevision,
+  selectPlaylistLinkScope,
+  selectUnlinkedSongs,
   selectPlaylistRevisions,
   selectPlaylistsWithTracks,
   selectPlaylistLinkRevisions,
   linkPlaylistEntries,
   playlistLinkSteps,
   readPlaylistLinks,
+  readPlaylistLinksIn,
   writePlaylistLinks,
   selectPlaylistEntrySongs,
   selectPlaylistEntryVideoIdsPage,
@@ -226,11 +233,15 @@ export interface PlaylistStore {
   ) => Effect.Effect<readonly PlaylistEntryRow[], LibraryStoreError>;
   /**
    * Turns playlists' YT Music entries the Library now has into its songs, in
-   * the same place, matched against the whole Library; a scan runs it once
-   * when it ends. Keeps the entries' revision it left (`playlistLinkRevisions`).
-   * Returns how many entries it changed.
+   * the same place, as matching them all against the whole Library would; a scan
+   * runs it once when it ends. It reads only what changed since the last one: the
+   * playlists whose entries moved and the songs saved meanwhile (#3459), or everything
+   * the first time in this [release] of Wave. Keeps the
+   * entries' revision it left (`playlistLinkRevisions`). Returns how many entries it changed.
    */
-  readonly linkPlaylistEntries: Effect.Effect<number, LibraryStoreError>;
+  readonly linkPlaylistEntries: (
+    release: string | null,
+  ) => Effect.Effect<number, LibraryStoreError>;
   /**
    * `linkPlaylistEntries` for just-downloaded Tracks [trackIds] (`saveBatch` with
    * `linkEntries: false` first): entries read and matched off the JS thread, then one short
@@ -246,7 +257,8 @@ export interface PlaylistStore {
   readonly playlistEntriesKeyed: Effect.Effect<boolean, LibraryStoreError>;
   /**
    * Playlists' entries' revision, which rises whenever they're written, and the one the last
-   * `linkPlaylistEntries` left (null before any): whether a link has new entries to see.
+   * `linkPlaylistEntries` left (null before any, or while a song saved since waits for one):
+   * whether a link has anything new to see.
    */
   readonly playlistLinkRevisions: Effect.Effect<
     { readonly entries: number; readonly linked: number | null },
@@ -548,6 +560,9 @@ const timelinePlaylist = (db: LibraryDatabase, playlistId: number) =>
     .where(eq(schema.playlists.id, playlistId))
     .get();
 
+/** How often a scan's link reads while playlists keep changing under it. */
+const LINK_TRIES = 3;
+
 /** The playlists' part of the Library store, over its shared reads and writes. */
 export const playlistStore = ({
   db,
@@ -641,33 +656,47 @@ export const playlistStore = ({
       writeAttempt("save playlist timeline copy", () =>
         createPlaylistFromTimelineVersion(db, playlistId, actionId, side, name, Date.now()),
       ),
-    // The whole Library's link reads off the JS thread and matches in steps; its write runs the
-    // whole link again only if playlists' entries changed in between (#1436). It keeps the
-    // revision it left, so a later process's scan that changed nothing doesn't link (#1529).
-    linkPlaylistEntries: Effect.gen(function* () {
-      // The download's link below starts with the same two reads.
-      // fallow-ignore-next-line code-duplication
-      const revision = yield* attempt("read the playlists' revision", (db) =>
-        selectPlaylistEntriesRevision(db),
-      );
-      const found = yield* attemptStepped(
-        "read playlist entries to link",
-        LIBRARY_READ_REPLAY,
-        (db) => readPlaylistLinks(db),
-        playlistLinkSteps,
-        ({ links, drops }) => links.length + drops.length,
-      );
-      return yield* writeAttempt("link playlist entries", () =>
-        db.transaction((tx) => {
-          const changed =
-            selectPlaylistEntriesRevision(tx) === revision
-              ? writePlaylistLinks(tx, Date.now(), found)
-              : linkPlaylistEntries(tx, Date.now());
-          markPlaylistsLinked(tx);
-          return changed;
-        }),
-      );
-    }),
+    // A scan's link reads what changed since the last one (#3459) off the JS thread and matches in
+    // steps. When playlists' entries changed in between (#1436) or a song it links to lost its
+    // file, it reads again; still changing, its write links on the thread what changed, or leaves
+    // a whole link (a release's first) to the next scan, due as it keeps no revision. It keeps the
+    // revisions it left, so a later process's scan that changed nothing doesn't link (#1529). A
+    // song saved in between stays for the next link.
+    linkPlaylistEntries: (release) =>
+      Effect.gen(function* () {
+        yield* writeAttempt("start linking playlist entries", () => notePlaylistLinkStart(db));
+        for (let tries = LINK_TRIES; ; tries--) {
+          const { revision, scope } = yield* attempt(
+            "read what changed since the last link",
+            (db) => ({
+              revision: selectPlaylistEntriesRevision(db),
+              scope: selectPlaylistLinkScope(db, release),
+            }),
+          );
+          const found = yield* attemptStepped(
+            "read playlist entries to link",
+            LIBRARY_READ_REPLAY,
+            (db) => readPlaylistLinksIn(db, scope),
+            playlistLinkSteps,
+            ({ links, drops }) => links.length + drops.length,
+          );
+          const changed = yield* writeAttempt("link playlist entries", () =>
+            db.transaction((tx) => {
+              const moved = selectPlaylistEntriesRevision(tx) !== revision;
+              if (!moved && linkedFilesStand(tx, found)) {
+                const count = writePlaylistLinks(tx, Date.now(), found);
+                markPlaylistsLinked(tx, scope.unlinked, release);
+                return count;
+              }
+              if (tries > 1) return null;
+              return moved && scope.playlistIds === null
+                ? 0
+                : linkChangedPlaylistEntries(tx, Date.now(), release);
+            }),
+          );
+          if (changed !== null) return changed;
+        }
+      }),
 
     // A download's link reads the entries sharing a title with its songs, and those not keyed
     // yet: off the JS thread and in steps, as the scan's, with only the write on it (#1650). Inside the save's
@@ -677,9 +706,10 @@ export const playlistStore = ({
       trackIds.length === 0
         ? Effect.succeed(0)
         : Effect.gen(function* () {
-            const revision = yield* attempt("read the playlists' revision", (db) =>
-              selectPlaylistEntriesRevision(db),
-            );
+            const { revision, unlinked } = yield* attempt("read the playlists' revision", (db) => ({
+              revision: selectPlaylistEntriesRevision(db),
+              unlinked: selectUnlinkedSongs(db, trackIds),
+            }));
             const found = yield* attemptStepped(
               "read playlist entries to link",
               LIBRARY_READ_REPLAY,
@@ -688,11 +718,13 @@ export const playlistStore = ({
               ({ links, drops }) => links.length + drops.length,
             );
             return yield* writeAttempt("link a download's playlist entries", () =>
-              db.transaction((tx) =>
-                selectPlaylistEntriesRevision(tx) === revision
+              db.transaction((tx) => {
+                // A scan's link has these songs still to see if one lost its file meanwhile.
+                if (linkedFilesStand(tx, found)) forgetUnlinkedSongs(tx, unlinked);
+                return selectPlaylistEntriesRevision(tx) === revision
                   ? writePlaylistLinks(tx, Date.now(), found)
-                  : linkPlaylistEntries(tx, Date.now(), trackIds),
-              ),
+                  : linkPlaylistEntries(tx, Date.now(), trackIds);
+              }),
             );
           }),
 

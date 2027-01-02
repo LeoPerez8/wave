@@ -51,7 +51,7 @@ test("a scan that changed nothing links again only when entries changed, even in
     const first = await loadLibraryStore(root, db);
     // No link has run on this Library: the first scan links.
     assert.equal(quietScanLinks(first), true);
-    await Effect.runPromise(first.linkPlaylistEntries);
+    await Effect.runPromise(first.linkPlaylistEntries("3.17.0-ti"));
     assert.equal(quietScanLinks(first), false);
 
     // Wave starts again (a new process, a new store on the same Library): still nothing to link.
@@ -63,7 +63,7 @@ test("a scan that changed nothing links again only when entries changed, even in
     appendPlaylistSongs(db, playlistId, [streamed("b", "Reckoner")], 0);
     addTrack(db, { title: "Reckoner", artist: "Radiohead", durationMs: 180_000 });
     assert.equal(quietScanLinks(next), true);
-    assert.equal(await Effect.runPromise(next.linkPlaylistEntries), 1);
+    assert.equal(await Effect.runPromise(next.linkPlaylistEntries("3.17.0-ti")), 1);
     assert.deepEqual(
       selectPlaylistEntries(db, playlistId).map((entry) => entry.source),
       ["stream", "library"],

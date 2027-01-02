@@ -32,6 +32,16 @@ began with a first scan. #1489 noted this gap.
   change nothing skip.
 - A file gone now links too, as the ticket asks. Before, only a save did.
 
+Since #3459 a link that does run reads only what changed: the playlists whose own revision moved
+since the last one (row `-10 - id`) and the songs saved meanwhile (row `-2^40 - id`, which stays
+until a link sees it, so a scan cut short loses none, and a scan that changed nothing links while
+one waits). It reads everything the first time in each release (row -2), while titles aren't all
+kept, and past 500 unseen songs. `linkChanged.test.ts` compares it with the whole link over random
+edits. Any new write of a song's title, artist credit, length or file outside `saveBatch` calls
+`noteUnlinkedSongs`. Accepted gap: after a rollback to a release from before #3459, a song saved
+there that no link sees stays unlinked when the same newer version comes back, until the next
+release's first link.
+
 ## Measurements
 
 No emulator run was possible: `~/.android/avd/wave-run-903.avd` holds only `snapshots/` (no

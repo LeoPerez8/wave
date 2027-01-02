@@ -129,6 +129,7 @@ const loadLibraryScan = async () => {
     "@/log/appLog": stubModule("export const appLog = () => {};"),
     "@/native/waveNative": stubModule("export const argbToHex = () => '#000000';"),
     "@/settings/skipVoiceNotes": stubModule("export const skipVoiceNotes = () => false;"),
+    "@/updates/runningVersion": stubModule("export const RUNNING_VERSION = '1.0.0';"),
     "./downloadPolicy": stubModule("export const refreshDownloadPolicy = null;"),
     "./fileDeletions": stubModule("export const finishFileDeletions = () => null;"),
     "./startupJobs": stubModule(

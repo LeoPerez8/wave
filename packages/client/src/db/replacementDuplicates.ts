@@ -12,6 +12,7 @@ import { readCredits, type CreditSplits } from "./credits.ts";
 import type { LibraryDatabase } from "./database.ts";
 import { recordFileDeletions } from "./fileDeletions.ts";
 import { joinSongs, songsBefore, splitSongs, type MovedHistory } from "./duplicateSongs.ts";
+import { noteUnlinkedSongs } from "./playlists.ts";
 import { pruneOrphans } from "./save.ts";
 import * as schema from "./schema.ts";
 import { mergeSongItems } from "./songItems.ts";
@@ -165,11 +166,14 @@ export const fixReplacementDuplicate = (
     if (recordingKey !== null)
       leaveKeys(tx, [{ trackId: fix.drop.id, recordingKey }], { removed: true, now });
     deleteTracksById(tx, [fix.drop.id]);
-    if (fix.path === fix.drop.path)
+    if (fix.path === fix.drop.path) {
       tx.update(t)
         .set({ ...file, path: fix.drop.path })
         .where(eq(t.id, fix.keep.id))
         .run();
+      // Its new length can make it the song a playlist streams.
+      noteUnlinkedSongs(tx, [fix.keep.id]);
+    }
     // The song showed the leaving file's album last (`keepLeavingCredits`): it shows the kept one's.
     linkFileSongs(tx, [fix.keep.id]);
     recordFileDeletions(tx, [fix.deleted], now);
