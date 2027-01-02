@@ -195,13 +195,13 @@ export const libraryStoreAccess = (
       return read;
     };
   };
-  // Every write on this connection and others, as SQLite counts them: a scan's cleanup
-  // (`filesGone`) with nothing written since the last one has nothing left to do.
-  const writes = () => databaseWrites(db);
-  /** `writes`, or null when they can't be read: what a kept read is stamped with. */
+  /**
+   * Every write on this connection and others, as SQLite counts them: what a kept read is stamped
+   * with. Null when they can't be read.
+   */
   const writesNow = (): string | null => {
     try {
-      return writes();
+      return databaseWrites(db);
     } catch {
       return null;
     }
@@ -216,7 +216,6 @@ export const libraryStoreAccess = (
     readHere,
     readSteppedOffThread,
     writeAttempt,
-    writes,
     writesNow,
   };
 };
