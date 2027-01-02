@@ -46,6 +46,34 @@ class LibraryToMeasureTest {
     assertEquals(LibrarySong.TAIL, list.next()!!.tasks)
   }
 
+  /** A guard for which Wave crashed on the songs at these paths. */
+  private fun crashedOn(vararg paths: String): CrashGuard {
+    val dir = File(folder.root, "guard")
+    for ((n, path) in paths.withIndex()) {
+      CrashGuard(dir, 1, n, { 0 }) { _, _ -> 5 }.around(path) { File(dir, CrashGuard.MARK_FILE).copyTo(File(dir, "left")) }
+      File(dir, "left").renameTo(File(dir, CrashGuard.MARK_FILE))
+      CrashGuard(dir, 1, 100 + n, { 0 }) { _, _ -> 5 }.leftMs()
+    }
+    return CrashGuard(dir, 1, 1000, { 0 }) { _, _ -> null }
+  }
+
+  @Test fun aSongWaveCrashedOnComesLastAndNotAtAllTheSecondTime() {
+    fun real(id: Long) = File(folder.root, "$id.flac").apply { writeText("$id") }.let { LibrarySong(id, it.path, it.length(), it.lastModified()) }
+    val songs = listOf(real(1), real(2), real(3))
+    LibraryToMeasure(folder.root).replace(songs)
+    val guard = crashedOn(songs[0].path, songs[1].path, songs[1].path)
+    val list = LibraryToMeasure(folder.root, guard)
+    assertEquals(2, list.left())
+    assertEquals(songs[2], list.next())
+    list.record(songs[2], LibraryResult.Kind.MEASURED, -10.0, 0.9)
+    assertEquals(songs[0], list.next())
+    list.record(songs[0], LibraryResult.Kind.MEASURED, -10.0, 0.9)
+    assertNull(list.next())
+    assertEquals(0, list.left())
+    // Nothing is kept of the one left out, so it's still the Library's to measure.
+    assertEquals(listOf(3L, 1L), list.results(10).map { it.song.id })
+  }
+
   private fun open() = LibraryToMeasure(folder.root)
 
   private fun LibraryToMeasure.measured(id: Long) = record(song(id), LibraryResult.Kind.MEASURED, -10.0, 0.9)
@@ -150,4 +178,33 @@ class LibraryToMeasureTest {
     // A place the app forgot through never comes back for a new result.
     assertEquals(2L, again.measured(2).seq)
   }
+
+  @Test
+  fun onlyM4aEndsMeasuredTheOldWayAreMeasuredAgainAndAHalfDoneRunGoesOn() {
+    val m4a = LibrarySong(1, "/Music/1.M4A", 1_000, 1, LibrarySong.EDGES)
+    val mp3 = LibrarySong(2, "/Music/2.mp3", 1_000, 1, LibrarySong.EDGES)
+    assertEquals(3, BeatEdge.methodFor(m4a.path))
+    assertEquals(2, BeatEdge.methodFor(mp3.path))
+    // The build before kept both files' ends, and the app hadn't taken them in.
+    val older = LibraryResult(1, m4a, LibraryResult.Kind.EDGES, 0.0, 0.0, "old", "old", method = 2)
+    val right = LibraryResult(2, mp3, LibraryResult.Kind.EDGES, 0.0, 0.0, "good", "good", method = 2)
+    open().apply {
+      replace(listOf(m4a, mp3))
+      keep(older)
+      keep(right)
+    }
+    val updated = open()
+    assertEquals(listOf(false, true), updated.results(10).map { it.current })
+    assertEquals(m4a, updated.next())
+    assertEquals(1, updated.left())
+    updated.record(m4a, LibraryResult.Kind.EDGES, 0.0, 0.0, "new", "new")
+    val resumed = open()
+    assertNull(resumed.next())
+    assertEquals(3, resumed.results(10).last().method)
+    assertEquals(true, resumed.results(10).last().current)
+  }
+
+  /** Writes [result] as an earlier build would have. */
+  private fun keep(result: LibraryResult) =
+    File(folder.root, LibraryToMeasure.RESULTS_FILE).appendBytes(LibraryToMeasure.bytesOf(result))
 }

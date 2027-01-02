@@ -29,8 +29,11 @@ data class LibrarySong(val id: Long, val path: String, val sizeBytes: Long, val 
  * and [peak] (0–1) mean something for [Kind.MEASURED] only.
  */
 data class LibraryResult(val seq: Long, val song: LibrarySong, val kind: Kind, val loudness: Double, val peak: Double,
-  val head: String? = null, val tail: String? = null, val method: Int = BeatEdge.METHOD,
+  val head: String? = null, val tail: String? = null, val method: Int = BeatEdge.methodFor(song.path),
 ) {
+  /** Its edges are as this build measures them; ones of an older method are measured again. */
+  val current get() = method == BeatEdge.methodFor(song.path)
+
   enum class Kind {
     MEASURED,
     UNMEASURABLE,
@@ -51,7 +54,7 @@ data class LibraryResult(val seq: Long, val song: LibrarySong, val kind: Kind, v
  * app handed over before taking results in doesn't redo them. Thread-safe: JS and the job's
  * thread share it.
  */
-class LibraryToMeasure(private val dir: File) {
+class LibraryToMeasure(private val dir: File, private val guard: CrashGuard? = null) {
   private var loaded = false
   private var songs: List<LibrarySong> = emptyList()
   private val results = ArrayList<LibraryResult>()
@@ -61,7 +64,7 @@ class LibraryToMeasure(private val dir: File) {
 
   private fun mark(result: LibraryResult) {
     val key = result.song.copy(tasks = 0)
-    val tasks = if (result.method == BeatEdge.METHOD) result.song.tasks else result.song.tasks and LibrarySong.LOUDNESS
+    val tasks = if (result.current) result.song.tasks else result.song.tasks and LibrarySong.LOUDNESS
     done[key] = (done[key] ?: 0) or tasks
   }
 
@@ -81,7 +84,12 @@ class LibraryToMeasure(private val dir: File) {
     writeList()
   }
 
-  /** The first file of the list without a result: the one to measure next. Null: nothing left. */
+  private fun crashes(song: LibrarySong) = guard?.crashes(song.path, song.sizeBytes, song.modifiedAt) ?: 0
+
+  /**
+   * The first file of the list without a result: the one to measure next. Null: nothing left. One Wave
+   * crashed on once comes after all the others, and one it crashed on twice not at all ([CrashGuard]).
+   */
   @Synchronized
   fun next(enabled: Int = LibrarySong.ALL): LibrarySong? {
     load()
@@ -92,17 +100,18 @@ class LibraryToMeasure(private val dir: File) {
     while (cursor < songs.size) {
       val song = songs[cursor]
       val tasks = pending(song, enabled)
-      if (tasks != 0) return song.copy(tasks = tasks)
+      if (tasks != 0 && crashes(song) == 0) return song.copy(tasks = tasks)
       cursor++
     }
-    return null
+    if (guard?.any() != true) return null
+    return songs.firstOrNull { pending(it, enabled) != 0 && crashes(it) == 1 }?.let { it.copy(tasks = pending(it, enabled)) }
   }
 
-  /** How many files of the list have no result. */
+  /** How many files of the list have no result and are still to be tried. */
   @Synchronized
   fun left(enabled: Int = LibrarySong.ALL): Int {
     load()
-    return songs.count { pending(it, enabled) != 0 }
+    return songs.count { pending(it, enabled) != 0 && crashes(it) < 2 }
   }
 
   /** The player saved an edge after the list was handed over. Journal just the
@@ -257,29 +266,29 @@ class LibraryToMeasure(private val dir: File) {
     Files.move(next.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
   }
 
-  private fun bytesOf(result: LibraryResult): ByteArray {
-    val bytes = ByteArrayOutputStream()
-    DataOutputStream(bytes).apply {
-      writeLong(-result.seq)
-      writeLong(result.song.id)
-      writeLong(result.song.sizeBytes)
-      writeLong(result.song.modifiedAt)
-      writeUTF(result.song.path)
-      writeByte(result.song.tasks)
-      writeByte(result.kind.ordinal)
-      writeDouble(result.loudness)
-      writeDouble(result.peak)
-      writeUTF(result.head.orEmpty())
-      writeUTF(result.tail.orEmpty())
-      writeInt(result.method)
-      flush()
-    }
-    return bytes.toByteArray()
-  }
-
   companion object {
     private const val VERSION = 2
     const val LIST_FILE = "to-measure"
     const val RESULTS_FILE = "measured"
+
+    internal fun bytesOf(result: LibraryResult): ByteArray {
+      val bytes = ByteArrayOutputStream()
+      DataOutputStream(bytes).apply {
+        writeLong(-result.seq)
+        writeLong(result.song.id)
+        writeLong(result.song.sizeBytes)
+        writeLong(result.song.modifiedAt)
+        writeUTF(result.song.path)
+        writeByte(result.song.tasks)
+        writeByte(result.kind.ordinal)
+        writeDouble(result.loudness)
+        writeDouble(result.peak)
+        writeUTF(result.head.orEmpty())
+        writeUTF(result.tail.orEmpty())
+        writeInt(result.method)
+        flush()
+      }
+      return bytes.toByteArray()
+    }
   }
 }

@@ -8,9 +8,6 @@ import java.io.FileNotFoundException
 
 /** Just-in-time analysis never reads a stream, nor decodes through the middle of a long song. */
 internal object FileBeat {
-  private const val WINDOW_US = 30_000_000L
-  private const val PREROLL_US = 500_000L
-
   /**
    * Whether [failure] is the file's own, so measuring it again would fail again. A file that
    * can't be opened now, a stop, or a phone short of decoders is tried again later.
@@ -27,31 +24,38 @@ internal object FileBeat {
     require(File(path).isAbsolute)
     var meter: BeatMeter? = null
     var origin: () -> Double? = { null }
+    var clock: TrackClock? = null
     var decoded = 0L
+    var decodedRate = 1
     var remaining = -1L
-    FilePcm.read(path, cancelled) { extractor, format ->
-      val mime = checkNotNull(format.getString(MediaFormat.KEY_MIME))
-      val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-      val delay = format.getInteger(MediaFormat.KEY_ENCODER_DELAY, 0)
-      val duration = format.getLong(MediaFormat.KEY_DURATION, -1L)
+    FilePcm.read(path, cancelled, { clock?.fed(it) }) { extractor, format ->
+      val time = TrackClock.of(extractor, format).also { clock = it }
+      meter = null
+      decoded = 0L
       if (tail) {
+        val duration = format.getLong(MediaFormat.KEY_DURATION, -1L)
         require(duration > 0)
-        if (duration > WINDOW_US + PREROLL_US) {
-          extractor.seekTo(duration - WINDOW_US - PREROLL_US, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
-          // Never turn a failed seek into a full-file scan.
-          check(extractor.sampleTime in maxOf(0, duration - WINDOW_US - 2_000_000L)..duration)
+        val target = duration - TrackClock.WINDOW_US - TrackClock.PREROLL_US
+        if (target > 0) {
+          time.probeUs?.let {
+            extractor.seekTo(it, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            time.probed(TrackClock.timeOf(extractor))
+          }
+          extractor.seekTo(target, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+          time.tailStart(TrackClock.timeOf(extractor)) {
+            if (cancelled()) throw FilePcm.Stop()
+            if (extractor.advance()) TrackClock.timeOf(extractor) else TrackClock.END
+          }
         }
-      }
-      val startUs = maxOf(0, extractor.sampleTime)
-      val padding = format.getInteger(MediaFormat.KEY_ENCODER_PADDING, 0)
-      origin = {
-        val start = if (!tail || startUs == 0L) 0.0 else
-          tailOriginMs(mime, rate, duration / 1000.0, delay, padding, decoded, startUs / 1000.0)
-        start?.plus(beatCorrectionMs(mime, rate, delay))
+        val startUs = TrackClock.timeOf(extractor)
+        origin = { time.tailOriginMs(startUs, decoded, decodedRate) }
+      } else {
+        origin = { time.startMs }
       }
       FilePcm.Sink { pcm, encoding, sampleRate, channels ->
         val active = meter ?: BeatMeter(sampleRate, channels).also {
           meter = it
+          decodedRate = sampleRate
           remaining = sampleRate * (if (tail) 34L else 30L)
         }
         val stride = channels * encoding.bytes

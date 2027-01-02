@@ -82,12 +82,14 @@ export interface SoundStore {
   readonly libraryGains: Effect.Effect<readonly number[], LibraryStoreError>;
   /**
    * Every Library file needing loudness or beat analysis, oldest first, for the charging job.
-   * [failed] is how native keeps an end it can't measure; [normalize], whether loudness is measured.
+   * [failed] is how native keeps an end it can't measure; [normalize], whether loudness is measured;
+   * [m4aMethod], the version M4A ends are measured under.
    */
   readonly libraryToMeasure: (
     method: number,
     failed: string | undefined,
     normalize: boolean,
+    m4aMethod: number | undefined,
   ) => Effect.Effect<readonly SongToMeasure[], LibraryStoreError>;
   /**
    * Keeps what the charging job measured, in one go; the Track ids kept,
@@ -171,9 +173,9 @@ export const soundStore = ({
     saveMeasurement: (song, measurement) =>
       writeAttempt("save a song's measurement", () => saveMeasurement(db, song, measurement)),
     libraryGains: attempt("read the Library's gains", (db) => selectLibraryGains(db)),
-    libraryToMeasure: (method, failed, normalize) =>
+    libraryToMeasure: (method, failed, normalize, m4aMethod) =>
       attempt("read the Library's songs to measure", (db) =>
-        selectLibraryToMeasure(db, method, failed, normalize),
+        selectLibraryToMeasure(db, method, failed, normalize, m4aMethod),
       ),
     saveMeasurements: (measured) =>
       writeAttempt("save the songs' measurements", () => saveMeasurements(db, measured)),

@@ -23,6 +23,7 @@ class ChargingRunTest {
     val kept = mutableListOf<Long>()
     var clockMs = 0L
     var plugged = true
+    var held = false
     var unplugDuring: String? = null
     var queueTakesOver: MutableSet<String> = mutableSetOf()
     var outcomeOf: (String) -> FileLoudness.Outcome = { FileLoudness.Outcome.Measured(-10.0, 0.9) }
@@ -44,7 +45,19 @@ class ChargingRunTest {
       now = { clockMs },
       budgetMs = budgetMs,
       kept = { kept += it.song.id },
+      held = { held },
     ).run()
+  }
+
+  @Test fun aHeldRunDecodesNothingAndKeepsTheListForLater() {
+    val phone = Phone(listOf(1, 2)).apply { held = true }
+    val summary = phone.run()
+    assertEquals(ChargingRun.Ended.HELD, summary.ended)
+    assertFalse(summary.again)
+    assertEquals(listOf<String>(), phone.measured)
+    assertEquals("Charging run measured 0 songs; 2 left (waiting a day after Wave crashed while measuring)", ChargingRun.line(summary))
+    phone.held = false
+    assertEquals(2, phone.run().measured)
   }
 
   @Test fun aSingleDecodeFeedsBothMetersButKnownGainNeedsOnlyTheMissingWindows() {

@@ -128,3 +128,43 @@ test("a failure never takes the place of the same file's measurement", async () 
   keepBeatEdge(db, beatSource(db, path, true, 1)!, failed);
   assert.equal(beatSource(db, path, true, 1)?.result, failed);
 });
+
+test("only M4A ends are measured again when their method alone is raised, each once", async () => {
+  const db = await openTestDatabase();
+  const failed = '{"failed":2}';
+  const mp3 = addTrack(db, { album: "A", title: "B", addedAt: 123 });
+  const m4as = ["C", "D"].map((title) => addTrack(db, { album: "A", title, addedAt: 123 }));
+  for (const [i, id] of m4as.entries())
+    db.update(tracks)
+      .set({ path: i ? "/Music/D.M4A" : "/Music/C.m4a" })
+      .where(eq(tracks.id, id))
+      .run();
+  db.update(tracks).set({ tagTrackGain: 2 }).run();
+  const pending = (m4aMethod?: number) =>
+    selectLibraryToMeasure(db, 2, failed, true, m4aMethod).map(({ id, tasks }) => [id, tasks]);
+  const measure = (method: number, ids: readonly number[]) =>
+    saveMeasurements(
+      db,
+      selectLibraryToMeasure(db, 2, failed, true, 3)
+        .filter(({ id }) => ids.includes(id))
+        .map((song) => ({
+          song,
+          measurement: undefined,
+          edges: { method, head: "intro", tail: "outro" },
+        })),
+    );
+  measure(2, [mp3, ...m4as]);
+  // An APK from before says nothing of M4A, and repeats nothing.
+  assert.deepEqual(pending(), []);
+  assert.deepEqual(pending(3), [
+    [m4as[0], 6],
+    [m4as[1], 6],
+  ]);
+  // Playback doesn't use the old number either.
+  assert.equal(beatSource(db, "/Music/C.m4a", true, 3)?.result, null);
+  // Stopped halfway: what's done stays done.
+  measure(3, [m4as[0]!]);
+  assert.deepEqual(pending(3), [[m4as[1], 6]]);
+  measure(3, [m4as[1]!]);
+  assert.deepEqual(pending(3), []);
+});

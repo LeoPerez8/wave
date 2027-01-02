@@ -1264,6 +1264,7 @@ export const layer = Layer.effect(
           WaveNative.beatMethod(),
           WaveNative.failedBeatEdge?.(),
           normalizeVolumeOn(),
+          WaveNative.m4aBeatMethod?.(),
         ),
       ),
       hand: (songs) =>

@@ -11,7 +11,7 @@ apply plugin: 'org.jetbrains.kotlin.android'
 
 def production = tasks.register('windowSources', Sync) {
   from '../../../apps/mobile/modules/wave-native/android/src/main/java/expo/modules/wavenative/normalize'
-  include 'BeatMeter.kt', 'FileBeat.kt', 'FilePcm.kt', 'LoudnessMeter.kt'
+  include 'BeatMeter.kt', 'FileBeat.kt', 'FilePcm.kt', 'LoudnessMeter.kt', 'TrackClock.kt', 'WholeEdges.kt'
   into layout.buildDirectory.dir('windowSources')
 }
 android {
@@ -25,4 +25,7 @@ android {
   sourceSets.main.java.srcDir layout.buildDirectory.dir('windowSources')
   sourceSets.main.assets.srcDir 'fixtures'
 }
+repositories { google(); mavenCentral() }
+// The version in wave-native's build.gradle.
+dependencies { implementation 'androidx.media3:media3-exoplayer:1.11.1' }
 preBuild.dependsOn production

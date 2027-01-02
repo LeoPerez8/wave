@@ -1,11 +1,14 @@
 package expo.modules.wavenative.normalize
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
 import android.content.ComponentName
 import android.content.Context
+import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import expo.modules.wavenative.download.BackgroundThreads
@@ -26,7 +29,8 @@ import kotlin.concurrent.thread
  * Results wait in [LibraryToMeasure]'s journal until the app takes them into the Library store,
  * which stays the schema's only owner ([results], [forget]); while JS is there it hears of each
  * one ([onKept]). The job stops while both switches are off ([switched]) and goes idle once nothing is
- * left. Silent: no notification, no UI, one app log line per run ([ChargingRun.line]).
+ * left, or waits a day after Wave crashed while measuring ([CrashGuard]). Silent: no notification,
+ * no UI, one app log line per run ([ChargingRun.line]).
  */
 object LibraryMeasurements {
   /** The job's id in JobScheduler (the Wi-Fi pre-download's is 514001). */
@@ -37,9 +41,39 @@ object LibraryMeasurements {
   private const val RUN_MS = 5 * 60_000L
 
   /** The meter thread the queue's measurements and the job share, the queue's first. */
-  val meter: SongMeter by lazy {
-    SongMeter(FileLoudness::measure, Executors.newSingleThreadExecutor(BackgroundThreads("wave-meter", daemon = true, lower = ThreadPriority::lower)))
+  fun meter(context: Context): SongMeter = meter ?: synchronized(making) {
+    meter ?: SongMeter(
+      FileLoudness::measure,
+      Executors.newSingleThreadExecutor(BackgroundThreads("wave-meter", daemon = true, lower = ThreadPriority::lower)),
+      guard(context),
+    ).also { meter = it }
   }
+
+  /** From the JS thread: it waits for no lock and makes no meter. */
+  fun cancelQueue() {
+    meter?.cancelQueue()
+  }
+
+  /** Held only to make the two below, never while files are read, as [schedule] does under this object's lock. */
+  private val making = Any()
+
+  @Volatile private var meter: SongMeter? = null
+
+  @Volatile private var guard: CrashGuard? = null
+
+  /** It reads nothing until it's asked, on a thread that may. */
+  private fun guard(context: Context): CrashGuard = guard ?: synchronized(making) {
+    guard ?: make(context.applicationContext).also { guard = it }
+  }
+
+  private fun make(app: Context) =
+    CrashGuard(File(app.noBackupFilesDir, DIR), installed(app), Process.myPid(), System::currentTimeMillis) { pid, since ->
+      app.getSystemService(ActivityManager::class.java)?.getHistoricalProcessExitReasons(app.packageName, pid, 0)
+        ?.firstOrNull { it.pid == pid && it.timestamp >= since && it.reason == ApplicationExitInfo.REASON_CRASH_NATIVE }?.timestamp
+    }
+
+  /** Changes with every version of Wave installed. */
+  private fun installed(app: Context): Long = app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
 
   /** Called as the job keeps each result, while JS is there to take it in (`onLibraryMeasured`). */
   @Volatile
@@ -52,7 +86,7 @@ object LibraryMeasurements {
 
   @Synchronized
   private fun list(context: Context): LibraryToMeasure =
-    list ?: LibraryToMeasure(File(context.applicationContext.noBackupFilesDir, DIR)).also { list = it }
+    list ?: LibraryToMeasure(File(context.applicationContext.noBackupFilesDir, DIR), guard(context)).also { list = it }
 
   /** The Library files to measure, in place of the list before; the job is scheduled for them, or goes idle without any. */
   fun hand(context: Context, songs: List<LibrarySong>) {
@@ -104,6 +138,7 @@ object LibraryMeasurements {
     val job = JobInfo.Builder(JOB_ID, ComponentName(app, LibraryMeasureJob::class.java))
       .setRequiresCharging(true)
       .setPersisted(true)
+      .apply { guard(app).leftMs().let { if (it > 0) setMinimumLatency(it) } }
       .build()
     try {
       scheduler.schedule(job)
@@ -118,7 +153,7 @@ object LibraryMeasurements {
       list = list(context),
       enabled = tasks,
       measure = { song, stop ->
-        meter.forLibrary(song, stop)?.also { reading ->
+        meter(context).forLibrary(song, stop)?.also { reading ->
           val outcome = reading.loudness
           if (outcome != null && outcome != FileLoudness.Outcome.Cancelled) runCatching { Log.i(NormalizeVolume.LOG_TAG, FileLoudness.describe(outcome)) }
         }
@@ -127,6 +162,7 @@ object LibraryMeasurements {
       now = SystemClock::elapsedRealtime,
       budgetMs = RUN_MS,
       kept = { onKept?.invoke() },
+      held = { guard(context).leftMs() > 0 },
     ).run()
 }
 

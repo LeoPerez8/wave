@@ -10,7 +10,6 @@ import kotlin.math.log2
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.roundToLong
 import kotlin.math.sqrt
 
 /** A single edge in player time, never a beat grid. Silence has no trim or beat. */
@@ -23,13 +22,19 @@ internal data class BeatEdge(
   companion object {
     const val METHOD = 2
 
+    /** Raised alone when only M4A ends were placed wrong (#3455), so no other file is measured again. */
+    const val M4A_METHOD = 3
+
+    /** The version an edge of the file at [path] is kept under. `selectLibraryToMeasure` in JS asks by the same rule. */
+    fun methodFor(path: String) = if (path.endsWith(".m4a", ignoreCase = true)) M4A_METHOD else METHOD
+
     /**
      * Kept in place of an edge this build can't measure, so the file isn't tried again until it
      * changes. It has no confidence, so no build reads it as an edge. Raise the number when
      * [FileBeat] learns to read more files: each failure gets one new try, and [METHOD], which
      * would measure every good edge again, stays.
      */
-    const val FAILED = """{"failed":1}"""
+    const val FAILED = """{"failed":2}"""
   }
 }
 
@@ -40,19 +45,13 @@ internal fun beatCorrectionMs(mime: String, rate: Int, delay: Int): Double =
 
 /** After a seek the decoder can remove a packet of preroll. Count back from
  * the known, unpadded end instead of treating the seek timestamp as PCM zero.
- * An unindexed MP3 may have only a bitrate-based duration estimate. */
+ * An unindexed MP3 may have only a bitrate-based duration estimate. AAC has a
+ * better source than the duration: see [TrackClock]. */
 internal fun tailOriginMs(
   mime: String, rate: Int, durationMs: Double, delay: Int, padding: Int, frames: Long, seekMs: Double,
 ): Double? {
-  if (mime != "audio/vorbis" && mime != "audio/mp4a-latm" && !(mime == "audio/mpeg" && delay > 0))
-    return seekMs
-  // AAC-LC edit lists may end mid-packet. Without explicit padding the
-  // Android decoder emits all 1024 samples of the last access unit.
-  val end = if (mime == "audio/mp4a-latm" && delay == 1024 && padding == 0) {
-    val samples = (durationMs * rate / 1000).roundToLong()
-    ((samples + 1023) / 1024) * 1024000.0 / rate
-  } else durationMs
-  val origin = end - (frames + delay + padding) * 1000.0 / rate
+  if (mime != "audio/vorbis" && !(mime == "audio/mpeg" && delay > 0)) return seekMs
+  val origin = durationMs - (frames + delay + padding) * 1000.0 / rate
   return origin.takeIf { abs(it - seekMs) <= 150 }
 }
 

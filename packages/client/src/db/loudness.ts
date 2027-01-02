@@ -225,19 +225,23 @@ export const selectAlbumLoudness = (db: LibraryDatabase, id: number): AlbumLoudn
  * works through (`selectSongsToMeasure` reads the same for the queue's songs).
  * An end kept as [failed] is left out, as this native build would fail again. It is asked for once
  * more with the song's loudness ([normalize]: that is being measured), whose read of the whole file
- * can give an end its own window can't.
+ * can give an end its own window can't. [m4aMethod] is the version of M4A ends alone: raising it
+ * measures those again and no other file (#3455). An older APK gives none, and repeats nothing.
  */
 export const selectLibraryToMeasure = (
   db: LibraryDatabase,
   method?: number,
   failed?: string,
   normalize = false,
+  m4aMethod = method,
 ): SongToMeasure[] => {
   if (method !== undefined) {
     const settled = sql`(${measuredEdge(sql`e.result`)} OR (e.result = ${failed ?? ""}
       AND NOT (${Number(normalize)} AND ${toMeasure})))`;
+    // The same rule as native's `BeatEdge.methodFor`; SQLite's LIKE ignores case.
+    const wanted = sql`CASE WHEN ${t.path} LIKE '%.m4a' THEN ${m4aMethod} ELSE ${method} END`;
     const missing = (tail: number) => sql`NOT EXISTS (SELECT 1 FROM beat_edges AS e
-      WHERE e.track_id = ${t.id} AND e.tail = ${tail} AND e.method = ${method}
+      WHERE e.track_id = ${t.id} AND e.tail = ${tail} AND e.method = ${wanted}
       AND e.size_bytes = ${t.sizeBytes} AND e.modified_at = ${t.modifiedAt} AND ${settled})`;
     const tasks = sql<number>`(CASE WHEN ${toMeasure} THEN 1 ELSE 0 END
       + CASE WHEN ${missing(0)} THEN 2 ELSE 0 END
