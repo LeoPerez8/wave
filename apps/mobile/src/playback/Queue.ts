@@ -100,6 +100,7 @@ import {
 } from "./queueTracks";
 import { savedYtQueueTracks } from "./savedYtTracks";
 import { createEntryGains, type PlayerGain } from "./songGains";
+import { isFailedEdge } from "@wave/client/db/beatEdges";
 import { createSongMeasurements } from "@wave/client/songMeasurements";
 import { onPlaylistQueueChange } from "./playlistQueueEvents";
 import { recordSeek } from "./seekSignal";
@@ -1258,7 +1259,13 @@ export const layer = Layer.effect(
     // closed too (`libraryMeasurements`): what it measured is taken in here, and it's handed the
     // files left to measure as the Library changes.
     const library = createLibraryMeasurements({
-      toMeasure: Effect.suspend(() => store.libraryToMeasure(WaveNative.beatMethod())),
+      toMeasure: Effect.suspend(() =>
+        store.libraryToMeasure(
+          WaveNative.beatMethod(),
+          WaveNative.failedBeatEdge?.(),
+          normalizeVolumeOn(),
+        ),
+      ),
       hand: (songs) =>
         WaveNative.setLibraryToMeasure(
           songs.map((song) => song.id),
@@ -1289,6 +1296,8 @@ export const layer = Layer.effect(
                   );
                   if (result !== null) {
                     yield* store.keepBeatEdge(source, result);
+                    // The charging job may still read this end with the song's loudness.
+                    if (isFailedEdge(result)) return;
                     yield* Effect.tryPromise(() =>
                       WaveNative.beatEdgeKept(
                         source.trackId,
@@ -1306,6 +1315,8 @@ export const layer = Layer.effect(
         );
         const measured = WaveNative.addListener("onLibraryMeasured", library.measured);
         const stopChanges = onLibraryChange(library.changed);
+        // A failed end is asked for again only while loudness is measured.
+        const stopSwitch = onNormalizeVolume(() => void library.refresh());
         const stopScans = onScanFinished(() => void library.scanned());
         // It reads the whole Library's files to measure: after the first screen.
         const stopStart = afterFirstSettled("libraryMeasurements", () => {
@@ -1316,6 +1327,7 @@ export const layer = Layer.effect(
           windows.remove();
           measured.remove();
           stopChanges();
+          stopSwitch();
           stopScans();
           stopStart();
           library.stop();

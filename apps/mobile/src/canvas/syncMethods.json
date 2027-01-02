@@ -29,6 +29,7 @@
   "WaveNative.closePageWith",
   "WaveNative.connectivity",
   "WaveNative.drawnTextSizes",
+  "WaveNative.failedBeatEdge",
   "WaveNative.getDefaultMusicFolder",
   "WaveNative.hasAllFilesAccess",
   "WaveNative.hasLaunchTheme",

@@ -202,6 +202,8 @@ declare class WaveNativeModule extends NativeModule<WaveNativeEvents> {
    * in place of its list. None leaves it idle.
    */
   beatMethod(): number;
+  /** What this build keeps for a song's end it can't measure; an older APK has none. */
+  failedBeatEdge?(): string;
   beatEdgeKept(
     id: number,
     path: string,

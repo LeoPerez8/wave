@@ -3,7 +3,9 @@ package expo.modules.wavenative.normalize
 import java.io.File
 
 /** A whole-file loudness decode feeds the two meters. Files with gain tags or
- * existing loudness only open the missing windows. Never pass a URL to MediaExtractor. */
+ * existing loudness only open the missing windows. Never pass a URL to MediaExtractor.
+ * A window the file can't give is [BeatEdge.FAILED]; one that couldn't be tried now is null. A
+ * failed whole-file decode leaves its edges null: their own windows may still be readable. */
 internal object ChargingFile {
   fun measure(
     song: LibrarySong,
@@ -27,16 +29,23 @@ internal object ChargingFile {
       ChargingReading(outcome, edges?.head()?.json(), edges?.tail()?.json())
     } else {
       fun edge(tail: Boolean) = try {
-        window(song.path, tail, stop)?.json()
-      } catch (_: Exception) {
-        null
+        window(song.path, tail, stop)?.json() ?: BeatEdge.FAILED
+      } catch (e: FilePcm.Stop) {
+        throw e
+      } catch (e: Exception) {
+        if (FileBeat.lasting(e, file)) BeatEdge.FAILED else null
       }
-      val intro = if (head) edge(false) else null
-      if (stop()) return cancelled
-      val outro = if (tail) edge(true) else null
-      if (stop()) return cancelled
-      if (intro == null && outro == null) return missing
-      ChargingReading(null, intro, outro)
+      try {
+        val intro = if (head) edge(false) else null
+        if (stop()) return cancelled
+        val outro = if (tail) edge(true) else null
+        if (stop()) return cancelled
+        if (intro == null && outro == null) return missing
+        ChargingReading(null, intro, outro)
+      } catch (_: FilePcm.Stop) {
+        // The switch that stopped it may be back on by now: [stop] alone can't be asked.
+        return cancelled
+      }
     }
     return if (matches()) reading else missing
   }

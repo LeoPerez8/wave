@@ -20,7 +20,17 @@ internal data class BeatEdge(
   val periodMs: Double?,
   val confidence: Double,
 ) {
-  companion object { const val METHOD = 2 }
+  companion object {
+    const val METHOD = 2
+
+    /**
+     * Kept in place of an edge this build can't measure, so the file isn't tried again until it
+     * changes. It has no confidence, so no build reads it as an edge. Raise the number when
+     * [FileBeat] learns to read more files: each failure gets one new try, and [METHOD], which
+     * would measure every good edge again, stays.
+     */
+    const val FAILED = """{"failed":1}"""
+  }
 }
 
 // #2439: for gapless MP3 with LAME's 576-sample delay Android already discards

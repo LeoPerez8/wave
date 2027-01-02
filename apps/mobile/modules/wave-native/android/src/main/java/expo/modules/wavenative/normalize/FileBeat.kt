@@ -1,13 +1,27 @@
 package expo.modules.wavenative.normalize
 
+import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import java.io.File
+import java.io.FileNotFoundException
 
 /** Just-in-time analysis never reads a stream, nor decodes through the middle of a long song. */
 internal object FileBeat {
   private const val WINDOW_US = 30_000_000L
   private const val PREROLL_US = 500_000L
+
+  /**
+   * Whether [failure] is the file's own, so measuring it again would fail again. A file that
+   * can't be opened now, a stop, or a phone short of decoders is tried again later.
+   */
+  fun lasting(failure: Exception, file: File): Boolean = when (failure) {
+    is FilePcm.Stop, is FilePcm.NoDecoder, is FileNotFoundException -> false
+    is MediaCodec.CodecException -> !failure.isTransient && !failure.isRecoverable &&
+      failure.errorCode != MediaCodec.CodecException.ERROR_INSUFFICIENT_RESOURCE &&
+      failure.errorCode != MediaCodec.CodecException.ERROR_RECLAIMED
+    else -> true
+  } && file.canRead()
 
   fun measure(path: String, tail: Boolean, cancelled: () -> Boolean): BeatEdge? {
     require(File(path).isAbsolute)
