@@ -80,8 +80,9 @@ const ranked = ({ step, songs = [], library = [], profile = RAP }: Heard) =>
     {
       pages: [{ id: "song:seed", artists: ["Seed"], songs }],
       library,
-      // An artist whose name starts with "pop" is known to make pop; any other is unknown.
-      profileOf: (artist) => (artist.startsWith("pop") ? new Map([["pop", 1]]) : null),
+      // An artist whose name starts with "pop" is known to make pop; "rap" makes rap, others are unknown.
+      profileOf: (artist) =>
+        artist.startsWith("pop") ? new Map([["pop", 1]]) : artist.startsWith("rap") ? RAP : null,
     },
     { faithfulness: step, libraryFallback: true },
   );
@@ -166,6 +167,24 @@ describe("Files of another genre than the seed's", () => {
       assert.equal(kept({ step, songs, library: files(5, "pop"), profile: null }), 28);
     }
   });
+
+  for (const step of [2, 3] as const) {
+    test(`read past incompatible streams before filling a low New music batch at step ${step}`, () => {
+      const session = started({ ytShare: 0.2 });
+      const first = radio([...numbered("pop", 12), ...numbered("v", 3)]);
+      const pools = djVarietyCandidates(
+        magicVarietySession(session, { faithfulness: step, popularity: 3 }),
+        null,
+        { seed: ranked({ step, songs: first }), liked: [] },
+      );
+      assert.equal(magicRadioReadPlan(session, pools.seed, pools.liked, false).seedLow, true);
+      const more = [...first, ...radio(numbered("rap", 10))];
+      const { songs } = batch({ step, session, songs: more });
+      assert.equal(songs.length, 9);
+      assert.ok(songs.every((song) => song.genreFit !== "differs"));
+      assert.equal(batch({ step, session, songs: first }).songs.length, 9);
+    });
+  }
 
   test("leave a radio short of songs that fit to read on", () => {
     const heard = { step: 1, songs: radio(numbered("v", 6)), library: files(20, "pop") } as const;
