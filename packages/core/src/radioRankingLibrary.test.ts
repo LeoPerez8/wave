@@ -443,7 +443,7 @@ test("a faithful batch reads and picks as before files of another genre were mar
   assert.ok(filled > 20, `only ${filled} batches filled from the fallback`);
 });
 
-test("leaving files of another genre for last never shortens a batch", () => {
+test("leaving songs of another genre for last never shortens a batch", () => {
   const random = randomSource(26031);
   let last = 0;
   for (let run = 0; run < 400; run += 1) {
@@ -452,11 +452,16 @@ test("leaving files of another genre for last never shortens a batch", () => {
     const before = pick(todayRanking(seed, sources, options)).trackIds;
     const { trackIds } = pick(now);
     assert.ok(trackIds.length >= before.length, `run ${run}`);
-    // Only the end of a batch holds them.
-    const left = trackIds.map((id) => now.find((song) => song.trackId === id)!.outOfGenre === true);
+    // Include streams the song queue reserves after ranking from the artist's genre.
+    const left = trackIds.map((id) => {
+      const song = now.find((candidate) => candidate.trackId === id)!;
+      return (
+        song.outOfGenre === true || (options.faithfulness! <= 3 && song.genreFit === "differs")
+      );
+    });
     const first = left.indexOf(true);
     assert.ok(first === -1 || left.slice(first).every(Boolean), `run ${run}`);
     if (first !== -1) last += 1;
   }
-  assert.ok(last > 20, `only ${last} batches took a file of another genre`);
+  assert.ok(last > 20, `only ${last} batches took a song of another genre`);
 });
