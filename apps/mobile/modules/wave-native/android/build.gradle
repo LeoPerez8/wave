@@ -34,6 +34,17 @@ configurations {
   }
 }
 
+// IconPainter calls classes react-native-svg keeps to its package (#3487), which a release may change.
+// Any other version stops the build here, before an APK exists.
+def svgPainted = '15.15.5'
+def svgInstalled = new groovy.json.JsonSlurper()
+  .parse(project(':react-native-svg').file('../package.json')).version
+if (svgInstalled != svgPainted) {
+  throw new GradleException("react-native-svg is $svgInstalled, but IconPainter.kt was checked with " +
+    "$svgPainted and uses its private PathParser and ViewBox. Set svgPainted to the new version in " +
+    "wave-native/android/build.gradle and merge only if IconPainterTest passes: it compares the pixels.")
+}
+
 dependencies {
   // The Kotlin shared with Wave desktop (#1144): the YT Music client, downloads and
   // tags, with jaudiotagger, innertubex (GPL-3.0, from JitPack), ktor and kotlinx.serialization.

@@ -54,9 +54,19 @@ What a row mounts in the desktop test, where react-native-svg's parts are counte
 | A cache in front of react-native-svg           |    3 and more | Saves the painting and keeps the views and their JS                                                         |
 | One patch for every Tabler icon                |             1 | Changes every screen at once, and the lockfile with it                                                      |
 
-The bitmap is painted by react-native-svg's own parser and view box, from a class in its package, so
-an upgrade of react-native-svg can break the build there: `IconPainterTest` then says whether the
-pixels still agree. The cache holds 2 MB at most; a 14 dp mark at 2.75Ã— takes 6 KB.
+The bitmap is painted by react-native-svg's own parser and view box, from a class in its package. Any
+other version of it stops Gradle before an APK exists, with the steps to take (`wave-native`'s
+`build.gradle`); a changed signature then fails Kotlin's compilation, and changed drawing fails
+`IconPainterTest` in the gate.
+
+The cache, whose keys are the paths, stroke, colour, size in pixels and density:
+
+- holds 2 MB at most, and a 14 dp mark at 2.75× takes 6 KB. It ignores memory warnings: emptying it would
+  free little, since a view on screen holds its bitmap anyway, and cost a repaint;
+- takes a new colour or density as a new key, and the old one leaves as the least used. The font scale
+  isn't in the key, because icons don't follow it;
+- is read from `onDraw`, on the main thread alone, so no look is painted twice at once. A look is painted
+  once, and again only if 2 MB of others pushed it out.
 
 A binary without the view keeps Tabler's icons, so an update over the air changes nothing there.
 

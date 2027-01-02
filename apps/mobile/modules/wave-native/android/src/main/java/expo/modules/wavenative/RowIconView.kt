@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.util.LruCache
 import android.view.View
 import androidx.annotation.Keep
+import androidx.annotation.UiThread
 import com.horcrux.svg.IconPainter
 
 /**
@@ -58,6 +59,11 @@ class RowIconView(context: Context) : View(context) {
       override fun sizeOf(key: Look, value: Bitmap) = value.allocationByteCount
     }
 
+    /** Bitmaps painted so far. */
+    val paints get() = kept.putCount()
+
+    // From `onDraw` alone: one thread, so a look is never painted twice at once.
+    @UiThread
     fun painted(look: Look): Bitmap = kept[look] ?: with(look) {
       IconPainter.paint(paths, stroke, ink, width, height, density)
     }.also { kept.put(look, it) }

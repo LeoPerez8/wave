@@ -48,6 +48,18 @@ class RowIconViewTest {
     assertNotSame(RowIconView.painted(look), RowIconView.painted(look.copy(width = 25)))
   }
 
+  @Test fun aHundredRowsPaintTheirIconOnce() {
+    val before = RowIconView.paints
+    val icons = List(100) { icon(Color.MAGENTA) }
+    repeat(2) { icons.forEach { it.invalidate(); it.centre() } }
+    assertEquals(before + 1, RowIconView.paints)
+  }
+
+  @Test fun anotherDensityPaintsItsOwnBitmap() {
+    val look = RowIconView.Look(square, 0f, Color.RED, 24, 24, 1f)
+    assertNotSame(RowIconView.painted(look), RowIconView.painted(look.copy(density = 2f)))
+  }
+
   @Test fun anIconWithNothingToDrawIsEmptyAndSaysNothing() {
     val icon = icon(Color.RED).apply { paths = emptyList() }
     assertEquals(0, icon.centre())
