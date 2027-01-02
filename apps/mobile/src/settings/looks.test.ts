@@ -704,13 +704,47 @@ test("declining the community icon keeps this phone's icon and applies the colou
   assert.equal(readThemeChoice(Storage.getItemSync("settings.theme")).customSecondary, "#004bc0");
 });
 
-test("a matching community icon skips the prompt and a personal Look restores its saved icon", async () => {
+test("matching colours skip the icon prompt for community and personal Looks", async () => {
   const row = await contrastingLook();
   const { looks, device } = await loadLooks({ "settings.launcherIcon": "ink858585_ink4488ee" });
   await looks.applyLookFromMenu(row, "Ana", unexpected);
+  await looks.applyLookFromMenu({ ...row, id: "mine" }, null, unexpected);
   assert.equal(device.alias, "LauncherIcon_ink858585_ink4488ee");
-  await looks.applyLookFromMenu({ ...row, id: "mine" }, null, async () => "action");
-  assert.equal(device.alias, "LauncherIcon_vivid89_teal");
+});
+
+test("Yes on a personal Look replaces a previous Look's icon on the launcher and splash", async () => {
+  const row = { ...(await contrastingLook()), id: "mine" };
+  for (const previous of ["vivid89_teal", "vivid39_vivid119"]) {
+    const { looks, device, Storage } = await loadLooks({
+      "settings.launcherIcon": previous,
+      looks: JSON.stringify([row]),
+    });
+    looks.previewLook(row);
+    await looks.applyLook(async () => "action");
+    assert.equal(device.alias, "LauncherIcon_ink858585_ink4488ee");
+    assert.equal(checkedLookId(looks), row.id);
+    const again = await loadLooks({
+      "settings.theme": Storage.getItemSync("settings.theme")!,
+      "settings.launcherIcon": Storage.getItemSync("settings.launcherIcon")!,
+    });
+    assert.equal(again.device.alias, device.alias);
+    assert.equal(again.device.launch.dark.primary, "#858585");
+    assert.equal(again.device.launch.dark.secondary, "#4488ee");
+  }
+});
+
+test("No keeps the icon, and Undo Changes offers the personal Look's colours again", async () => {
+  const row = { ...(await contrastingLook()), id: "mine" };
+  const { looks, device } = await loadLooks({
+    "settings.launcherIcon": "teal_ember",
+    looks: JSON.stringify([row]),
+  });
+  await looks.applyLookFromMenu(row, null, async () => "alternative");
+  assert.equal(device.alias, "LauncherIcon_teal_ember");
+  assert.equal(checkedLookId(looks), null);
+  assert.equal(await looks.undoLookChanges(row.id, async () => "action"), true);
+  assert.equal(device.alias, "LauncherIcon_ink858585_ink4488ee");
+  assert.equal(checkedLookId(looks), row.id);
 });
 
 test("an applied community Look carries the check while the Appearance matches it, and Save offers only a new Look", async () => {

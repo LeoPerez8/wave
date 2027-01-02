@@ -570,7 +570,7 @@ export const undoLookChanges = async (id: string, confirm: Confirm): Promise<boo
   cancelLookPreview();
   const look = rows.get().find((each) => each.id === id);
   if (look === undefined) return false;
-  const snapshot = readLookSnapshot(look.snapshot);
+  const snapshot = readLookSnapshot(lookForApply(look).snapshot);
   const answer = await askIcon(snapshot, confirm);
   if (answer === null) return false;
   keepSnapshot(snapshot, answer);
