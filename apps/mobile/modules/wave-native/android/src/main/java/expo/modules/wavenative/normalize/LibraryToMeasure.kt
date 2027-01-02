@@ -54,7 +54,7 @@ data class LibraryResult(val seq: Long, val song: LibrarySong, val kind: Kind, v
  * app handed over before taking results in doesn't redo them. Thread-safe: JS and the job's
  * thread share it.
  */
-class LibraryToMeasure(private val dir: File) {
+class LibraryToMeasure(private val dir: File, private val guard: CrashGuard? = null) {
   private var loaded = false
   private var songs: List<LibrarySong> = emptyList()
   private val results = ArrayList<LibraryResult>()
@@ -84,7 +84,12 @@ class LibraryToMeasure(private val dir: File) {
     writeList()
   }
 
-  /** The first file of the list without a result: the one to measure next. Null: nothing left. */
+  private fun crashes(song: LibrarySong) = guard?.crashes(song.path, song.sizeBytes, song.modifiedAt) ?: 0
+
+  /**
+   * The first file of the list without a result: the one to measure next. Null: nothing left. One Wave
+   * crashed on once comes after all the others, and one it crashed on twice not at all ([CrashGuard]).
+   */
   @Synchronized
   fun next(enabled: Int = LibrarySong.ALL): LibrarySong? {
     load()
@@ -95,17 +100,18 @@ class LibraryToMeasure(private val dir: File) {
     while (cursor < songs.size) {
       val song = songs[cursor]
       val tasks = pending(song, enabled)
-      if (tasks != 0) return song.copy(tasks = tasks)
+      if (tasks != 0 && crashes(song) == 0) return song.copy(tasks = tasks)
       cursor++
     }
-    return null
+    if (guard?.any() != true) return null
+    return songs.firstOrNull { pending(it, enabled) != 0 && crashes(it) == 1 }?.let { it.copy(tasks = pending(it, enabled)) }
   }
 
-  /** How many files of the list have no result. */
+  /** How many files of the list have no result and are still to be tried. */
   @Synchronized
   fun left(enabled: Int = LibrarySong.ALL): Int {
     load()
-    return songs.count { pending(it, enabled) != 0 }
+    return songs.count { pending(it, enabled) != 0 && crashes(it) < 2 }
   }
 
   /** The player saved an edge after the list was handed over. Journal just the

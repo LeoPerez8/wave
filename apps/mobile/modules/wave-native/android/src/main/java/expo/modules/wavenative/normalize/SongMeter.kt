@@ -15,7 +15,11 @@ import java.util.concurrent.atomic.AtomicReference
 class SongMeter(
   private val measure: (path: String, isCancelled: () -> Boolean) -> FileLoudness.Outcome,
   private val thread: ExecutorService,
+  private val guard: CrashGuard? = null,
 ) {
+  private fun <T> guarded(path: String, read: () -> T): T =
+    if (guard == null) read() else guard.around(path, read)
+
   // Queue measurements asked for and not answered yet.
   private val queueWaiting = AtomicInteger()
 
@@ -34,7 +38,9 @@ class SongMeter(
     libraryYield.get()?.set(true)
     thread.execute {
       val outcome = try {
-        measure(path) { cancelled.get() }
+        // Answered as a file that can't be read now: nothing is kept, and it plays as one not measured yet.
+        if (guard?.leavesOut(path) == true) FileLoudness.Outcome.Unreadable
+        else guarded(path) { measure(path) { cancelled.get() } }
       } catch (_: Throwable) {
         FileLoudness.Outcome.Unreadable
       } finally {
@@ -58,14 +64,14 @@ class SongMeter(
   fun forLibrary(path: String, stop: () -> Boolean): FileLoudness.Outcome? =
     onMeter(stop) { cancelled ->
       try {
-        measure(path, cancelled)
+        guarded(path) { measure(path, cancelled) }
       } catch (_: Throwable) {
         FileLoudness.Outcome.Unreadable
       }
     }
 
   internal fun forLibrary(song: LibrarySong, stop: () -> Boolean): ChargingReading? =
-    onMeter(stop) { cancelled -> ChargingFile.measure(song, cancelled) }
+    onMeter(stop) { cancelled -> guarded(song.path) { ChargingFile.measure(song, cancelled) } }
 
   private fun <T> onMeter(stop: () -> Boolean, read: (() -> Boolean) -> T): T? =
     thread.submit<T?> {

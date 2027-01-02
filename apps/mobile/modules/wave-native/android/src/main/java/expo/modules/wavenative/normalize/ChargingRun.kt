@@ -6,7 +6,8 @@ package expo.modules.wavenative.normalize
  * meter, and the file is measured again), keeping each result as it's done ([kept] hears of it).
  * It ends when every file is done, when [stopped] says so (unplugged, Normalize Volume off,
  * Android stopping the job), or once its share of time ([budgetMs]) is up, so a run fits
- * Android's limits for a background job and the next one goes on from there.
+ * Android's limits for a background job and the next one goes on from there. It doesn't begin
+ * while it's [held] after a crash ([CrashGuard]).
  */
 class ChargingRun(
   private val list: LibraryToMeasure,
@@ -16,8 +17,9 @@ class ChargingRun(
   private val budgetMs: Long,
   private val enabled: Int = LibrarySong.LOUDNESS,
   private val kept: (LibraryResult) -> Unit = {},
+  private val held: () -> Boolean = { false },
 ) {
-  enum class Ended { DONE, OUT_OF_TIME, STOPPED }
+  enum class Ended { DONE, OUT_OF_TIME, STOPPED, HELD }
 
   /** What a run did: files measured, unmeasurable and not opened, and those [left] after it. */
   data class Summary(val measured: Int, val unmeasurable: Int, val unreadable: Int, val left: Int, val ended: Ended,
@@ -37,6 +39,7 @@ class ChargingRun(
     var failed = 0
     fun ended(how: Ended) = Summary(measured, unmeasurable, unreadable, list.left(enabled), how,
       edges, if (enabled and LibrarySong.EDGES == 0) 0 else skipped, failed)
+    if (held()) return ended(Ended.HELD)
     while (true) {
       if (stopped()) return ended(Ended.STOPPED)
       val song = list.next(enabled) ?: return ended(Ended.DONE)
@@ -83,6 +86,7 @@ class ChargingRun(
         Ended.DONE -> "nothing left to measure"
         Ended.OUT_OF_TIME -> "time's up, going on in the next run"
         Ended.STOPPED -> stopped ?: "stopped"
+        Ended.HELD -> "waiting a day after Wave crashed while measuring"
       }
       return "Charging run ${counts.joinToString(", ")}; ${summary.left} left ($why)"
     }

@@ -1,5 +1,6 @@
 package expo.modules.wavenative.normalize
 
+import java.io.File
 import java.util.Collections
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CountDownLatch
@@ -7,9 +8,12 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class SongMeterTest {
   private val thread = Executors.newSingleThreadExecutor()
@@ -34,6 +38,29 @@ class SongMeterTest {
     },
     thread = thread,
   )
+
+  @get:Rule
+  val folder = TemporaryFolder()
+
+  @Test
+  fun aDecodeIsMarkedAndASongThatCrashedWaveIsntMeasuredForTheQueue() {
+    val mark = File(folder.root, CrashGuard.MARK_FILE)
+    val marked = mutableListOf<Boolean>()
+    fun meter(pid: Int) = SongMeter({ _, _ -> marked += mark.exists(); loud }, thread, CrashGuard(folder.root, 1, pid, { 0 }) { _, _ -> 0 })
+    val song = folder.newFile().path
+    fun SongMeter.queue(path: String) = ArrayBlockingQueue<FileLoudness.Outcome>(1).also { forQueue(path, it::put) }.poll(5, TimeUnit.SECONDS)
+    assertEquals(loud, meter(1).queue(song))
+    assertEquals(loud, meter(1).forLibrary(song) { false })
+    assertEquals(listOf(true, true), marked)
+    assertFalse(mark.exists())
+    // The process ends in a native crash while it measures the song.
+    CrashGuard(folder.root, 1, 1, { 0 }) { _, _ -> 0 }.around(song) { mark.copyTo(File(folder.root, "left")) }
+    File(folder.root, "left").renameTo(mark)
+    val after = meter(2)
+    assertEquals(FileLoudness.Outcome.Unreadable, after.queue(song))
+    assertEquals(loud, after.queue(folder.newFile().path))
+    assertEquals(3, marked.size)
+  }
 
   @After
   fun stop() {

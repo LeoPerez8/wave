@@ -290,7 +290,7 @@ class WaveNativeModule : Module() {
      */
     AsyncFunction("measureAudioLoudness") { path: String, promise: Promise ->
       // The meter thread is the charging job's too: the queue's measurement goes first.
-      LibraryMeasurements.meter.forQueue(path) { outcome ->
+      LibraryMeasurements.meter(context).forQueue(path) { outcome ->
         FileLoudness.report(outcome)
         promise.resolve(
           when (outcome) {
@@ -304,7 +304,7 @@ class WaveNativeModule : Module() {
     }
 
     /** Stops the measurement running, which answers `cancelled` (Normalize Volume turned off). */
-    Function("cancelAudioMeasurement") { LibraryMeasurements.meter.cancelQueue() }
+    Function("cancelAudioMeasurement") { LibraryMeasurements.cancelQueue() }
 
     /**
      * Normalize Volume: the Library files the charging job measures (the Library store's
