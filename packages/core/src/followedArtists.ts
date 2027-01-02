@@ -1,6 +1,7 @@
 import { showInStates, type BrazilState } from "./brazilStates.ts";
 import { compareNames } from "./compareNames.ts";
 import { compareStrings } from "./library.ts";
+import { hash } from "./madeForYouDays.ts";
 import { releaseTitle } from "./ytArtist.ts";
 import { en, type Catalogue } from "./catalogueEn.ts";
 import { deezerFollowArtists } from "./followArtistSearch.ts";
@@ -570,6 +571,28 @@ export const unmatchFollowRelease = (
 export type FollowCheckContext = "home" | "background";
 export const checkDue = (last: number | null, now: number, context: FollowCheckContext): boolean =>
   last === null || now - last >= (context === "home" ? 12 : 24) * 3_600_000;
+/**
+ * Whether a visit to Home asks the shared show calendar, last answered in full at [answeredAt]: a
+ * day later, as the daily check does. A clock set back doesn't hold it off until it catches up.
+ */
+export const showCalendarDue = (answeredAt: number | null, now: number): boolean =>
+  answeredAt === null || now < answeredAt || checkDue(answeredAt, now, "background");
+/** What a calendar answer was for, kept as a hash so the phone stores no email or artist with it. */
+export const showCalendarKey = (input: {
+  readonly account: string | null;
+  readonly country: string;
+  readonly follows: readonly FollowedArtist[];
+}): string =>
+  hash(
+    JSON.stringify([
+      input.account,
+      input.country,
+      input.follows
+        .filter((follow) => follow.level === "shows")
+        .map((follow) => `${follow.key} ${follow.followedAt}`)
+        .sort(),
+    ]),
+  ).toString(16);
 // Checks often stop at the first artist. Index longer lists only as the check progresses.
 const firstCheck = <T extends { readonly key: string }>(rows: readonly T[]) => {
   let next = 0;

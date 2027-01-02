@@ -1,6 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dueShowChecks, followCheckDue, showChecksLeftToday } from "./index.ts";
+import {
+  dueShowChecks,
+  followCheckDue,
+  showCalendarDue,
+  showCalendarKey,
+  showChecksLeftToday,
+} from "./index.ts";
 
 const HOUR = 3_600_000;
 const now = Date.parse("2026-11-01T12:00:00Z");
@@ -101,4 +107,27 @@ test("a show check asks 200 artists a UTC day at most, the service's limit", () 
   assert.equal(showChecksLeftToday({ day, count: 250 }, now), 0);
   // Yesterday's count is spent: a new UTC day starts at 200.
   assert.equal(showChecksLeftToday({ day: day - 1, count: 200 }, now), 200);
+});
+
+test("the show calendar is due a day after its last answer, or when the clock was set back", () => {
+  assert.equal(showCalendarDue(null, now), true);
+  assert.equal(showCalendarDue(now, now), false);
+  assert.equal(showCalendarDue(now - 24 * HOUR + 1, now), false);
+  assert.equal(showCalendarDue(now - 24 * HOUR, now), true);
+  assert.equal(showCalendarDue(now + 1, now), true);
+});
+
+test("a calendar answer is for its account, country and shows-level follows, in any order", () => {
+  const abba = follow("abba", "shows");
+  const cher = follow("cher", "shows");
+  const one = { account: "one", country: "BR", follows: [abba, cher] };
+  const key = showCalendarKey(one);
+  assert.equal(showCalendarKey({ ...one, follows: [cher, follow("elis"), abba] }), key);
+  for (const other of [
+    { ...one, account: "two" },
+    { ...one, country: "PT" },
+    { ...one, follows: [abba] },
+    { ...one, follows: [abba, { ...cher, followedAt: 1 }] },
+  ])
+    assert.notEqual(showCalendarKey(other), key);
 });

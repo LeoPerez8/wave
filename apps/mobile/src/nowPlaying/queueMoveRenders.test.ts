@@ -41,6 +41,10 @@ interface Scope {
   } | null;
   rows: string[];
   listRenders?: number;
+  /** How many times the list drew one of its cells. */
+  cells?: number;
+  /** The ground colours its bars drew, in order. */
+  grounds?: unknown[];
   /** Each song row's last props, by row key. */
   props?: Record<string, Record<string, unknown>>;
   /** The options the last song menu opened with. */
@@ -183,7 +187,10 @@ const [
       // Like Legend List, a drawn row renders again only when its item or extraData changes.
       const scope = ${shared};
       const Cell = memo(
-        ({ item, renderItem }) => renderItem({ item }),
+        ({ item, renderItem }) => {
+          scope.cells = (scope.cells ?? 0) + 1;
+          return renderItem({ item });
+        },
         (before, after) => before.item === after.item && before.extraData === after.extraData,
       );
       export const AnimatedLegendList = (props) => {
@@ -329,7 +336,9 @@ const [
   "@/components/FloatingPill": stubModule(
     `${nothing("FloatingPillLook")} export const FLOATING_PILL_ROOM = 64;`,
   ),
-  "./Background": stubModule(nothing("Background")),
+  "./Background": stubModule(
+    `export const Background = ({ colors }) => { (${shared}.grounds ??= []).push(colors); return null; };`,
+  ),
   "./ShuffleMenu": stubModule("export const useShuffleControl = () => ({});"),
   "@/catalog/Artwork": stubModule('export const Artwork = "artwork";'),
   "@/catalog/MemberCircle": stubModule(nothing("MemberCircle")),
@@ -2203,5 +2212,43 @@ test("a cell that goes to another song on a scroll keeps the row it has", async 
   } finally {
     scope().recycles = false;
     await act(() => renderer.unmount());
+  }
+});
+
+test("the ground's new colours render the Queue's bars, not its list; a turn of the pages no row (#3451)", async () => {
+  show(queueAt(3));
+  const first = { name: "first" } as never;
+  const second = { name: "second" } as never;
+  const pane = (ground: never, visible: boolean, active = true) =>
+    createElement(UpNextList, { bottomInset: 0, ground, paneTop: 0, active, visible });
+  let renderer: ReactTestRenderer | undefined;
+  await act(() => {
+    renderer = create(pane(first, true));
+  });
+  try {
+    await drawAll();
+    const rendersFor = async (to: ReturnType<typeof pane>) => {
+      Object.assign(scope(), { listRenders: 0, cells: 0, grounds: [] });
+      await act(() => renderer?.update(to));
+      const { listRenders: list, cells, grounds } = scope();
+      assert.ok(grounds!.length > 0);
+      return { list, cells, colours: [...new Set(grounds)] };
+    };
+    assert.deepEqual(
+      {
+        newColours: await rendersFor(pane(second, true)),
+        // Away to the player and back, the ground changing with each.
+        toPlayer: await rendersFor(pane(first, false)),
+        toQueue: await rendersFor(pane(second, true)),
+      },
+      {
+        newColours: { list: 0, cells: 0, colours: [second] },
+        toPlayer: { list: 2, cells: 0, colours: [first] },
+        toQueue: { list: 2, cells: 0, colours: [second] },
+      },
+    );
+  } finally {
+    await act(() => renderer?.unmount());
+    Object.assign(scope(), { rows: [], cells: 0, grounds: [] });
   }
 });
