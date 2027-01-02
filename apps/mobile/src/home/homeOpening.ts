@@ -1,6 +1,7 @@
 import type { HomePlays, HomeSections } from "@wave/client/db/playHistory";
 import { type HomeItem, type HomeSectionId } from "@wave/core";
 import { CELL, grid, twoLineRowHeight } from "../catalog/grid.ts";
+import { ticketPileHeight } from "./showTicket.ts";
 
 /** Unanswered slices stay undefined; an answered empty slice is content too. */
 export type HomeContent = Partial<HomeSections>;
@@ -191,7 +192,8 @@ const DJ_CARD = CELL * 21;
 /**
  * Sections that often draw nothing (no followed artists, no shows, signed
  * out): their estimate is no height, so the sections after them still mount
- * in Home's first frame when they don't show.
+ * in Home's first frame when they don't show. Upcoming shows counts the
+ * tickets it is known to open with.
  */
 const MAY_DRAW_NOTHING: ReadonlySet<HomeSectionId> = new Set([
   "new-releases",
@@ -206,7 +208,8 @@ const MAY_DRAW_NOTHING: ReadonlySet<HomeSectionId> = new Set([
  * the first frame never leaves the bottom of the screen empty. [width] is the
  * window's. Discover counts only the Magic Queue's grid under its label line;
  * DJ its card under the section gap, and nothing with YouTube Music off
- * ([ytMusic]), when it draws nothing. The lines between sections count nothing.
+ * ([ytMusic]), when it draws nothing. Upcoming shows counts the [tickets] kept
+ * from before, which its first frame draws (#3443). The lines between sections count nothing.
  */
 export const homeItemEstimate = (
   item: HomeItem,
@@ -214,11 +217,14 @@ export const homeItemEstimate = (
   width: number,
   ytMusic: boolean,
   personal = 0,
+  tickets = 0,
 ): number => {
   if (typeof item === "string") return 0;
   const { section } = item;
-  if (MAY_DRAW_NOTHING.has(section)) return 0;
   const available = width - grid.margin * 2;
+  if (section === "upcoming-shows" && tickets > 0)
+    return SECTION_HEADING + ticketPileHeight(tickets, available, fontScale);
+  if (MAY_DRAW_NOTHING.has(section)) return 0;
   if (section === "dj") return ytMusic ? SECTION_GAP + DJ_CARD : 0;
   if (section === "magic-queue")
     return ytMusic ? DISCOVER_TOP + homeSongGrid(available, fontScale).height : 0;

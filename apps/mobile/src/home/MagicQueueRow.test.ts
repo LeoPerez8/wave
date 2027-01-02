@@ -99,6 +99,7 @@ interface Harness {
   crossfadesMounted: number;
   orbit: readonly MagicQueueSeed<PlayableSongRow>[];
   artistRenders: number;
+  mostPlayedRenders: number;
   /** What each row offers Home's pull. */
   offered: Map<string, { run: () => void } | undefined>;
   redrawPlaylists?: () => void;
@@ -128,6 +129,7 @@ const harness: Harness = {
   crossfadesMounted: 0,
   orbit: [],
   artistRenders: 0,
+  mostPlayedRenders: 0,
   offered: new Map(),
   lastScrollHandler: null,
 };
@@ -392,7 +394,7 @@ const homeStubs = {
   `),
   "./OtherOrbits": stubModule("export const OtherOrbitsSection = ({ownGrid}) => ownGrid ?? null;"),
   "./mostPlayedOfAllTime": stubModule(
-    `export const useMostPlayedOfAllTime = () => ${shared}.ranking;`,
+    `export const useMostPlayedOfAllTime = () => { ${shared}.mostPlayedRenders++; return ${shared}.ranking; };`,
   ),
   "./HomeSections": stubModule(
     `import { createElement } from ${reactModule}; export const AlbumShelf = "album-shelf", ArtistShelf = "artist-shelf", MixedSongRows="mixed-songs",MostPlayedRows="ranked-songs";
@@ -991,6 +993,54 @@ test("Most played shows Favorites before history arrives and retains the migrate
     delete harness.firstSources;
     delete harness.ranking;
     delete harness.route;
+  }
+});
+
+test("a mix update renders only Most played's mix links, and none of it under another tab", () => {
+  const previous = harness.artistMixes;
+  const rows = { mostPlayed: [], favorites: [] };
+  let tree!: ReactTestRenderer;
+  const draw = () => {
+    const props = {
+      home: rows,
+      children: createElement(HomeSection, { id: "most-played", home: rows }),
+    };
+    return createElement(HomeDiscoverRowsProvider, props);
+  };
+  /** The mixes refresh three times, each answer a new one. */
+  const refresh = () => {
+    for (let count = 1; count <= 3; count++) {
+      harness.artistMixes = {
+        kind: "mixes",
+        failed: false,
+        updating: false,
+        mixes: artistMixes(count),
+      };
+      act(() => tree.update(draw()));
+    }
+  };
+  const name = artistMixes(1)[0]!.seed.name;
+  const played = (title: string) => ({ item: { id: 1, name: title, title }, countedPlays: 9 });
+  try {
+    for (const tab of ["albums", "artists"] as const) {
+      harness.artistMixes = { kind: "hidden", failed: false };
+      harness.ranking = { songs: [], albums: [], artists: [], [tab]: [played(name)] };
+      act(() => {
+        tree = create(draw());
+      });
+      harness.mostPlayedRenders = 0;
+      refresh();
+      assert.equal(harness.mostPlayedRenders, 0, tab);
+      assert.equal(
+        tree.root.findAllByType("TextButton" as never).length,
+        tab === "artists" ? 1 : 0,
+        "the artist's link still follows the mixes",
+      );
+      act(() => tree.unmount());
+    }
+  } finally {
+    harness.artistMixes = previous;
+    delete harness.ranking;
   }
 });
 

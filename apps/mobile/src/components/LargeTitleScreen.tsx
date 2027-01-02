@@ -13,6 +13,7 @@ import {
   type TextLayoutEvent,
   View,
   type RefreshControlProps,
+  type ScrollViewProps,
   useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -53,6 +54,7 @@ type Props = {
   children?: ReactNode;
   /** Pull to refresh (a `RefreshControl`). */
   refreshControl?: ReactElement<RefreshControlProps>;
+  onScroll?: ScrollViewProps["onScroll"];
 };
 
 /**
@@ -234,6 +236,7 @@ export function LargeTitleScreen({
   titleLongPress,
   children,
   refreshControl,
+  onScroll,
 }: Props) {
   useRenderCount("LargeTitleScreen");
   // Home's 48 dp gear, centred on the 32 dp wordmark, keeps 8 dp clear of the status bar (#3221).
@@ -248,6 +251,8 @@ export function LargeTitleScreen({
       contentContainerStyle={{ paddingTop: top, paddingBottom: bottom }}
       contentInsetAdjustmentBehavior="never"
       refreshControl={refreshControl}
+      onScroll={onScroll}
+      scrollEventThrottle={onScroll && 16}
       maintainVisibleContentPosition={anchorSections ? { minIndexForVisible: 0 } : undefined}
     >
       <PageTopGradient inScroll />

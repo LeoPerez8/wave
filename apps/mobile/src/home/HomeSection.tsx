@@ -1094,11 +1094,30 @@ function LibraryPlaylists({ title, selection }: SectionProps) {
 
 const rankings = ["songs", "albums", "artists", "favorites"] as const;
 
+/**
+ * The link to [artist]'s mix, while there is one. It alone follows the mixes, so their updates
+ * leave the rest of Most played as it is (#3443).
+ */
+function ArtistMixLink({ artist }: { artist: string }) {
+  const { strings } = useLocalisation();
+  const mixes = useContext(ArtistMixesContext);
+  const mix =
+    mixes?.kind === "mixes"
+      ? mixes.mixes.find((m) => artistPhotoName(m.seed.name) === artistPhotoName(artist))
+      : undefined;
+  return mix ? (
+    <TextButton
+      label={strings.home.recentlyPlayed.mixes.mix!}
+      accessibilityLabel={strings.discover.mixTitle(mix.seed.name)}
+      onPress={() => openDiscoverMix(mix.id)}
+    />
+  ) : null;
+}
+
 function MostPlayed({ title, selection, home, compact }: SectionProps) {
   const { strings } = useLocalisation();
   const ranking = useMostPlayedOfAllTime();
   const { firstSources } = useHomeArrangement();
-  const mixes = useContext(ArtistMixesContext);
   const { fontScale } = useWindowDimensions();
   const [choice, choose] = useState<(typeof rankings)[number]>();
   const initial =
@@ -1211,22 +1230,9 @@ function MostPlayed({ title, selection, home, compact }: SectionProps) {
                   strings.stats.plays(artist.countedPlays)
                 }
                 selection={selection}
-                below={(artist) => {
-                  const mix =
-                    mixes?.kind === "mixes"
-                      ? mixes.mixes.find(
-                          (m) => artistPhotoName(m.seed.name) === artistPhotoName(artist.name),
-                        )
-                      : undefined;
-                  if (!mix || selection.selecting) return null;
-                  return (
-                    <TextButton
-                      label={strings.home.recentlyPlayed.mixes.mix!}
-                      accessibilityLabel={strings.discover.mixTitle(mix.seed.name)}
-                      onPress={() => openDiscoverMix(mix.id)}
-                    />
-                  );
-                }}
+                below={(artist) =>
+                  selection.selecting ? null : <ArtistMixLink artist={artist.name} />
+                }
               />
             )}
           </Crossfade>
