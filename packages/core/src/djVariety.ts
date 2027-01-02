@@ -271,9 +271,13 @@ function* varietySteps<S extends RankedRadioSong>(
   shares: SongShares<S>,
 ): Generator<void, DjCandidatePools<S>> {
   if (session.dj === undefined) return all;
+  // A radio can know a mismatch from the artist alone. It must not stop a song
+  // queue reading on, even when the first page already meets New music's share.
+  const strictSong = session.seed.kind === "track" && session.dj.faithfulness <= 3;
+  const fits = (song: S) => fitsGenre(song) && !(strictSong && song.genreFit === "differs");
   const pools = {
-    seed: yield* filterSteps(all.seed, fitsGenre),
-    liked: yield* filterSteps(all.liked, fitsGenre),
+    seed: yield* filterSteps(all.seed, fits),
+    liked: yield* filterSteps(all.liked, fits),
   };
   const hopsOf = yield* artistHopsFromSteps(session.radioArtists, graph);
   const eligible = yield* magicRadioEligibleSteps(session, [...pools.seed, ...pools.liked]);
@@ -452,11 +456,14 @@ function* varietySteps<S extends RankedRadioSong>(
     return all >= places && fresh >= Math.round(places * Math.max(0, Math.min(1, session.ytShare)));
   }
   const varied = { seed: yield* kept(seed), liked: yield* kept(liked) };
-  // The files of another genre fill last, whoever sings them; a faithful session takes none here.
+  // Only a final batch can spend the reserve, after both radio pools run short.
   if (size === 0 || session.faithful) return varied;
-  const isFile = (song: S) => !fitsGenre(song);
-  varied.seed.push(...(yield* filterSteps(all.seed, isFile)));
-  varied.liked.push(...(yield* filterSteps(all.liked, isFile)));
+  for (const pool of ["seed", "liked"] as const) {
+    for (const song of all[pool]) {
+      yield;
+      if (!fits(song)) varied[pool].push(song.outOfGenre ? song : { ...song, outOfGenre: true });
+    }
+  }
   return varied;
 }
 
