@@ -130,11 +130,10 @@ Medians, in ms:
   control included (64 to 153 ms). The base is in two groups, near 65 and near 145 ms, which is why the
   control moves so much; as a percentage its change is as large as this one's.
 - **The second primary passes the rule, but not firmly.** Without the base's slowest launch it is −26 ms,
-  less than the control's. Its definition was also wrong: it took the frame that mounts the rows, and about
-  half the time the next frame is the one that draws them. The third line corrects that. It was added after
+  less than the control's. Its definition was also wrong: it took the frame that mounts the rows, and in 54 of 79 openings the next frame is the one that draws them. The third line corrects that. It was added after
   seeing the data, so it supports the result and doesn't prove it.
 - The fling had 15% of its frames late on the base and 11% here in the second block, and 12% on both sides of
-  the control. In the first block one base launch was slow throughout (45% against 12%).
+  the control. In the first block it was 45% against 12%, mostly from one base launch that was slow throughout (69%).
 - Memory after a launch: PSS 444 to 461 MB against 468 to 499, native heap 204 to 211 against 225 to 245.
 
-The suspicion in #3390 holds on this emulator: the icons were most of that first draw.
+The suspicion in #3390 holds on this emulator and seed: the icons were most of that first draw.
