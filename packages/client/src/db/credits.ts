@@ -89,16 +89,22 @@ export interface CreditSplits {
    */
   stale: boolean;
   readonly build: (knownCredits: Iterable<string>) => Splitter;
+  /** The Wave version whose rules clean up the Library (`libraryClean`); "" when none is given. */
+  readonly release: string;
 }
 
 const unread: Splitter = () => {
   throw new Error("The Library's credits weren't read");
 };
 
-/** Credit splits for one database; [build] makes a splitter (Core's `creditSplitter`). */
+/**
+ * Credit splits for one database; [build] makes a splitter (Core's `creditSplitter`), and
+ * [release] is the running Wave version.
+ */
 export const creditSplits = (
   build: (knownCredits: Iterable<string>) => Splitter = creditSplitter,
-): CreditSplits => ({ known: null, split: unread, stale: true, build });
+  release = "",
+): CreditSplits => ({ known: null, split: unread, stale: true, build, release });
 
 /**
  * What a scan reads ahead of its first save (`warmCreditSplitsSteps`): the

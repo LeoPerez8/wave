@@ -34,6 +34,9 @@ export const loadWorktreeModule = async <A = Record<string, unknown>>(
         )
       )
         return { url: platform, shortCircuit: true };
+      // The running version (`runningVersion.ts`): none outside the app.
+      if (specifier === "expo-constants")
+        return { url: "data:text/javascript,export default {}", shortCircuit: true };
       if (specifier.startsWith("@wave/client")) {
         const suffix = specifier.slice("@wave/client".length);
         const path =

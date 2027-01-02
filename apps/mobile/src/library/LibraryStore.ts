@@ -17,6 +17,7 @@ import { keyRecordings } from "@wave/client/db/sync";
 import { playlistStore, type PlaylistStore } from "./playlistStore.ts";
 import { followStore, type FollowStore } from "./followStore.ts";
 import { favoriteStore, type FavoriteStore } from "./favoriteStore.ts";
+import { RUNNING_VERSION } from "../updates/runningVersion.ts";
 import { playChanges, playStore, type PlayStore } from "./playStore.ts";
 import { scanStore, type ScanStore } from "./scanStore.ts";
 import { downloadStore, type DownloadStore } from "./downloadStore.ts";
@@ -76,7 +77,7 @@ const make = Effect.gen(function* () {
   if (reads !== undefined) initializeReleaseAnswers?.(db, reads);
   const access = libraryStoreAccess(db, reads);
   // The Library's credits and their splitter, kept between saves.
-  const splits = creditSplits();
+  const splits = creditSplits(undefined, RUNNING_VERSION ?? "");
   // After the upgrade that brought credits in, the Library is re-filed under each credited
   // artist from the tags already stored (no rescan); after the one that brought Wave accounts
   // in, every song (and its plays) gets its recording key and its titles. All three stay in the
