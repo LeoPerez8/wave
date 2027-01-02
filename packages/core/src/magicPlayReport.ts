@@ -3,9 +3,11 @@
  * log, Magic Queue plays), and the early-skip and discovery rates read back
  * from it. The log is uploaded, so a line never names a song.
  */
+import { loggedGenreKey } from "./genreMixes.ts";
 import { GENRE_FITS, type GenreFit } from "./genreFit.ts";
 import {
   BESIDE_TAGS,
+  dominantFamily,
   MAGIC_QUEUE_CONTEXT,
   MAGIC_STARTS,
   magicPlaySignal,
@@ -20,7 +22,12 @@ import { recordedPlayContext } from "./recentlyPlayed.ts";
 import { parseTrackId } from "./ytMusic.ts";
 
 /** A play of a Magic Queue's song, as known when it starts. */
-export interface MagicPlay extends MagicPick {
+export interface MagicPlay extends Omit<MagicPick, "evidence"> {
+  readonly decision?: NonNullable<MagicPick["evidence"]> & {
+    readonly seed: string;
+    readonly seedStyle: string;
+    readonly target: number;
+  };
   /** `unknown` for a session saved before starts were kept. */
   readonly start: MagicStartedFrom | "unknown";
   readonly source: "file" | "stream";
@@ -163,11 +170,32 @@ export const magicPlay = (
   return pick === null ? null : playOfPick(session, play.trackId, pick);
 };
 
+/** Use the leading seed family. Never copy free-form tags from a restored session. */
+const decisionOf = (session: MagicSession, pick: MagicPick): Pick<MagicPlay, "decision"> => {
+  if (!pick.evidence) return {};
+  const { family, style, hint, radio, reserve } = pick.evidence;
+  const seed = dominantFamily(new Map(Object.entries(session.seedProfile ?? {})));
+  return {
+    decision: {
+      seed: loggedGenreKey(seed),
+      seedStyle: loggedGenreKey(session.seedStyle),
+      family: loggedGenreKey(family),
+      style: loggedGenreKey(style),
+      hint: loggedGenreKey(hint),
+      target: Math.round(session.ytShare * 100),
+      radio: Number.isSafeInteger(radio) && radio > 0 ? radio : 0,
+      reserve: reserve === true,
+      artistGenre: pick.evidence.artistGenre === true,
+    },
+  };
+};
+
 const playOfPick = (session: MagicSession, trackId: string, pick: MagicPick): MagicPlay => ({
   start: session.startedFrom ?? "unknown",
   at: pick.at,
   source: parseTrackId(trackId)?.kind === "yt" ? "stream" : "file",
   fit: pick.fit,
+  ...decisionOf(session, pick),
   ...(pick.beside === undefined ? {} : { beside: pick.beside }),
 });
 
@@ -193,21 +221,24 @@ const placeText = (at: MagicPick["at"]): string => {
 
 /** The app log's line for [play], which ended as [end] says. */
 export const magicPlayLine = (
-  { start, at, source, fit, beside }: MagicPlay,
+  { start, at, source, fit, beside, decision }: MagicPlay,
   isNew: boolean,
   end: PlayEnd,
   { queue, artist = null, disliked = false }: MagicPlayFacts = {},
 ): string => {
+  const details = decision
+    ? ` seed=${decision.seed} seedStyle=${decision.seedStyle} family=${decision.family} style=${decision.style} hint=${decision.hint} target=${decision.target} radio=${decision.radio} reserve=${decision.reserve ? "yes" : "no"} artistGenre=${decision.artistGenre ? "yes" : "no"}`
+    : "";
   const seconds = Math.floor(end.play.listenedMs / 1000);
   const by =
     artist === null ? "" : ` artist=${artist.number} newartist=${artist.isNew ? "yes" : "no"}`;
   const genre = beside === undefined ? `genre=${fit}` : `genre=${fit} beside=${beside}`;
   // not UI text: the app log's line
-  return `Magic Queue play: start=${start} ${placeText(at)} source=${source} new=${isNew ? "yes" : "no"} ${genre} end=${endingOf(end)} heard=${seconds}s${queue === undefined ? "" : ` queue=${queue}`}${by}${disliked ? " disliked=yes" : ""}`;
+  return `Magic Queue play: start=${start} ${placeText(at)} source=${source} new=${isNew ? "yes" : "no"} ${genre} end=${endingOf(end)} heard=${seconds}s${queue === undefined ? "" : ` queue=${queue}`}${by}${disliked ? " disliked=yes" : ""}${details}`;
 };
 
 const LINE = new RegExp(
-  `Magic Queue play: start=(${MAGIC_STARTS.join("|")}|unknown) (?:place=(first|stand-in)|batch=(\\d+) place=(\\d+)) source=(file|stream) new=(yes|no) genre=(${GENRE_FITS.join("|")})(?: beside=(${BESIDE_TAGS.join("|")}))? end=(${ENDINGS.join("|")}) heard=(\\d+)s(?: queue=([0-9a-f]{8}))?(?: artist=(\\d+) newartist=(yes|no))?( disliked=yes)?\\s*$`,
+  `Magic Queue play: start=(${MAGIC_STARTS.join("|")}|unknown) (?:place=(first|stand-in)|batch=(\\d+) place=(\\d+)) source=(file|stream) new=(yes|no) genre=(${GENRE_FITS.join("|")})(?: beside=(${BESIDE_TAGS.join("|")}))? end=(${ENDINGS.join("|")}) heard=(\\d+)s(?: queue=([0-9a-f]{8}))?(?: artist=(\\d+) newartist=(yes|no))?( disliked=yes)?(?: seed=(\\S+) seedStyle=(\\S+) family=(\\S+) style=(\\S+) hint=(\\S+) target=(\\d+) radio=(\\d+) reserve=(yes|no) artistGenre=(yes|no))?\\s*$`,
 );
 
 /** The play a log's [line] tells of (`magicPlayLine`), or null for any other line. */
@@ -215,8 +246,37 @@ export const parseMagicPlayLine = (line: string): MagicPlayReport | null => {
   const match = LINE.exec(line);
   if (match === null) return null;
   const [, start, only, batch, place, source, isNew, fit, beside, ending, seconds] = match;
-  const [queue, artist, newArtist, disliked] = match.slice(11);
+  const [
+    queue,
+    artist,
+    newArtist,
+    disliked,
+    seed,
+    seedStyle,
+    family,
+    style,
+    hint,
+    target,
+    radio,
+    reserve,
+    artistGenre,
+  ] = match.slice(11);
   return {
+    ...(seed === undefined
+      ? {}
+      : {
+          decision: {
+            seed,
+            seedStyle: seedStyle!,
+            family: family!,
+            style: style!,
+            hint: hint!,
+            target: Number(target),
+            radio: Number(radio),
+            reserve: reserve === "yes",
+            artistGenre: artistGenre === "yes",
+          },
+        }),
     start: start as MagicPlayReport["start"],
     at:
       only === undefined

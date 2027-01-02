@@ -604,6 +604,15 @@ const styleIndex = (styles: typeof EXTRA_STYLES): ReadonlyMap<string, GenreStyle
     }),
   );
 
+/** Only catalogued keys may appear in uploaded queue diagnostics. */
+const logKeys = new Set([
+  ...GENRE_FAMILIES.map(({ key }) => key),
+  NOISE_FAMILY.key,
+  ...[...STYLES, ...EXTRA_STYLES].map(([name]) => compact(name)),
+]);
+export const loggedGenreKey = (key: string | null | undefined): string =>
+  key == null || key === "unknown" ? "unknown" : logKeys.has(key) ? key : "other";
+
 const ORIGINAL_STYLES = styleIndex(STYLES);
 const BY_STYLE = styleIndex([...STYLES, ...EXTRA_STYLES]);
 

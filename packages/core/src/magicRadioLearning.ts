@@ -547,15 +547,14 @@ export function* completeMagicRadioBatchSteps(
     if (song.song !== null) used.add(ytTrackId(song.song.videoId));
   }
   const batch = session.batches + 1;
-  const picks = Object.fromEntries(
-    selected.map((song, index): [string, MagicPick] => [
-      song.trackId,
-      {
-        at: { batch, place: index + 1 },
-        ...magicPickGenre(song, song.genreFit ?? "unknown"),
-      },
-    ]),
-  );
+  const picks: Record<string, MagicPick> = Object.create(null);
+  for (const [index, song] of selected.entries()) {
+    yield;
+    picks[song.trackId] = {
+      at: { batch, place: index + 1 },
+      ...magicPickGenre(song, song.genreFit ?? "unknown"),
+    };
+  }
   const attribution: Record<string, readonly string[]> = { ...session.jamAttribution };
   if (tastes !== null)
     for (const song of selected) {
