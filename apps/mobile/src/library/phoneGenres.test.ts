@@ -373,3 +373,55 @@ test("during a scan the backlog waits, and a counted play and a radio are still 
   void pass.stop();
   await turns.giveUntil(() => turns.waiting() === 0);
 });
+
+test("a scan that starts midway through a song stops it there, and its end finishes it", async () => {
+  const db = await openTestDatabase();
+  for (const title of ["Downloaded Song", "Another Song"])
+    addTrack(db, { title, artist: "Aurora Lane", album: "Neon Roads", durationMs: 200_000 });
+  const decided = () =>
+    db.all(sql`SELECT recording FROM genre_classifications`).length +
+    db.all(sql`SELECT track_id FROM track_genre_decisions`).length;
+  const asked: string[] = [];
+  const answer = deezer(asked);
+  const failed: unknown[] = [];
+  let scanning = false;
+  let scans = 0;
+  const turns = heldTurns();
+  const started = startPhoneGenres({
+    db,
+    enabled: () => true,
+    idle: () => !scanning,
+    turn: turns.turn,
+    appleGapMs: 0,
+    fetch: ((...args) => {
+      if (scans++ === 0) scanning = true;
+      return answer(...args);
+    }) as typeof globalThis.fetch,
+    failed: (_source, cause) => failed.push(cause),
+  });
+  await turns.giveUntil(() => asked.length === 1);
+  const pass = await started;
+  // Longer than Deezer's gap between two requests.
+  const until = Date.now() + 1_000;
+  await turns.giveUntil(() => Date.now() > until);
+  assert.equal(asked.length, 1, "no request follows the one under way");
+  assert.equal(decided(), 0, "and nothing is decided");
+  assert.deepEqual(failed, []);
+
+  // A play counted during the scan: its stream is the listener's, whatever the scan does.
+  countedStream(db, "v1", song);
+  pass.wake(true);
+  await turns.giveUntil(() => genreClassification(db, keyOf("Night Drive", "Neon Roads")) !== null);
+  assert.equal(genreClassification(db, keyOf("Downloaded Song", "Neon Roads")), null);
+
+  scanning = false;
+  pass.wake();
+  await turns.giveUntil(
+    () =>
+      genreClassification(db, keyOf("Downloaded Song", "Neon Roads")) !== null &&
+      genreClassification(db, keyOf("Another Song", "Neon Roads")) !== null,
+  );
+  assert.deepEqual(failed, []);
+  void pass.stop();
+  await turns.giveUntil(() => turns.waiting() === 0);
+});

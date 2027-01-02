@@ -65,10 +65,8 @@ export const createStartupWork = (ports: Ports) => {
       cancelTurn = undefined;
       // Navigation may have begun after the free turn was requested.
       if (!away() && (!ports.isSettled() || stale())) {
-        const shared = waiting[0]?.shares === true && windowOpen();
-        if (!shared || waiting.length > 1) {
-          // A job that came meanwhile goes first, in a window of its own.
-          if (shared) waiting.push(waiting.shift()!);
+        if (waiting[0]?.shares !== true || waiting.length > 1 || !windowOpen()) {
+          // With other jobs waiting the window isn't shared: the next one opens for the first in line.
           reset();
           arm();
           return;

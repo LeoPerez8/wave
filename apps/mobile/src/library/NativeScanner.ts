@@ -53,13 +53,15 @@ export class NativeScanner extends Context.Service<
      * Scans [roots] minus [excluded], skipping the [known] files that haven't
      * changed. The stream emits progress, the known files that are gone
      * (`Missing`, before any batch) and batches, and ends with one `Complete`
-     * event. Its start takes [turn]s. Interrupting it cancels the native scan.
+     * event. Its start takes [turn]s, and [reading] hears when the native scan itself
+     * starts. Interrupting it cancels the native scan.
      */
     readonly scan: (
       roots: readonly string[],
       excluded: readonly string[],
       known: readonly KnownFile[],
       turn: Turn,
+      reading: () => void,
     ) => Stream.Stream<ScanEvent, ScanFailed>;
   }
 >()("@wave/mobile/library/NativeScanner") {}
@@ -72,6 +74,7 @@ const scan = (
   excluded: readonly string[],
   known: readonly KnownFile[],
   turn: Turn,
+  reading: () => void,
 ): Stream.Stream<ScanEvent, ScanFailed> =>
   Stream.callback<ScanEvent, ScanFailed>((queue) =>
     Effect.acquireRelease(
@@ -103,6 +106,7 @@ const scan = (
             Queue.failCauseUnsafe(queue, Cause.fail(new ScanFailed({ message: event.message })));
           }),
         ];
+        reading();
         const started = WaveNative.startScan(
           scanId,
           roots,

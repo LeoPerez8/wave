@@ -28,7 +28,7 @@ const drain = async () => {
 };
 
 /** One thread: timers and frames run in due order, and work moves the clock. */
-const world = () => {
+const world = (frameMs = FRAME) => {
   let now = 0;
   let next = 0;
   let settled = true;
@@ -50,6 +50,7 @@ const world = () => {
   });
   const startup = createStartupWork({
     now: () => now,
+    intervalMs: () => frameMs,
     isSettled: () => settled,
     interacting: () => !background.quiet(),
     subscribe: (listener) => {
@@ -60,7 +61,7 @@ const world = () => {
       // The first frame asked for since the last turn starts another wait for quiet.
       if (!sampling) windows++;
       sampling = true;
-      return at((Math.floor(now / FRAME) + 1) * FRAME, run);
+      return at((Math.floor(now / frameMs) + 1) * frameMs, run);
     },
     cancel: (id) => void due.delete(id),
     whenFree: background.whenFree,
@@ -278,6 +279,23 @@ test("other startup jobs take every other turn during a scan, and none waits lon
   assert.ok(after.longest <= before.longest + FRAME, `${after.longest} against ${before.longest}`);
 });
 
+test("jobs that ask for their next turn forever don't keep a scan from its own", async () => {
+  const w = world(1000 / 120);
+  const scanned = scan(w, "after", 60);
+  let ran = 0;
+  const forever = () =>
+    void w.startup.whenFree(() => {
+      ran++;
+      w.work(8);
+      forever();
+    });
+  forever();
+  forever();
+  await w.run(() => scanned.over() || w.now() > 60_000);
+  assert.equal(scanned.saved.size, 60, `${ran} turns went to the other jobs`);
+  assert.ok(ran > 0);
+});
+
 test("a cancelled scan keeps its saves, lets genres go on, and the next start saves only the rest", async () => {
   const w = world();
   let running = true;
@@ -318,11 +336,10 @@ test("the meter tells a wait for files from a wait for a turn", async () => {
       now += 30;
     }),
   );
+  await runTestPromise(turn);
   meter.awaitingFiles();
-  await runTestPromise(turn); // The native scan's start takes turns before any file is read.
   now += 200;
   meter.filesCame();
-  await runTestPromise(turn);
   now += 50; // Reconciling: neither.
-  assert.deepEqual(meter.waits(), { readingMs: 200, turns: 2, turnWaitMs: 60 });
+  assert.deepEqual(meter.waits(), { readingMs: 200, turns: 1, turnWaitMs: 30 });
 });

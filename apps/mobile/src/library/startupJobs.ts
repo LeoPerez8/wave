@@ -324,7 +324,7 @@ export const meterScan = (now: () => number = () => performance.now()) => {
   let turns = 0;
   let turnWaitMs = 0;
   let readingMs = 0;
-  let asked: { readonly at: number; readonly turnWaitMs: number } | null = null;
+  let asked: number | null = null;
   return {
     /** [turn], counted. */
     counted: (turn: Turn): Turn =>
@@ -339,11 +339,11 @@ export const meterScan = (now: () => number = () => performance.now()) => {
       }),
     /** The scan has nothing to do until the native scanner's next event. */
     awaitingFiles: (): void => {
-      asked = { at: now(), turnWaitMs };
+      asked = now();
     },
-    /** That event came. Turns waited for meanwhile (the native scan's start) aren't reading. */
+    /** That event came. */
     filesCame: (): void => {
-      if (asked !== null) readingMs += now() - asked.at - (turnWaitMs - asked.turnWaitMs);
+      if (asked !== null) readingMs += now() - asked;
       asked = null;
     },
     waits: () => ({ readingMs, turns, turnWaitMs }),

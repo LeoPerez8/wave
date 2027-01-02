@@ -49,6 +49,8 @@ export const startPhoneGenres = async (options: PhoneGenresOptions): Promise<Gen
     enabled: options.enabled,
     // Free turns are the phone's idle, which every step waits for, except during a scan.
     idle: options.idle,
+    // A scan also stops a song midway, at its next step.
+    paused: () => !options.idle(),
     turn,
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
     ...(options.appleGapMs === undefined

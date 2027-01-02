@@ -432,8 +432,7 @@ const scanFolders = (roots: readonly string[]) =>
     // Assigned from the stream callback; the cast keeps TypeScript from narrowing it to undefined.
     let completed = undefined as Extract<ScanEvent, { _tag: "Complete" }> | undefined;
     yield* scanTurn;
-    meter.awaitingFiles();
-    yield* scanner.scan(roots, excluded, scanKnown, scanTurn).pipe(
+    yield* scanner.scan(roots, excluded, scanKnown, scanTurn, meter.awaitingFiles).pipe(
       Stream.runForEach((event) => {
         meter.filesCame();
         if (event._tag === "Complete") completed = event;
