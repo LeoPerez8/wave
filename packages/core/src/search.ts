@@ -2,7 +2,8 @@
  * Search: finds songs, albums, artists, genres and playlists as you type.
  *
  * - Case, accents and punctuation are ignored; every word of the query has to
- *   start a word of the entry (`beyo` finds `Beyoncé`), in any order. A name
+ *   start a word of the entry (`beyo` finds `Beyoncé`), in any order. With
+ *   three or more query words, one word may be one letter off a word. A name
  *   split by punctuation is also found spelled as one word (`acdc`, `aha`).
  * - Songs are also found by their artist and album, albums by their artist.
  * - Best match first: the exact name, then names that start with the query,
@@ -199,7 +200,14 @@ const Tier = {
   nameWords: 3,
   /** Every word of the query starts a word of the name, artist or album. */
   anyWords: 4,
+  /** Every query word matches the name, one of them one letter off. */
+  nearNameWords: 5,
+  /** Every query word matches the name, artist or album, one of them one letter off. */
+  nearAnyWords: 6,
 } as const;
+
+/** How many query words allow one wrong letter inside a matching word. */
+export const TYPO_MIN_WORDS = 3;
 
 type Tier = (typeof Tier)[keyof typeof Tier];
 
@@ -232,19 +240,85 @@ const hasEveryWord = (words: string, wordStarts: readonly string[]): boolean => 
   return true;
 };
 
+/** Whether [a] and [b] differ by at most one letter added, removed or replaced. */
+const oneEditAway = (a: string, b: string): boolean => {
+  const la = a.length;
+  const lb = b.length;
+  if (Math.abs(la - lb) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < la && j < lb) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    if (++edits > 1) return false;
+    if (la > lb) i++;
+    else if (lb > la) j++;
+    else {
+      i++;
+      j++;
+    }
+  }
+  if (i < la || j < lb) edits++;
+  return edits <= 1;
+};
+
+/** Whether [word] is a whole title word or a typed prefix of it, one letter off. */
+const nearWord = (queryWord: string, word: string): boolean => {
+  const queryLength = queryWord.length;
+  const wordLength = word.length;
+  if (queryLength < 2 || wordLength < 2) return false;
+  if (wordLength > queryLength && oneEditAway(queryWord, word.slice(0, queryLength))) return true;
+  return Math.abs(wordLength - queryLength) <= 1 && oneEditAway(queryWord, word);
+};
+
+/** Whether [words] (a leading-space string of normalized words) holds one near [queryWord]. */
+const hasNearWord = (words: string, queryWord: string): boolean => {
+  let start = 1;
+  while (start < words.length) {
+    const space = words.indexOf(" ", start);
+    const end = space === -1 ? words.length : space;
+    if (end > start && nearWord(queryWord, words.slice(start, end))) return true;
+    if (space === -1) break;
+    start = space + 1;
+  }
+  return false;
+};
+
+/**
+ * A near match for a query of three or more words: every query word starts a
+ * word of the entry except one, which is one letter off a word.
+ */
+const nearTier = <E>(item: Indexed<E>, query: Query): Tier | null => {
+  if (query.words.length < TYPO_MIN_WORDS) return null;
+  let missing = "";
+  for (let index = 0; index < query.words.length; index++) {
+    if (item.allWords.includes(query.wordStarts[index]!)) continue;
+    if (missing !== "") return null;
+    missing = query.words[index]!;
+  }
+  if (missing.length < 2) return null;
+  if (hasNearWord(item.nameWords, missing)) return Tier.nearNameWords;
+  return hasNearWord(item.allWords, missing) ? Tier.nearAnyWords : null;
+};
+
 /**
  * The entry's tier for the query, or null when it doesn't match. An entry
  * matches when every query word starts one of its words, or when its name
- * spelled as one word starts with the query spelled as one word.
+ * spelled as one word starts with the query spelled as one word. With three
+ * or more query words, one query word may instead be one letter off a word.
  *
- * Matching only ever narrows as the query grows (a query that extends another
- * matches a subset of its entries), which is what lets typing reuse the
- * previous matches.
+ * Queries of one or two words only narrow as they grow, so typing reuses the
+ * previous matches; longer queries check their candidates again because a
+ * near match can appear when another letter is typed.
  */
 const tierOf = <E>(item: Indexed<E>, query: Query): Tier | null => {
   const { name, bare, compact } = item;
   const joined = compact.startsWith(query.compact);
-  if (!joined && !hasEveryWord(item.allWords, query.wordStarts)) return null;
+  if (!joined && !hasEveryWord(item.allWords, query.wordStarts)) return nearTier(item, query);
   if (name === query.text || bare === query.text || compact === query.compact) return Tier.exact;
   if (startsWords(name, query.text) || startsWords(bare, query.text)) return Tier.startsWithWords;
   if (joined || name.startsWith(query.text) || bare.startsWith(query.text)) return Tier.startsWith;
@@ -400,6 +474,7 @@ export const searchMatcher = (text: string): ((entry: SearchEntry) => boolean) |
   const query: Query = {
     text: normalized,
     compact: words.join(""),
+    words,
     wordStarts: words.map((word) => ` ${word}`),
   };
   return (entry) => tierOf(prepareSearchEntry(entry, 0, 0, normalizeSearchText), query) !== null;
@@ -437,6 +512,8 @@ export interface SearchCandidates<E> {
 export interface SearchQuery {
   readonly text: string;
   readonly compact: string;
+  /** Each word of the query. */
+  readonly words: readonly string[];
   /** Each word of the query with a leading space. */
   readonly wordStarts: readonly string[];
 }
@@ -457,6 +534,8 @@ export const searchIndexOverCandidates = <E extends SearchEntry>(
     readonly matches: readonly Indexed<E>[];
   }[] = [];
   const candidates = (query: SearchQuery): readonly SearchCandidates<E>[] => {
+    // A near match can appear as a word grows, so longer queries check fresh candidates.
+    if (query.words.length >= TYPO_MIN_WORDS) return candidatesFor(query);
     let best: (typeof recent)[number] | undefined;
     for (const earlier of recent)
       if (
@@ -481,6 +560,7 @@ export const searchIndexOverCandidates = <E extends SearchEntry>(
     const query: Query = {
       text: normalized,
       compact: words.join(""),
+      words,
       wordStarts: words.map((word) => ` ${word}`),
     };
     const limit = Math.max(1, options.limit ?? Number.POSITIVE_INFINITY);
@@ -488,6 +568,7 @@ export const searchIndexOverCandidates = <E extends SearchEntry>(
 
     const matches: Indexed<E>[] = [];
     const byKind = new Map<SearchKind, Ranking<E>>();
+    const seen = words.length >= TYPO_MIN_WORDS ? new Set<Indexed<E>>() : undefined;
     let remaining = 512;
     for (const { items, keep, withoutNameWord } of candidates(query)) {
       for (const item of items) {
@@ -496,6 +577,10 @@ export const searchIndexOverCandidates = <E extends SearchEntry>(
           remaining = 511;
         }
         if (keep !== undefined && !keep(item)) continue;
+        if (seen !== undefined) {
+          if (seen.has(item)) continue;
+          seen.add(item);
+        }
         const tier =
           withoutNameWord === true ? tierWithoutNameWord(item, query) : tierOf(item, query);
         if (tier === null) continue;
