@@ -7,6 +7,8 @@ import {
   APPLE_GENRE_SOURCE,
   DEEZER_GENRE_SOURCE,
   GENRE_HOST_PAUSE_MS,
+  genreLookupRetryMs,
+  genreRecordingKey,
   type GenreSourceAnswer,
   type GenreSourceVersion,
   type YtAlbumSong,
@@ -139,6 +141,8 @@ const launch = (w: World, db: TestDatabase, deezer: GenreSourceVersion = DEEZER_
     setIdle: (value: boolean) => {
       idle = value;
     },
+    /** The timers the pass has running. */
+    timers: () => resting.size,
     /** What was classified and asked since the last call. */
     did: () => ({ classified: classified.splice(0), asked: w.asked.splice(0) }),
     /** Lets [ms] pass, waking what waited for it. */
@@ -556,5 +560,169 @@ test("a scan that starts while the backlog is read stops the reading and classif
   run.pass.wake();
   await run.settle();
   assert.equal(new Set(run.did().classified).size, 3);
+  await run.pass.stop();
+});
+
+/** Fix Songs on one song, where [meanwhile] runs during each lookup; Apple knows each title's genre. */
+const fixWhile = async (meanwhile: (db: TestDatabase, id: number, lookup: number) => void) => {
+  const db = await openTestDatabase();
+  const id = addTrack(db, { title: "Before", artist: "Band" });
+  const { path } = db.get<{ path: string }>(sql`SELECT path FROM tracks WHERE id = ${id}`)!;
+  const genres: Record<string, string> = { Before: "Grunge", After: "Synthpop", Third: "Ska" };
+  const asked: string[] = [];
+  const apple: GenreSource = {
+    source: APPLE_GENRE_SOURCE,
+    host: APPLE,
+    ask: async ({ title }, _request, at) => {
+      asked.push(title);
+      meanwhile(db, id, asked.length);
+      const finding = { trackIds: [asked.length], genreNames: [genres[title]!] };
+      return { ...APPLE_GENRE_SOURCE, checkedAt: at, finding } as GenreSourceAnswer;
+    },
+  };
+  const queues = createGenreHostQueues({ sleep: async () => {}, gapMs: { [APPLE]: 0 } });
+  const found = await confirmedTrackGenre(
+    { db, path, lookUp: () => true },
+    { sources: [apple], queues },
+  );
+  return { found, asked };
+};
+const retitle = (db: TestDatabase, id: number, title: string) =>
+  db.run(sql`UPDATE tracks SET title = ${title} WHERE id = ${id}`);
+
+test("Fix Songs never takes the genre of the title a song had before its lookup", async () => {
+  assert.deepEqual(await fixWhile(() => {}), {
+    found: { ok: true, value: "Grunge" },
+    asked: ["Before"],
+  });
+  assert.deepEqual(
+    await fixWhile((db, id) => retitle(db, id, "After")),
+    { found: { ok: true, value: "Synthpop" }, asked: ["Before", "After"] },
+    "looked up once more, as it is now",
+  );
+  assert.deepEqual(
+    await fixWhile((db, id, lookup) => retitle(db, id, lookup === 1 ? "After" : "Third")),
+    { found: { ok: false }, asked: ["Before", "After"] },
+    "changed again: left for another time",
+  );
+});
+
+test("Fix Songs writes nothing over a tag the song got during its lookup", async () => {
+  const { found } = await fixWhile((db, id) => retag(db, id, "Jazz"));
+  assert.deepEqual(found, { ok: true, value: null });
+});
+
+test("a tagged song edited as its turn comes is decided from what it says now", async () => {
+  const fill = (db: TestDatabase) => {
+    const ids = addSongs(db, 2);
+    for (const id of ids) retag(db, id, "Grunge");
+    return ids;
+  };
+  const edit = (db: TestDatabase, [first, second]: readonly number[]) => {
+    retag(db, first!, "Pop");
+    retitle(db, second!, "Renamed");
+  };
+  const w = world();
+  w.up = { [DEEZER]: true, [APPLE]: true };
+  const db = await openTestDatabase();
+  const ids = fill(db);
+  const run = launch(w, db);
+  run.onClassify(({ recording }) => {
+    // The title changes before the song's turn, the tag just after the turn comes.
+    if (recording.title === "Song 1") retitle(db, ids[1]!, "Renamed");
+    else if (recording.title === "Song 0")
+      run.onTurn(() => {
+        run.onTurn(null);
+        queueMicrotask(() => queueMicrotask(() => retag(db, ids[0]!, "Pop")));
+      });
+  });
+  await run.settle();
+  run.pass.wake();
+  await run.settle();
+  await run.pass.stop();
+  const fresh = await undisturbed((other) => edit(other, fill(other)));
+  assert.deepEqual(outcome(db), fresh);
+  const kept = db.get<{ recording: string }>(
+    sql`SELECT recording FROM track_genre_decisions WHERE track_id = ${ids[1]!}`,
+  );
+  const renamed = { title: "Renamed", credit: "Artist 1", album: "Song 1 (single)" };
+  assert.equal(kept?.recording, genreRecordingKey({ ...renamed, durationMs: 180_000 }));
+});
+
+/** One song whose every lookup failed once, which pauses no host. */
+const coolingRun = async () => {
+  const w = world();
+  const db = await openTestDatabase();
+  addSongs(db, 1);
+  const run = launch(w, db);
+  await run.settle();
+  assert.ok(run.did().asked.length > 0);
+  assert.equal(run.queues.reopensAt(), null, "no host is paused");
+  return { w, db, run };
+};
+const COOLDOWN = genreLookupRetryMs(1);
+
+test("a lookup's own wait ends the pass's rest, with its host open and nothing waking it", async () => {
+  const { w, db, run } = await coolingRun();
+  w.up = { [DEEZER]: true, [APPLE]: true };
+  await run.pass_ms(COOLDOWN - 1);
+  assert.deepEqual(run.did(), { classified: [], asked: [] });
+  await run.pass_ms(1);
+  assert.ok(run.did().asked.length > 0);
+  assert.deepEqual(outcome(db), await undisturbed((other) => void addSongs(other, 1)));
+  assert.equal(run.timers(), 0, "nothing waits any more, so no timer runs");
+  await run.pass.stop();
+});
+
+test("wakes during that rest leave one timer, and a stopped pass does nothing when it rings", async () => {
+  const { run } = await coolingRun();
+  for (let at = 0; at < 10; at++) {
+    run.pass.wake();
+    await run.settle();
+  }
+  assert.equal(run.timers(), 1);
+  await run.pass.stop();
+  await run.pass_ms(COOLDOWN);
+  assert.deepEqual(run.did(), { classified: [], asked: [] });
+  assert.equal(run.timers(), 0);
+});
+
+test("a wait that ends while the app is in use is kept until it is idle", async () => {
+  const { run } = await coolingRun();
+  run.setIdle(false);
+  await run.pass_ms(COOLDOWN);
+  assert.deepEqual(run.did(), { classified: [], asked: [] });
+  assert.equal(run.timers(), 1, "the usual look at whether it is idle");
+  run.setIdle(true);
+  await run.pass_ms(5_000);
+  assert.ok(run.did().asked.length > 0);
+  await run.pass.stop();
+});
+
+test("lookups that keep failing at different times wake the pass once per wait at most", async () => {
+  const w = world();
+  const db = await openTestDatabase();
+  const run = launch(w, db);
+  // Before each song these hosts answer something else, so none is ever paused.
+  run.onClassify(() => {
+    for (const host of [DEEZER, APPLE]) void run.queues.run(host, async () => "ok");
+  });
+  await run.settle();
+  for (let at = 0; at < 8; at++) {
+    addTrack(db, { title: `Late ${at}`, artist: `Artist ${at}` });
+    run.pass.wake();
+    await run.settle();
+    await run.pass_ms(60_000);
+  }
+  run.did();
+  const rounds: number[] = [];
+  for (let minute = 0; minute < 300; minute++) {
+    await run.pass_ms(60_000);
+    if (run.did().asked.length > 0) rounds.push(w.now);
+    assert.ok(run.timers() <= 2);
+  }
+  assert.ok(rounds.length >= 2, "they are tried again");
+  for (const [at, round] of rounds.entries())
+    if (at > 0) assert.ok(round - rounds[at - 1]! >= COOLDOWN, `round ${at}`);
   await run.pass.stop();
 });

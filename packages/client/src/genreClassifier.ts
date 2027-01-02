@@ -111,6 +111,12 @@ class GenreLookupStopped extends Error {}
 /** What a background classification gives way to began: nothing of it is kept, and it isn't a failure. */
 class GenreClassificationPaused extends Error {}
 
+/**
+ * The Library song changed while it was being decided: there is no decision about what it says now,
+ * and nothing was kept. The batch has it to be decided again (`reopened`).
+ */
+class GenreSongChanged extends Error {}
+
 /** A host that failed three times in a row is left alone for a while. */
 export class GenreHostPaused extends Error {
   constructor(host: string) {
@@ -696,6 +702,7 @@ export interface GenreClassifier {
    * again; a paused host isn't asked at all, nor a lookup that failed lately (`waiting`). What was
    * decided before something was learned of the artist is marked to be decided again. [batch] says
    * which copies changed (`edited`), are to be decided again (`reopened`) or are `incomplete`.
+   * Rejects with `GenreSongChanged` when a Library song no longer says what it was decided from.
    */
   readonly classify: (copy: GenreCopy, batch?: GenreBatch) => Promise<GenreDecision>;
 }
@@ -883,15 +890,32 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       const beforeRequest = () => batch.paused?.() !== true && (options.beforeRequest?.() ?? true);
       await turn();
       goOn();
-      waiting.delete(copy);
-      const key = genreRecordingKey(recording) ?? `copy:${copy}`;
-      // A copy kept under an older key keeps its answers and the genres a classification wrote.
-      moveGenreCopy(db, copy, key);
-      const parsed = parseGenreCopy(copy);
-      const trackId = parsed !== null && "trackId" in parsed ? parsed.trackId : null;
-      const fileTag = trackId === null ? [] : trackGenreTag(db, trackId, key);
+      // Before anything is read: from here to a tagged song's write below nothing is awaited.
       const lastFm = await lastFmOf(recording, year);
       goOn();
+      const parsed = parseGenreCopy(copy);
+      const trackId = parsed !== null && "trackId" in parsed ? parsed.trackId : null;
+      /** Refuses to go on once the song's facts or, when given, its tag aren't [tag] any more. */
+      const unchanged = (tag?: readonly string[]) => {
+        if (trackId === null) return;
+        const current = genreTrack(db, trackId);
+        if (
+          current === null ||
+          ((!fromLibrary || copyFacts(current) === copyFacts({ recording, year })) &&
+            (tag === undefined ||
+              JSON.stringify(trackGenreTag(db, trackId, key)) === JSON.stringify(tag)))
+        )
+          return;
+        batch.reopened.add(copy);
+        throw new GenreSongChanged();
+      };
+      const key = genreRecordingKey(recording) ?? `copy:${copy}`;
+      // It was read before its turn came.
+      if (fromLibrary) unchanged();
+      waiting.delete(copy);
+      // A copy kept under an older key keeps its answers and the genres a classification wrote.
+      moveGenreCopy(db, copy, key);
+      const fileTag = trackId === null ? [] : trackGenreTag(db, trackId, key);
       const artistKey = genreArtistKey(recording);
       const versionOf = (incomplete: boolean) =>
         incomplete ? INCOMPLETE : genreClassificationVersion(versions);
@@ -995,19 +1019,7 @@ export const createGenreClassifier = (options: GenreClassifierOptions): GenreCla
       // Deciding and keeping the decision are two steps, each on a turn of its own.
       await turn();
       goOn();
-      if (trackId !== null) {
-        const current = genreTrack(db, trackId);
-        if (
-          current !== null &&
-          ((fromLibrary && copyFacts(current) !== copyFacts({ recording, year })) ||
-            JSON.stringify(trackGenreTag(db, trackId, key)) !== JSON.stringify(fileTag))
-        ) {
-          // It was edited meanwhile: this decision isn't about it, so the song is decided again.
-          batch.incomplete.add(copy);
-          batch.reopened.add(copy);
-          return step.decision;
-        }
-      }
+      unchanged(fileTag);
       if (incomplete) {
         batch.incomplete.add(copy);
         const chosen = options.listenerGenre?.(copy) ?? null;
@@ -1326,28 +1338,37 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
     }
     work = genreBatch(db, failed, libraryArtists);
   };
-  /** Waits for a wake or, while a host is paused, for it to reopen; then looks again. */
+  /** When a lookup's own wait last started a round: many that end one by one share the next. */
+  let retriedAt = -Infinity;
+  /** The timer under way: wakes that leave its time as it was keep it. */
+  let alarm: { readonly at: number; readonly rings: Promise<void> } | null = null;
+  const alarmAt = (at: number): Promise<void> => {
+    if (alarm?.at === at) return alarm.rings;
+    const rings = sleep(Math.max(0, at - now())).then(() => {
+      if (alarm?.rings === rings) alarm = null;
+    });
+    alarm = { at, rings };
+    return rings;
+  };
+  /**
+   * Waits for a wake, or for the first source that may be asked again: a paused host's reopening
+   * or the end of a lookup's own wait, the latter at most once per `genreLookupRetryMs(1)`.
+   */
   const rest = async () => {
-    // A source opened after this round left some songs out for it.
-    if (retryAt <= now()) {
-      pending = true;
-      startRound();
-      return;
-    }
-    const reopensAt = options.reopensAt?.() ?? null;
-    if (reopensAt === null) return waitForWake();
-    let reopened = false;
-    await Promise.race([
-      sleep(Math.max(0, reopensAt - now())).then(() => {
-        reopened = true;
-      }),
-      waitForWake(),
-    ]);
-    if (reopened && !pending && !stopped) {
+    const reopensAt = options.reopensAt?.() ?? Infinity;
+    // It may have passed already: a source opened after this round left some songs out for it.
+    const retry = Math.max(retryAt, retriedAt + genreLookupRetryMs(1));
+    const at = Math.min(reopensAt, retry);
+    if (at === Infinity) return waitForWake();
+    if (at > now()) {
+      await Promise.race([alarmAt(at), waitForWake()]);
+      // Woken, stopped, or rung early by a clock that moved: looked at again.
+      if (pending || stopped || at > now()) return;
       woken = null;
-      pending = true;
-      startRound();
     }
+    if (at < reopensAt) retriedAt = now();
+    pending = true;
+    startRound();
   };
   const loop = async () => {
     while (!stopped) {
@@ -1403,7 +1424,7 @@ export const startGenrePass = (options: GenrePassOptions): GenrePass => {
         };
         await classifier.classify(next, song).catch((cause) => {
           if (cause instanceof GenreClassificationPaused) tried.delete(next.copy);
-          else options.failed?.(cause);
+          else if (!(cause instanceof GenreSongChanged)) options.failed?.(cause);
         });
         leftOut(waiting.get(next.copy));
         for (const copy of work.reopened) {
@@ -1499,7 +1520,8 @@ export interface ConfirmedTrackGenreOptions {
 /**
  * The genre Fix Songs writes into a file without one: what the background pass would decide for
  * it (and keeps), when it is confirmed. Null for a probable one, sleep noise or none. Not `ok` when
- * a source that was to be asked didn't answer, so there may be one yet.
+ * a source that was to be asked didn't answer, so there may be one yet, or when the song kept
+ * changing while it was looked up.
  */
 export const confirmedTrackGenre = async (
   { db, path, lookUp, turn, edited, failed }: ConfirmedTrackGenreOptions,
@@ -1508,10 +1530,8 @@ export const confirmedTrackGenre = async (
     queues = deviceQueues,
   }: Partial<Pick<GenreClassifierOptions, "sources" | "queues">> = {},
 ): Promise<TagLookup<string | null>> => {
-  const track = genreTrackAt(db, path);
-  if (track === null) return { ok: true, value: null };
   const batch = genreBatch(db);
-  const { outcome, reason, genres } = await createGenreClassifier({
+  const classifier = createGenreClassifier({
     db,
     sources,
     queues,
@@ -1519,10 +1539,32 @@ export const confirmedTrackGenre = async (
     enabled: lookUp,
     ...(turn === undefined ? {} : { turn }),
     ...(failed === undefined ? {} : { failed }),
-  }).classify(track, batch);
-  if (batch.edited.size > 0) edited?.(genreCopiesApart(batch.edited));
+  });
+  const decide = async (): Promise<GenreDecision | null> => {
+    const track = genreTrackAt(db, path);
+    return track === null ? null : classifier.classify(track, batch);
+  };
+  let decision: GenreDecision | null;
+  try {
+    // A song edited during its lookup is decided once more, from what it says now.
+    decision = await decide().catch((cause) => {
+      if (cause instanceof GenreSongChanged) return decide();
+      throw cause;
+    });
+  } catch (cause) {
+    if (cause instanceof GenreSongChanged) return { ok: false };
+    throw cause;
+  } finally {
+    if (batch.edited.size > 0) edited?.(genreCopiesApart(batch.edited));
+  }
+  if (decision === null) return { ok: true, value: null };
+  const { outcome, reason, genres } = decision;
+  // A song that got a tag meanwhile lacks no genre: its tag stays as it is.
   if (outcome === "confirmed")
-    return { ok: true, value: reason === "noise" ? null : (genres[0] ?? null) };
+    return {
+      ok: true,
+      value: reason === "noise" || reason === "fileTag" ? null : (genres[0] ?? null),
+    };
   return batch.incomplete.size > 0 && lookUp() ? { ok: false } : { ok: true, value: null };
 };
 
