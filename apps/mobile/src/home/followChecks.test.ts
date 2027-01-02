@@ -23,6 +23,12 @@ const boundary = `data:text/javascript,${encodeURIComponent(`
     get: () => showChecksToday.value,
     set: (value) => { showChecksToday.value = value; },
   };
+  export const calendarCheck = {
+    value: null,
+    get: () => calendarCheck.value,
+    set: (value) => { calendarCheck.value = value; },
+  };
+  export const forgetCalendarCheck = () => calendarCheck.set(null);
   export const readHomeFollow = async () => { refreshes++; throw new Error("cache unavailable"); };
   export const followedArtistsEnabled = () => true;
   export const currentFollowCountry = () => "BR";
