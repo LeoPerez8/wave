@@ -8,7 +8,8 @@ import { loadWithStubs, stubModule } from "../perf/renderHarness.ts";
 // Android would let go of the list under both.
 
 const pushes: unknown[] = [];
-Object.assign(globalThis, { __pushes: pushes });
+const lines: string[] = [];
+Object.assign(globalThis, { __pushes: pushes, __lines: lines });
 const at = (path: string) => import.meta.resolve(path);
 const [
   { router },
@@ -26,6 +27,9 @@ const [
     export const useLocalSearchParams = () => ({});
     export const router = { push: href => globalThis.__pushes.push(href) };
   `),
+  "@/log/appLog": stubModule(
+    "export const appLog = (level, tag, line) => void globalThis.__lines.push(line);",
+  ),
   "./prefetchOnRest": stubModule(
     "export const abandonRest = () => {}, navigateAdopting = (_, go) => go();",
   ),
@@ -60,10 +64,32 @@ const settle = async (ms: number) => {
 beforeEach(() => {
   mock.timers.enable({ apis: ["setTimeout"] });
   pushes.length = 0;
+  lines.length = 0;
 });
 afterEach(() => {
   for (const key of flights.get().keys()) endFlight(key);
   mock.timers.reset();
+});
+
+test("a tap ignored writes one line with the reason and the kind of page, and one that opens writes none", () => {
+  const key = tapRow();
+  assert.deepEqual(lines, [], "the tap that opened");
+  const why = "a page is still opening";
+  for (const [href, on] of [
+    ["/library/album/4217?flight=page%3A9", "a link to album"],
+    ["/library/stats/genre/Cumbia%20Rebajada", "a link to genre"],
+    ["/library/yt-artist/UCsecret?name=Somebody", "a link to yt-artist"],
+    [{ pathname: "/library/stats/song", params: { song: "Secret" } }, "a link to stats"],
+    ["/Somebody", "a link to another page"],
+  ] as const) {
+    lines.length = 0;
+    assert.equal(opens(href), false);
+    assert.deepEqual(lines, [`Tap ignored on ${on}: ${why}`]);
+  }
+  endFlight(key);
+  lines.length = 0;
+  assert.equal(opens(STATS), true);
+  assert.deepEqual(lines, []);
 });
 
 test("until the page tapped is seen, no other opens over it, by any link", () => {

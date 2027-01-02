@@ -27,6 +27,7 @@ import { CardTile, CardTitle, CardDetail } from "@/catalog/cards/CardParts";
 import { CELL } from "@/catalog/grid";
 import { IconButton } from "@/components/IconButton";
 import { TitledSection } from "@/catalog/TitledSection";
+import { noteIgnoredTap } from "@/lib/ignoredTap";
 import { openAlbum } from "@/library/routes";
 import { appRuntime } from "@/library/runtime";
 import { LibraryStore } from "@/library/LibraryStore";
@@ -141,7 +142,10 @@ function ReleaseTile({
   // The release an action runs for: a recycled cell drawing another release isn't busy (#1556).
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const run = (action: () => Promise<void>) => {
-    if (busyKey === release.key) return;
+    if (busyKey === release.key) {
+      noteIgnoredTap("an earlier tap is still at work", "a new release");
+      return;
+    }
     const key = release.key;
     setBusyKey(key);
     void action()

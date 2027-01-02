@@ -129,9 +129,9 @@ const linkReveal = createLinkRevealCompletion({
  * A link's destination is the page already showing: under this link's sheet
  * close, or under the menu or swipe it was tapped in.
  */
-export const revealNowPlayingLink = (id: number | undefined): void => {
+export const revealNowPlayingLink = (id: number | undefined): "here" | undefined => {
   timingLinkNavigated(id);
-  linkReveal.reveal(id);
+  return linkReveal.reveal(id);
 };
 
 /** A cold artist link opened nothing (an error shows instead): its timing ends unmeasured. */

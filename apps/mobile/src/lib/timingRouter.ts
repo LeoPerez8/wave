@@ -2,6 +2,7 @@ import { router as expoRouter } from "expo-router";
 
 import { opensUnseen } from "@/motion/pageFlight";
 
+import { noteIgnoredTap, pageKind } from "./ignoredTap";
 import { abandonRest, navigateAdopting } from "./prefetchOnRest";
 import { activeTiming, beginTiming, hasTimingTouch, timingLinkNavigated } from "./timing";
 
@@ -30,7 +31,10 @@ const hrefKey = (href: Parameters<typeof expoRouter.push>[0]): string =>
 export const router: typeof expoRouter = {
   ...expoRouter,
   push: (...args) => {
-    if (opensUnseen(hrefKey(args[0]))) return;
+    if (opensUnseen(hrefKey(args[0]))) {
+      noteIgnoredTap("a page is still opening", pageKind(destination(args[0])));
+      return;
+    }
     start("push", destination(args[0]));
     const id = activeTiming()?.id;
     navigateAdopting(hrefKey(args[0]), () => {

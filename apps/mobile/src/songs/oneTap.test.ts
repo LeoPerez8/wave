@@ -19,11 +19,13 @@ import type { SongListEntry } from "./songListSources.ts";
 // A jump of its index then left it empty: neither order's rows were to be seen where it went.
 
 /** What waits for the UI thread, and for the next frame. */
+const ignored: string[] = [];
 const ui: (() => void)[] = [];
 const frames: (() => void)[] = [];
 Object.assign(globalThis, {
   IS_REACT_ACT_ENVIRONMENT: true,
   __ui: ui,
+  __ignored: ignored,
   requestAnimationFrame: (run: () => void) => frames.push(run),
 });
 const urls = [
@@ -60,7 +62,10 @@ const [{ SongList }] = await loadWithStubs<[typeof import("./SongList.tsx")]>(
         },
         "@/playback/hooks": { useCurrentPlayingIds: none },
         "@/playback/PlayHistory": { unavailableStreamedVideos: "{ get: () => new Set() }" },
-        "@/native/waveNative": { online: "() => true" },
+        "@/native/waveNative": { online: "() => globalThis.__online !== false" },
+        "@/lib/ignoredTap": {
+          noteIgnoredTap: "(why, on) => void globalThis.__ignored.push(`${on}: ${why}`)",
+        },
         "@/settings/ytMusic": { useYtMusicEnabled: "() => true", ytMusicEnabled: "() => true" },
         "@/ytmusic/YtDownloads": { useSongListDownloads: "() => ({ jobs: [] })" },
         "@/theme/useThemeColor": { useThemeColor: "(names) => names" },
@@ -105,6 +110,7 @@ const titleOf = (title: string) => title;
 const entry = (title: string) =>
   ({
     source: { kind: "ytMusic", song: { videoId: title, title, artists: ["The Harbor Lights"] } },
+    gated: true,
   }) as unknown as SongListEntry;
 
 const listOf = async () => {
@@ -229,6 +235,18 @@ test("a tap on a row at rest plays its song once", async () => {
   await list.down(list.row(1), 1);
   await list.up(list.row(1), 1);
   assert.deepEqual(list.played, ["Breakwater"]);
+  assert.deepEqual(ignored, [], "a tap that plays says nothing");
+  await list.end();
+});
+
+test("a tap on a song that can't stream offline plays nothing and is noted without its name", async () => {
+  const list = await listOf();
+  Object.assign(globalThis, { __online: false });
+  await list.down(list.row(1), 1);
+  await list.up(list.row(1), 1);
+  Object.assign(globalThis, { __online: true });
+  assert.deepEqual(list.played, []);
+  assert.deepEqual(ignored.splice(0), ["a song row: offline"]);
   await list.end();
 });
 

@@ -3,6 +3,7 @@ import { requireNativeView } from "expo";
 import { processColor, type NativeSyntheticEvent, type ViewProps } from "react-native";
 import type { NativeMenuPlan } from "@wave/core";
 
+import { noteIgnoredTap } from "@/lib/ignoredTap";
 import { useLocalisation } from "@/localisation/localisation";
 import { markLongPressMenu } from "@/perf/longPressMenuTiming";
 import { PERF_ENABLED, PERF_PAYLOAD_BYTES, perfMark } from "@/perf/perf";
@@ -220,7 +221,11 @@ export function HomeViewport({
           shown.menus.get(event.cardId)?.run(command.action);
           return;
         }
-        if (event.action !== "press" || event.revision !== shown.revision) return;
+        if (event.action !== "press") return;
+        if (event.revision !== shown.revision) {
+          noteIgnoredTap("the row has changed", "a Home card");
+          return;
+        }
         lastRequest.current = event.requestId;
         shown.onPress(event.cardId);
       }}

@@ -18,6 +18,7 @@ import {
 import type { AccessibilityActionInfo } from "react-native";
 
 import { useFavoriteIds, useFavoriteWithoutFileVideos } from "@/library/favorites";
+import { noteIgnoredTap } from "@/lib/ignoredTap";
 import { countInteraction } from "@/lib/interactionCounts";
 import { useSightedStore } from "@/lib/screenSight";
 import type { MenuOptions } from "@/playback/ActionsMenu";
@@ -186,18 +187,24 @@ export function useSongRows<T>({
     if (item === undefined) return;
     if (current.selection?.selecting) {
       if (current.selection.checkable?.(item) !== false) current.selection.toggle(item);
+      else noteIgnoredTap("the row can't be selected", "a song row");
       return;
     }
     const entry = current.song(item);
     // A gated stream that can't play now does nothing (it reads the stores as they are now).
-    if (
-      entry?.gated === true &&
-      entry.source.kind === "ytMusic" &&
-      (!ytMusicEnabled() ||
-        !online() ||
-        unavailableStreamedVideos.get().has(entry.source.song.videoId))
-    )
-      return;
+    if (entry?.gated === true && entry.source.kind === "ytMusic") {
+      const why = !ytMusicEnabled()
+        ? "YouTube Music is off"
+        : !online()
+          ? "offline"
+          : unavailableStreamedVideos.get().has(entry.source.song.videoId)
+            ? "the song can't play"
+            : null;
+      if (why !== null) {
+        noteIgnoredTap(why, "a song row");
+        return;
+      }
+    }
     countInteraction("songTap");
     current.onPlay(item, current.context);
   }, []);
